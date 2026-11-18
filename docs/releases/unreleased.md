@@ -12,7 +12,7 @@ No changes recorded yet.
 
 ## Fixed
 
-No fixes recorded yet.
+- Muse Code session view: populate the calls table `tools` and `prompt` columns from `run started` prompts and `assistant_tool_calls_committed` tool calls instead of leaving them blank.
 
 ## Removed
 

@@ -5,9 +5,11 @@ use color_eyre::Result;
 use serde::Deserialize;
 use serde_json::Value;
 
+use std::collections::HashMap;
+
 use crate::pricing;
 use crate::tools::{
-    InteractionMode, ParsedCall, SessionSource, Speed, TimestampQuality, TokenQuality,
+    jsonl, InteractionMode, ParsedCall, SessionSource, Speed, TimestampQuality, TokenQuality,
 };
 
 use super::config;
@@ -64,6 +66,86 @@ pub fn parse_session(
     let mut stream_id = String::new();
     let mut saw_metadata = false;
 
+    // First pass: user prompts live on `run started` events keyed by
+    // `run_id`, while tool names live on `assistant_tool_calls_committed`
+    // events keyed by `response_id`. Neither rides the `model_completed`
+    // event itself, so both maps are built up front.
+    let mut run_prompts: HashMap<String, String> = HashMap::new();
+    let mut response_tools: HashMap<String, Vec<String>> = HashMap::new();
+    let mut response_bash: HashMap<String, Vec<String>> = HashMap::new();
+    let mut response_refs: HashMap<String, Vec<String>> = HashMap::new();
+    for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+        let Ok(envelope) = serde_json::from_str::<Envelope>(line) else {
+            continue;
+        };
+        if envelope.payload.get("kind").and_then(|k| k.as_str()) != Some("run") {
+            continue;
+        }
+        let run_id = envelope
+            .payload
+            .get("run_id")
+            .and_then(|r| r.as_str())
+            .unwrap_or("");
+        let event = envelope.payload.get("event").unwrap_or(&Value::Null);
+        match event.get("kind").and_then(|k| k.as_str()) {
+            Some("started") => {
+                if run_id.is_empty() {
+                    continue;
+                }
+                if let Some(prompt) = event.get("prompt").and_then(|p| p.as_str()) {
+                    if !prompt.is_empty() {
+                        run_prompts
+                            .entry(run_id.to_string())
+                            .or_insert_with(|| prompt.to_string());
+                    }
+                }
+            }
+            Some("assistant_tool_calls_committed") => {
+                let response_id = event
+                    .get("response_id")
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("");
+                if response_id.is_empty() {
+                    continue;
+                }
+                let Some(tool_calls) = event.get("tool_calls").and_then(|t| t.as_array()) else {
+                    continue;
+                };
+                for tool_call in tool_calls {
+                    let raw_name = tool_call.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    if raw_name.is_empty() {
+                        continue;
+                    }
+                    let normalized = normalize_tool(raw_name);
+                    response_tools
+                        .entry(response_id.to_string())
+                        .or_default()
+                        .push(normalized.clone());
+                    if normalized == "Bash" {
+                        if let Some(command) = tool_command(tool_call.get("args")) {
+                            response_bash
+                                .entry(response_id.to_string())
+                                .or_default()
+                                .extend(jsonl::split_bash_commands(&command));
+                        }
+                    } else if normalized == "Read" {
+                        if let Some(path) = tool_path(tool_call.get("args")) {
+                            response_refs
+                                .entry(response_id.to_string())
+                                .or_default()
+                                .push(path);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // `model_completed` carries usage but no `response_id`; the step's
+    // response id is the most recent `model_response_created` seen in file
+    // order, which the following tool-calls event reuses.
+    let mut current_response_id = String::new();
     for line in raw.lines().filter(|l| !l.trim().is_empty()) {
         let Ok(envelope) = serde_json::from_str::<Envelope>(line) else {
             continue;
@@ -94,20 +176,48 @@ pub fn parse_session(
                 }
             }
             Some("run") => {
+                let run_id = envelope
+                    .payload
+                    .get("run_id")
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("");
                 let event = envelope.payload.get("event").unwrap_or(&Value::Null);
-                if event.get("kind").and_then(|k| k.as_str()) != Some("model_completed") {
-                    continue;
-                }
-                if let Some(call) = parse_model_completed(
-                    &envelope,
-                    event,
-                    source,
-                    &workspace_root,
-                    &session_model,
-                    &stream_id,
-                    seen,
-                ) {
-                    calls.push(call);
+                match event.get("kind").and_then(|k| k.as_str()) {
+                    Some("model_response_created") => {
+                        if let Some(response_id) = event.get("response_id").and_then(|r| r.as_str())
+                        {
+                            if !response_id.is_empty() {
+                                current_response_id = response_id.to_string();
+                            }
+                        }
+                    }
+                    Some("model_completed") => {
+                        if let Some(call) = parse_model_completed(
+                            &envelope,
+                            event,
+                            source,
+                            &workspace_root,
+                            &session_model,
+                            &stream_id,
+                            run_prompts.get(run_id).map(String::as_str).unwrap_or(""),
+                            response_tools
+                                .get(&current_response_id)
+                                .map(Vec::as_slice)
+                                .unwrap_or(&[]),
+                            response_bash
+                                .get(&current_response_id)
+                                .map(Vec::as_slice)
+                                .unwrap_or(&[]),
+                            response_refs
+                                .get(&current_response_id)
+                                .map(Vec::as_slice)
+                                .unwrap_or(&[]),
+                            seen,
+                        ) {
+                            calls.push(call);
+                        }
+                    }
+                    _ => {}
                 }
             }
             _ => {}
@@ -174,6 +284,44 @@ fn parent_workspace_root(source: &SessionSource) -> String {
     String::new()
 }
 
+fn normalize_tool(name: &str) -> String {
+    match name {
+        "bash" | "bash_input" => "Bash".to_string(),
+        "read_file" => "Read".to_string(),
+        "search" => "Grep".to_string(),
+        "write_file" | "create_file" => "Write".to_string(),
+        "edit_file" => "Edit".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Tool args arrive either as a JSON-encoded string or as an object;
+/// return the decoded object when possible.
+fn tool_args_object(args: Option<&Value>) -> Option<Value> {
+    let args = args?;
+    if args.is_object() {
+        return Some(args.clone());
+    }
+    let raw = args.as_str()?;
+    serde_json::from_str::<Value>(raw).ok()
+}
+
+fn tool_command(args: Option<&Value>) -> Option<String> {
+    tool_args_object(args)?
+        .get("command")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn tool_path(args: Option<&Value>) -> Option<String> {
+    tool_args_object(args)?
+        .get("path")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn parse_model_completed(
     envelope: &Envelope,
@@ -182,6 +330,10 @@ fn parse_model_completed(
     workspace_root: &str,
     session_model: &str,
     stream_id: &str,
+    prompt: &str,
+    tools: &[String],
+    bash_commands: &[String],
+    referenced_files: &[String],
     seen: &mut HashSet<String>,
 ) -> Option<ParsedCall> {
     let usage: Usage = serde_json::from_value(event.get("usage")?.clone()).ok()?;
@@ -238,6 +390,15 @@ fn parse_model_completed(
     // `input_tokens`, not an extra charge — so the cached prefix is
     // subtracted before billing input at the full rate (same shape as the
     // gemini parser). The cached leg is still preserved below for rates.
+    let (user_message, prompt_chars, transcript_user) = if prompt.is_empty() {
+        (String::new(), None, None)
+    } else {
+        (
+            jsonl::truncate_chars(prompt, 500),
+            Some(prompt.chars().count() as u64),
+            Some(prompt.to_string()),
+        )
+    };
     let mut call = ParsedCall {
         tool: config::TOOL_ID,
         model: model.clone(),
@@ -255,6 +416,12 @@ fn parse_model_completed(
         token_quality: TokenQuality::Exact,
         timestamp_quality: TimestampQuality::Exact,
         interaction_mode: InteractionMode::Unknown,
+        tools: tools.to_vec(),
+        bash_commands: bash_commands.to_vec(),
+        referenced_files: jsonl::dedup_files(referenced_files.to_vec()),
+        user_message,
+        prompt_chars,
+        transcript_user,
         ..ParsedCall::default()
     };
     call.cost_usd = pricing::cost(&model, &call, Speed::Standard);
@@ -381,6 +548,124 @@ mod tests {
         assert_eq!(second.input_tokens, 39669 - 37233);
         assert_eq!(second.cache_read_input_tokens, 37233);
         assert_eq!(second.cached_input_tokens, 37233);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn extracts_prompt_tools_and_bash() {
+        let lines = [
+            envelope(
+                "e-meta",
+                1,
+                1794511182796546,
+                serde_json::json!({"kind": "metadata", "run_id": "run-1", "record": {
+                    "workspace_root": "/Users/me/proj",
+                    "model_id": "muse-spark-1.3-contributor",
+                }}),
+            ),
+            envelope(
+                "e-started",
+                2,
+                1794511183000000,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "started",
+                    "prompt": "Investigate issue 42",
+                }}),
+            ),
+            envelope(
+                "e-created-1",
+                3,
+                1794511184000000,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "model_response_created",
+                    "response_id": "resp-1",
+                }}),
+            ),
+            envelope(
+                "e-run-1",
+                4,
+                1794511211509309,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "model_completed",
+                    "usage": {
+                        "input_tokens": 100, "output_tokens": 10,
+                        "cached_tokens": 0, "cache_write_tokens": 0,
+                        "cache_read_tokens": 0, "reasoning_tokens": 0,
+                    },
+                    "model": "muse-spark-1.3-contributor",
+                }}),
+            ),
+            envelope(
+                "e-tools-1",
+                5,
+                1794511211600000,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "assistant_tool_calls_committed",
+                    "response_id": "resp-1",
+                    "tool_calls": [
+                        {"name": "bash", "args": "{\"command\":\"cargo test\",\"description\":\"run tests\"}"},
+                        {"name": "read_file", "args": "{\"path\":\"src/a.py\"}"},
+                    ],
+                }}),
+            ),
+            envelope(
+                "e-created-2",
+                6,
+                1794511211700000,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "model_response_created",
+                    "response_id": "resp-2",
+                }}),
+            ),
+            envelope(
+                "e-run-2",
+                7,
+                1794511220000000,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "model_completed",
+                    "usage": {
+                        "input_tokens": 200, "output_tokens": 20,
+                        "cached_tokens": 0, "cache_write_tokens": 0,
+                        "cache_read_tokens": 0, "reasoning_tokens": 0,
+                    },
+                    "model": "muse-spark-1.3-contributor",
+                }}),
+            ),
+            envelope(
+                "e-tools-2",
+                8,
+                1794511220100000,
+                serde_json::json!({"kind": "run", "run_id": "run-1", "event": {
+                    "kind": "assistant_tool_calls_committed",
+                    "response_id": "resp-2",
+                    "tool_calls": [
+                        {"name": "search", "args": "{\"pattern\":\"foo\",\"paths\":[\"src\"]}"},
+                    ],
+                }}),
+            ),
+        ];
+        let path = write_fixture(&(lines.join("\n") + "\n"));
+        let source = source_for(&path);
+        let mut seen = HashSet::new();
+        let calls = parse_session(&source, &mut seen).unwrap();
+        assert_eq!(calls.len(), 2);
+
+        let first = &calls[0];
+        assert_eq!(first.tools, vec!["Bash", "Read"]);
+        assert_eq!(first.bash_commands, vec!["cargo test"]);
+        assert_eq!(first.referenced_files, vec!["src/a.py"]);
+        assert_eq!(first.user_message, "Investigate issue 42");
+        assert_eq!(first.prompt_chars, Some(20));
+        assert_eq!(
+            first.transcript_user.as_deref(),
+            Some("Investigate issue 42")
+        );
+
+        let second = &calls[1];
+        assert_eq!(second.tools, vec!["Grep"]);
+        assert!(second.bash_commands.is_empty());
+        assert_eq!(second.user_message, "Investigate issue 42");
+        assert_eq!(second.prompt_chars, Some(20));
         let _ = std::fs::remove_file(&path);
     }
 

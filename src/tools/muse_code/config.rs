@@ -20,7 +20,7 @@ pub const WALK_MAX_DEPTH: usize = 8;
 
 /// Bump when the parser learns to extract new fields so archived sessions
 /// re-parse through it on the next sync.
-pub const SOURCE_FINGERPRINT_VERSION: &str = "muse-code-v3-cache-subset";
+pub const SOURCE_FINGERPRINT_VERSION: &str = "muse-code-v4-tools-prompt";
 
 pub fn sessions_root() -> Option<PathBuf> {
     if let Some(sessions) = paths::env_path(ENV_OVERRIDE) {

@@ -118,14 +118,17 @@ counts, and the shared cross-adapter `seen` set plus the archive's
 duplicating history.
 
 The adapter prefixes its source fingerprints with
-`muse-code-v1-model-completed`; bumping that constant forces archived
+`muse-code-v4-tools-prompt`; bumping that constant forces archived
 sessions back through the parser after an extraction change.
 
 ## Coach signals
 
-v1 populates cost/usage identity only: exact token and timestamp quality,
-no transcripts, no tool/bash extraction, no elapsed timing, no edited or
-referenced files, `is_canceled` always `false`. Assistant text exists in
+Populates cost/usage identity plus session-view fields: exact token and
+timestamp quality, per-call tools (`bash`→`Bash`, `read_file`→`Read`,
+`search`→`Grep`) with bash commands and read-file references, and the
+run's user prompt (`user_message`, truncated to 500 chars with
+`prompt_chars` and `transcript_user` preserved). No elapsed timing, no
+edited files, `is_canceled` always `false`. Assistant text exists in
 the log but is deliberately not captured yet.
 
 ## Known limitations
