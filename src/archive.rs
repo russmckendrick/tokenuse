@@ -977,6 +977,7 @@ fn insert_call(tx: &Transaction<'_>, call: &ParsedCall) -> Result<InsertCallOutc
         )?;
         if call.merge_activity {
             merge_existing_claude_tail_activity(tx, call)?;
+            merge_existing_muse_tail_activity(tx, call)?;
         } else {
             update_existing_claude_tool_activity(
                 tx,
@@ -987,6 +988,7 @@ fn insert_call(tx: &Transaction<'_>, call: &ParsedCall) -> Result<InsertCallOutc
                 &edited_files_json,
                 &referenced_files_json,
             )?;
+            update_existing_muse_tool_activity(tx, call, &tools_json, &bash_json)?;
         }
     } else {
         zero_superseded_copilot_estimates(tx, call)?;
@@ -2292,6 +2294,115 @@ fn update_existing_claude_tool_activity(
     Ok(())
 }
 
+/// Muse rows re-emitted by a tail-resumed parse carry the activity their
+/// prefix could not see: a tool-calls commit that landed after the previous
+/// sync's offset, or a prompt from a run that started before it. Union the
+/// activity so replayed tails stay idempotent, and fill prompt text only
+/// when the archived row has none. Token and cost columns are untouched:
+/// usage is identical across re-emits of the same `model_completed`.
+fn merge_existing_muse_tail_activity(tx: &Transaction<'_>, call: &ParsedCall) -> Result<()> {
+    if call.tool != crate::tools::muse_code::config::TOOL_ID {
+        return Ok(());
+    }
+
+    let existing = tx
+        .query_row(
+            "
+            SELECT tools_json, bash_commands_json, referenced_files_json, user_message
+            FROM calls
+            WHERE tool = ?1 AND dedup_key = ?2
+            ",
+            params![call.tool, call.dedup_key],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((tools_json, bash_json, referenced_json, user_message)) = existing else {
+        return Ok(());
+    };
+
+    let mut tools: Vec<String> = serde_json::from_str(&tools_json).unwrap_or_default();
+    for tool in &call.tools {
+        if !tools.contains(tool) {
+            tools.push(tool.clone());
+        }
+    }
+    let mut bash: Vec<String> = serde_json::from_str(&bash_json).unwrap_or_default();
+    for command in &call.bash_commands {
+        if !bash.contains(command) {
+            bash.push(command.clone());
+        }
+    }
+    let mut referenced: Vec<String> = serde_json::from_str(&referenced_json).unwrap_or_default();
+    referenced.extend(call.referenced_files.iter().cloned());
+    let referenced = crate::tools::jsonl::dedup_files(referenced);
+
+    tx.execute(
+        "
+        UPDATE calls
+        SET tools_json = ?1, bash_commands_json = ?2, referenced_files_json = ?3,
+            user_message = CASE WHEN user_message = '' THEN ?4 ELSE user_message END,
+            prompt_chars = COALESCE(prompt_chars, ?5)
+        WHERE tool = ?6
+          AND dedup_key = ?7
+        ",
+        params![
+            serde_json::to_string(&tools)?,
+            serde_json::to_string(&bash)?,
+            serde_json::to_string(&referenced)?,
+            if user_message.is_empty() {
+                call.user_message.clone()
+            } else {
+                user_message
+            },
+            call.prompt_chars.map(u64_to_i64),
+            call.tool,
+            call.dedup_key,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Muse rows archived before the incremental cursor landed re-parse through
+/// the full path on cursor adoption; the fresh parse is a superset of the
+/// archived row, so replace the activity columns outright.
+fn update_existing_muse_tool_activity(
+    tx: &Transaction<'_>,
+    call: &ParsedCall,
+    tools_json: &str,
+    bash_json: &str,
+) -> Result<()> {
+    if call.tool != crate::tools::muse_code::config::TOOL_ID {
+        return Ok(());
+    }
+
+    tx.execute(
+        "
+        UPDATE calls
+        SET tools_json = ?1, bash_commands_json = ?2,
+            referenced_files_json = ?3,
+            user_message = CASE WHEN user_message = '' THEN ?4 ELSE user_message END
+        WHERE tool = ?5
+          AND dedup_key = ?6
+        ",
+        params![
+            tools_json,
+            bash_json,
+            serde_json::to_string(&call.referenced_files)?,
+            call.user_message,
+            call.tool,
+            call.dedup_key,
+        ],
+    )?;
+    Ok(())
+}
+
 fn update_existing_codex_tool_activity(
     tx: &Transaction<'_>,
     call: &ParsedCall,
@@ -3464,6 +3575,48 @@ mod tests {
     }
 
     #[test]
+    fn muse_tail_merge_unions_activity_idempotently() {
+        let paths = temp_paths("muse-tail-merge");
+        let mut archive = Archive::open(&paths).unwrap();
+
+        // First sync archived the completion before its tool-calls commit
+        // arrived, so the row has no activity yet.
+        let mut prefix = sample_call("muse_msg_1");
+        prefix.tool = crate::tools::muse_code::config::TOOL_ID;
+        prefix.tools = Vec::new();
+        prefix.bash_commands = Vec::new();
+        prefix.referenced_files = Vec::new();
+        prefix.user_message = String::new();
+        prefix.prompt_chars = None;
+        // Second sync re-emits the same call with the late activity.
+        let mut tail = prefix.clone();
+        tail.merge_activity = true;
+        tail.tools = vec!["Read".into()];
+        tail.referenced_files = vec!["src/a.py".into()];
+        tail.user_message = "late tools".into();
+        tail.prompt_chars = Some(10);
+
+        {
+            let tx = archive.conn.transaction().unwrap();
+            assert!(insert_call(&tx, &prefix).unwrap().inserted_id.is_some());
+            assert!(insert_call(&tx, &tail).unwrap().inserted_id.is_none());
+            // A replayed tail (e.g. two refreshers racing on the same grown
+            // file) must not duplicate the unioned activity.
+            assert!(insert_call(&tx, &tail).unwrap().inserted_id.is_none());
+            tx.commit().unwrap();
+        }
+
+        let loaded = archive.load().unwrap();
+        let call = &loaded.calls[0];
+        assert_eq!(call.tools, vec!["Read"]);
+        assert_eq!(call.referenced_files, vec!["src/a.py"]);
+        assert_eq!(call.user_message, "late tools");
+        assert_eq!(call.prompt_chars, Some(10));
+        assert_eq!(call.input_tokens, prefix.input_tokens, "tokens untouched");
+        let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
     fn sync_persists_and_replays_adapter_cursors() {
         let paths = temp_paths("sync-cursor");
         let mut archive = Archive::open(&paths).unwrap();
@@ -3542,6 +3695,133 @@ mod tests {
             "second sync replays the cursor persisted by the first"
         );
         let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    /// End-to-end through the real Muse adapter: the first sync parses the
+    /// whole file, the second sync resumes from the persisted cursor after
+    /// an append, and a quiet third sync parses nothing.
+    #[test]
+    fn muse_sync_resumes_from_stored_cursor() {
+        struct EnvGuard {
+            had: Option<String>,
+        }
+        impl EnvGuard {
+            fn set(root: &std::path::Path) -> Self {
+                let had = std::env::var("MUSE_SESSIONS").ok();
+                std::env::set_var("MUSE_SESSIONS", root);
+                Self { had }
+            }
+        }
+        impl Drop for EnvGuard {
+            fn drop(&mut self) {
+                match &self.had {
+                    Some(previous) => std::env::set_var("MUSE_SESSIONS", previous),
+                    None => std::env::remove_var("MUSE_SESSIONS"),
+                }
+            }
+        }
+
+        fn line(id: &str, seq: u64, payload: serde_json::Value) -> String {
+            serde_json::to_string(&serde_json::json!({
+                "id": id,
+                "sequence": seq,
+                "recorded_at": 1794511211509309i64,
+                "payload_type": "runtime.session",
+                "payload": payload,
+                "stream": {"kind": "session", "id": "sess-e2e"},
+            }))
+            .unwrap()
+        }
+        fn completion(run: &str, response: &str, seq: u64, prompt: &str) -> Vec<String> {
+            vec![
+                line(
+                    &format!("started-{run}"),
+                    seq,
+                    serde_json::json!({"kind": "run", "run_id": run,
+                        "event": {"kind": "started", "prompt": prompt}}),
+                ),
+                line(
+                    &format!("created-{run}"),
+                    seq + 1,
+                    serde_json::json!({"kind": "run", "run_id": run, "event": {
+                        "kind": "model_response_created", "response_id": response}}),
+                ),
+                line(
+                    &format!("completed-{run}"),
+                    seq + 2,
+                    serde_json::json!({"kind": "run", "run_id": run, "event": {
+                        "kind": "model_completed",
+                        "usage": {"input_tokens": 100, "output_tokens": 10},
+                        "model": "muse-spark-1.3"}}),
+                ),
+                line(
+                    &format!("tools-{run}"),
+                    seq + 3,
+                    serde_json::json!({"kind": "run", "run_id": run, "event": {
+                    "kind": "assistant_tool_calls_committed", "response_id": response,
+                    "tool_calls": [
+                        {"name": "bash", "args": "{\"command\":\"cargo test\"}"},
+                    ]}}),
+                ),
+            ]
+        }
+
+        let unique = format!(
+            "tokenuse-muse-e2e-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        );
+        let root = std::env::temp_dir().join(&unique);
+        let dir = root.join("2026/12/06/sess-e2e");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("session.jsonl");
+        let meta = line(
+            "meta",
+            1,
+            serde_json::json!({"kind": "metadata", "record": {
+                "workspace_root": "/tmp/muse-e2e", "model_id": "muse-spark-1.3"}}),
+        );
+        let mut contents = vec![meta];
+        contents.extend(completion("run-1", "resp-1", 2, "first"));
+        fs::write(&file, contents.join("\n") + "\n").unwrap();
+
+        let _env = EnvGuard::set(&root);
+        let paths = temp_paths("muse-e2e-archive");
+        let mut archive = Archive::open(&paths).unwrap();
+        let sync = |archive: &mut Archive| {
+            let adapter: Box<dyn ToolAdapter> = Box::new(crate::tools::muse_code::MuseCode);
+            archive.sync_with_adapters(std::slice::from_ref(&adapter))
+        };
+
+        let first = sync(&mut archive).unwrap();
+        assert_eq!(first.calls_inserted, 1);
+        assert_eq!(first.files_resumed, 0);
+
+        {
+            use std::io::Write;
+            let mut handle = fs::OpenOptions::new().append(true).open(&file).unwrap();
+            writeln!(
+                handle,
+                "{}",
+                completion("run-2", "resp-2", 6, "second").join("\n")
+            )
+            .unwrap();
+        }
+        let second = sync(&mut archive).unwrap();
+        assert_eq!(second.calls_inserted, 1, "appended run inserts one row");
+        assert_eq!(second.files_resumed, 1, "grown file resumes from cursor");
+
+        let third = sync(&mut archive).unwrap();
+        assert_eq!(third.calls_inserted, 0);
+        assert_eq!(third.sources_parsed, 0, "untouched file skips parsing");
+
+        let loaded = archive.load().unwrap();
+        assert_eq!(loaded.calls.len(), 2);
+        assert!(loaded.calls.iter().all(|call| call.tools == ["Bash"]));
+
+        drop(archive);
+        let _ = fs::remove_dir_all(paths.dir);
+        let _ = fs::remove_dir_all(root);
     }
 
     struct FakeAdapter {

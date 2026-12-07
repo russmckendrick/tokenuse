@@ -2438,8 +2438,24 @@ fn format_compact(n: u64) -> String {
     }
 }
 
+/// Intern formatted display strings so repeated query-cache rebuilds reuse
+/// the same allocation instead of leaking a fresh copy per rebuild. See
+/// `ingest::pipeline::leak` for the rationale.
 fn leak(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+
+    static INTERNED: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut interned = INTERNED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(&existing) = interned.get(s.as_str()) {
+        return existing;
+    }
+    let leaked: &'static str = Box::leak(s.into_boxed_str());
+    interned.insert(leaked);
+    leaked
 }
 
 /// Hand-authored coach payload for sample mode (Shift+D) so the page renders

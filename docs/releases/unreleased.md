@@ -13,6 +13,8 @@ No changes recorded yet.
 ## Fixed
 
 - Muse Code session view: populate the calls table `tools` and `prompt` columns from `run started` prompts and `assistant_tool_calls_committed` tool calls instead of leaving them blank.
+- Muse Code sync is now incremental at the byte level: grown session files resume from a stored per-file byte offset instead of re-parsing every session, so long-running sessions no longer spike memory every 15 minutes. The sync status line appends `· N tail-resumed` when it happens.
+- Dashboard display strings are now interned, so idle refreshes reuse allocations instead of growing memory on every rebuild.
 
 ## Removed
 

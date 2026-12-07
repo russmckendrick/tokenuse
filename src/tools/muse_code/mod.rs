@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use color_eyre::Result;
 
-use super::{fingerprint_source, ParsedCall, SessionSource, ToolAdapter};
+use super::{fingerprint_source, AdapterParse, ParsedCall, SessionSource, ToolAdapter};
 
 pub mod config;
 pub mod discovery;
@@ -25,6 +25,17 @@ impl ToolAdapter for MuseCode {
 
     fn parse(&self, source: &SessionSource, seen: &mut HashSet<String>) -> Result<Vec<ParsedCall>> {
         parser::parse_session(source, seen)
+    }
+
+    /// Session JSONL files are append-only, so grown files resume from the
+    /// stored byte offset instead of re-reading every session.
+    fn parse_with_cursor(
+        &self,
+        source: &SessionSource,
+        seen: &mut HashSet<String>,
+        cursor: Option<&str>,
+    ) -> Result<AdapterParse> {
+        parser::parse_session_with_cursor(source, seen, cursor)
     }
 
     fn source_fingerprint(&self, source: &SessionSource) -> Result<String> {

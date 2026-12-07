@@ -1216,10 +1216,11 @@ impl Refresher {
 }
 
 /// Memoized results of the pure aggregation queries, keyed by their full
-/// filter inputs. Every rebuild leaks its display strings by design (see
-/// `data::leak`), so the desktop's 3-second snapshot polls must reuse the
-/// previous result instead of recomputing; entries are dropped wholesale
-/// whenever `App::data_generation` moves.
+/// filter inputs. Display strings are interned (see `data::leak`), so
+/// rebuilds reuse allocations for identical values; the desktop's 3-second
+/// snapshot polls must still reuse the previous result instead of
+/// recomputing, and entries are dropped wholesale whenever
+/// `App::data_generation` moves.
 #[derive(Default)]
 struct QueryCache {
     generation: u64,

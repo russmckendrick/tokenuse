@@ -2504,8 +2504,25 @@ fn format_compact(n: u64) -> String {
     }
 }
 
+/// Intern formatted display strings so repeated query-cache rebuilds reuse
+/// the same allocation instead of leaking a fresh copy per rebuild. Identical
+/// values (the common case for an idle refresh) allocate nothing; genuinely
+/// new values leak exactly once each, proportional to new data rather than
+/// to the refresh count.
 fn leak(s: String) -> &'static str {
-    Box::leak(s.into_boxed_str())
+    use std::sync::{Mutex, OnceLock};
+
+    static INTERNED: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut interned = INTERNED
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(&existing) = interned.get(s.as_str()) {
+        return existing;
+    }
+    let leaked: &'static str = Box::leak(s.into_boxed_str());
+    interned.insert(leaked);
+    leaked
 }
 
 #[cfg(test)]
@@ -2556,6 +2573,21 @@ mod tests {
             model: "claude-opus-4-7".into(),
             ..ParsedCall::default()
         }
+    }
+
+    #[test]
+    fn display_strings_intern_identical_values_across_rebuilds() {
+        let first = super::leak("intern-probe-value".to_string());
+        let second = super::leak("intern-probe-value".to_string());
+        assert!(
+            std::ptr::eq(first, second),
+            "identical rebuild values must share one allocation"
+        );
+        let other = super::leak("intern-probe-other-value".to_string());
+        assert!(
+            !std::ptr::eq(first, other),
+            "distinct values must not alias"
+        );
     }
 
     #[test]
