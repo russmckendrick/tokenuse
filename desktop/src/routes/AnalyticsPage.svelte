@@ -1,5 +1,20 @@
+<script lang="ts" module>
+  const tabs = ['timeline', 'distribution', 'rankings', 'activity', 'commands'] as const;
+  type Tab = (typeof tabs)[number];
+  let active = $state<Tab>('timeline');
+  const views = $state<Record<Tab, number>>({
+    timeline: 0,
+    distribution: 0,
+    rankings: 0,
+    activity: 0,
+    commands: 0
+  });
+</script>
 <script lang="ts">
+  import { ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight } from '@lucide/svelte';
   import { api } from '../api';
+  import QueryStatus from '../components/QueryStatus.svelte';
+  import DashboardLoader from '../components/DashboardLoader.svelte';
   import ActivityPulse from '../components/ActivityPulse.svelte';
   import ActivityCategoryTable from '../components/tables/ActivityCategoryTable.svelte';
   import CountTable from '../components/tables/CountTable.svelte';
@@ -10,126 +25,126 @@
   import Donut from '../charts/Donut.svelte';
   import Heatmap from '../charts/Heatmap.svelte';
   import StackedBars from '../charts/StackedBars.svelte';
-  import { staggeredReveal } from '../motion';
-  import Panel from '../Panel.svelte';
-  import type { AnalyticsData, DesktopSnapshot } from '../types';
-
-  export let snapshot: DesktopSnapshot;
-  export let openSessionPicker: () => void;
-  export let openSession: (key: string) => void;
-  export let openProject: (name: string) => void;
-  export let openModel: (id: string, name: string) => void;
-
-  let analytics: AnalyticsData | null = null;
-  let analyticsKey = '';
-
-  $: weekdays = (snapshot.copy.export.calendar_weekdays as string[]) ?? [];
-  $: {
-    const key = [
+  import type { AnalyticsData, DesktopSnapshot, Summary } from '../types';
+  let {
+    snapshot,
+    openSessionPicker,
+    openSession,
+    openProject,
+    openModel
+  }: {
+    snapshot: DesktopSnapshot;
+    openSessionPicker: () => void;
+    openSession: (key: string) => void;
+    openProject: (name: string) => void;
+    openModel: (id: string, name: string) => void;
+  } = $props();
+  const icons = [ChartSpline, ChartPie, ChartBar, Activity, Terminal];
+  const copy = $derived(snapshot.copy),
+    d = $derived(copy.desktop),
+    p = $derived(copy.panels);
+  const modes = $derived({
+    timeline: [d.activity_history, d.tool_mix, d.hour_heatmap],
+    distribution: [d.by_provider, d.by_tool],
+    rankings: [p.by_project, p.model_efficiency, p.project_spend_by_tool],
+    activity: [copy.categories.heading, p.top_sessions],
+    commands: [p.core_tools, p.shell_commands, p.mcp_servers]
+  });
+  const view = $derived(views[active]);
+  const chartTab = $derived(active === 'timeline' || active === 'distribution');
+  const scope = $derived(
+    JSON.stringify([
       snapshot.period,
       snapshot.tool,
-      snapshot.project.identity ?? '',
+      snapshot.project.identity,
       snapshot.data_generation,
       snapshot.currency
-    ].join('|');
-    if (key !== analyticsKey) {
-      analyticsKey = key;
-      void loadAnalytics();
-    }
+    ])
+  );
+  let response = $state.raw<{ key: string; promise: Promise<AnalyticsData> }>();
+  function request(key: string) {
+    response = { key, promise: api.getAnalytics(snapshot.period) };
   }
-
-  async function loadAnalytics() {
-    try {
-      analytics = await api.getAnalytics(snapshot.period);
-    } catch {
-      // Keep the previous analytics render on transient errors.
-    }
-  }
-
-  // The rolling 24 Hours period stacks by hour, so the card renames itself.
-  $: spendByToolTitle =
-    snapshot.period === 'today'
-      ? snapshot.copy.desktop.hourly_by_tool
-      : snapshot.copy.desktop.daily_by_tool;
+  $effect(() => {
+    if (chartTab && response?.key !== scope) request(scope);
+  });
 </script>
 
-<section class="page-flow" use:staggeredReveal={{ selector: ':scope > *', y: 5, stagger: 0.035 }}>
-  <Panel title={snapshot.copy.panels.activity_trend} tone="blue">
-    <ActivityPulse points={snapshot.dashboard.activity_timeline} copy={snapshot.copy} />
-  </Panel>
+{#snippet totals(s:Summary)}
+  <div class="analysis-stats">
+    {#each [[copy.metrics.cost,s.cost],[copy.metrics.calls,s.calls],[copy.metrics.sessions,s.sessions],[copy.metrics.cache_hit,s.cache_hit]] as [label,value]}
+      <div><span>{label}</span><strong title={value}>{value}</strong></div>
+    {/each}
+  </div>
+{/snippet}
 
-  {#if analytics}
-    <section class="duo-grid">
-      <Panel title={spendByToolTitle} tone="orange">
-        <StackedBars
-          rows={analytics.daily_by_tool}
-          ariaLabel={spendByToolTitle}
-          emptyLabel={snapshot.copy.empty.no_data}
-        />
-      </Panel>
-      <Panel title={snapshot.copy.desktop.hour_heatmap} tone="cyan">
-        <Heatmap
-          matrix={analytics.hour_day}
-          dayLabels={weekdays}
-          ariaLabel={snapshot.copy.desktop.hour_heatmap}
-          emptyLabel={snapshot.copy.empty.no_data}
-        />
-      </Panel>
-    </section>
+{#snippet modeSwitch()}
+    <div class="analysis-switch" role="group" aria-label={d[active]}>
+      {#each modes[active] as mode,i}
+        <button aria-pressed={i===view} onclick={()=>views[active]=i}>{mode}</button>
+      {/each}
+    </div>
+{/snippet}
+{#snippet modesBar()}
+  <div class="analysis-head">
+    {@render modeSwitch()}
+    {#if active==='activity' && view===1}
+      <button class="analysis-link" onclick={openSessionPicker}>{copy.actions.open_session_picker}<ArrowUpRight size={14}/></button>
+    {/if}
+  </div>
+{/snippet}
 
-    <section class="duo-grid">
-      <Panel title={snapshot.copy.desktop.by_provider} tone="magenta">
-        <Donut
-          rows={analytics.provider_share}
-          colorBy="provider"
-          centerLabel={snapshot.copy.desktop.spend_share}
-          ariaLabel={snapshot.copy.desktop.by_provider}
-          emptyLabel={snapshot.copy.empty.no_data}
-        />
-      </Panel>
-      <Panel title={snapshot.copy.desktop.by_tool} tone="green">
-        <Donut
-          rows={analytics.tool_share}
-          colorBy="tool"
-          centerLabel={snapshot.copy.desktop.spend_share}
-          ariaLabel={snapshot.copy.desktop.by_tool}
-          emptyLabel={snapshot.copy.empty.no_data}
-        />
-      </Panel>
-    </section>
+<nav class="analysis-tabs" aria-label={copy.nav.analytics}>
+  {#each tabs as tab,i}
+    {@const Icon=icons[i]}
+    <button aria-pressed={active===tab} onclick={()=>active=tab}><Icon size={15}/>{d[tab]}</button>
+  {/each}
+</nav>
+{#if chartTab}
+  {#if response?.key===scope}
+    {#await response.promise}
+      <QueryStatus {copy} error="" retry={()=>request(scope)}/>
+    {:then data}
+      {@render totals(data.summary)}
+      {#if active!=='timeline' || view!==0}{@render modesBar()}{/if}
+      {#if active==='timeline'}
+        {#if view===0}
+          <ActivityPulse series={data} {copy} controls={modeSwitch} title={p.activity_trend}/>
+        {:else if view===1}
+          <StackedBars rows={data.daily_by_tool} {copy} ariaLabel={snapshot.period==='today'?d.hourly_by_tool:d.daily_by_tool}/>
+        {:else}
+          <Heatmap matrix={data.hour_day} {copy}/>
+        {/if}
+      {:else}
+        <Donut rows={view===0?data.provider_share:data.tool_share} colorBy={view===0?'provider':'tool'}
+          centerLabel={d.spend_share} ariaLabel={modes.distribution[view]} emptyLabel={copy.empty.no_data} callsLabel={copy.metrics.calls}/>
+      {/if}
+    {:catch error}
+      <QueryStatus {copy} error={String(error)} retry={()=>request(scope)}/>
+    {/await}
   {/if}
-
-  <section class="duo-grid">
-    <Panel title={snapshot.copy.panels.by_project} tone="green" scrollable>
-      <ProjectTable rows={snapshot.dashboard.projects} copy={snapshot.copy} {openProject} />
-    </Panel>
-    <Panel title={snapshot.copy.panels.model_efficiency} tone="magenta" scrollable>
-      <ModelTable rows={snapshot.dashboard.models} copy={snapshot.copy} {openModel} />
-    </Panel>
-  </section>
-
-  <Panel title={snapshot.copy.categories.heading} tone="cyan" scrollable>
-    <ActivityCategoryTable rows={snapshot.dashboard.by_activity} copy={snapshot.copy} />
-  </Panel>
-
-  <Panel title={snapshot.copy.panels.top_sessions} tone="red" scrollable>
-    <button class="panel-command" type="button" onclick={openSessionPicker}>{snapshot.copy.actions.open_session_picker}</button>
-    <SessionTable rows={snapshot.dashboard.sessions} copy={snapshot.copy} {openSession} />
-  </Panel>
-
-  <Panel title={snapshot.copy.panels.project_spend_by_tool} tone="yellow" scrollable>
-    <ProjectToolTable rows={snapshot.dashboard.project_tools} copy={snapshot.copy} />
-  </Panel>
-
-  <section class="trio-grid">
-    <Panel title={snapshot.copy.panels.core_tools} tone="cyan" scrollable>
-      <CountTable rows={snapshot.dashboard.tools} copy={snapshot.copy} />
-    </Panel>
-    <Panel title={snapshot.copy.panels.shell_commands} tone="orange" scrollable>
-      <CountTable rows={snapshot.dashboard.commands} copy={snapshot.copy} />
-    </Panel>
-    <Panel title={snapshot.copy.panels.mcp_servers} tone="magenta" scrollable>
-      <CountTable rows={snapshot.dashboard.mcp_servers} copy={snapshot.copy} />
-    </Panel>
-  </section>
-</section>
+{:else}
+  <DashboardLoader {snapshot} let:dashboard>
+    {@render totals(dashboard.summary)}
+    {@render modesBar()}
+    <div class="analytics-table">
+      {#if active==='rankings'}
+        {#if view===0}
+          <ProjectTable rows={dashboard.projects} {copy} {openProject}/>
+        {:else if view===1}
+          <ModelTable rows={dashboard.models} {copy} {openModel}/>
+        {:else}
+          <ProjectToolTable rows={dashboard.project_tools} {copy} {openProject}/>
+        {/if}
+      {:else if active==='activity'}
+        {#if view===0}
+          <ActivityCategoryTable rows={dashboard.by_activity} {copy}/>
+        {:else}
+          <SessionTable rows={dashboard.sessions} {copy} {openSession}/>
+        {/if}
+      {:else}
+        <CountTable rows={[dashboard.tools,dashboard.commands,dashboard.mcp_servers][view]} {copy}/>
+      {/if}
+    </div>
+  </DashboardLoader>
+{/if}

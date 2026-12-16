@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browseRows } from '../lib/chartMath';
   import { toolColor } from './colors';
   import type { TimelineSessionRow } from '../types';
 
@@ -21,12 +22,14 @@
   $: axisStart = Math.max(0, Math.floor(Math.min(windowStartMin, windowEndMin) / 60) * 60);
   $: axisEnd = Math.min(24 * 60, Math.max(Math.ceil(windowEndMin / 60) * 60, axisStart + 60));
   $: span = Math.max(1, axisEnd - axisStart);
-  $: ticks = buildTicks(axisStart, axisEnd);
+  let trackWidth = 480;
+  $: ticks = buildTicks(axisStart, axisEnd, trackWidth);
 
-  function buildTicks(from: number, to: number): number[] {
+  function buildTicks(from: number, to: number, width: number): number[] {
     const firstHour = Math.ceil(from / 60);
     const lastHour = Math.floor(to / 60);
-    const step = lastHour - firstHour > 12 ? 3 : lastHour - firstHour > 6 ? 2 : 1;
+    const available = Math.max(1, Math.floor(width / 62));
+    const step = [1, 2, 3, 4, 6, 8, 12, 24].find((n) => (lastHour - firstHour) / n <= available) ?? 24;
     const out: number[] = [];
     for (let h = firstHour; h <= lastHour; h += step) {
       out.push(h * 60);
@@ -63,7 +66,7 @@
         <span>{headers.tool}</span>
         <span class="num">{headers.turns}</span>
         <span class="num">{headers.cost}</span>
-        <span class="head-track">
+        <span class="head-track" bind:clientWidth={trackWidth}>
           {#each ticks as tick (tick)}
             <i
               class="tick-label mono"
@@ -81,6 +84,7 @@
           class:selected={row.session_key === selectedKey}
           title={row.project}
           aria-pressed={row.session_key === selectedKey}
+          onkeydown={browseRows}
           onclick={() => onSelect(row.session_key)}
         >
           <span class="mono time-range">{rowRange(row)}</span>
@@ -149,7 +153,7 @@
   }
 
   /* Needs the extra specificity to beat `.session-head span`'s ellipsis
-     clipping, or edge tick labels get cut. */
+       clipping, or edge tick labels get cut. */
   .session-head span.head-track {
     position: relative;
     height: 100%;
@@ -270,7 +274,8 @@
     height: 12px;
     min-width: 3px;
     border-radius: 2px;
-    opacity: 0.75;
+    box-shadow: inset 0 2px color-mix(in srgb, var(--color-surface) 40%, transparent), inset 0 -3px color-mix(in srgb, var(--color-on-surface) 16%, transparent);
+    opacity: 0.88;
     transition: opacity var(--motion-fast) var(--ease-standard);
   }
 

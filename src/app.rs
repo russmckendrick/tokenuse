@@ -18,8 +18,8 @@ use crate::config::{ConfigPaths, UserConfig};
 use crate::copy::{self, copy, CopyDeck};
 use crate::currency::{CurrencyFormatter, CurrencyTable};
 use crate::data::{
-    AnalyticsData, CoachTimelineDay, DashboardData, LimitsData, ModelCatalogEntry, ModelOption,
-    ModelPageDetail, ProjectIndexRow, ProjectOption, ProjectToolSplit, SessionDetail,
+    AnalyticsData, CoachTimelineDay, DashboardData, LimitsData, ModelCatalogEntry, ModelIndex,
+    ModelOption, ModelPageDetail, ProjectIndex, ProjectOption, ProjectToolSplit, SessionDetail,
     SessionDetailView, SessionOption,
 };
 use crate::ingest::Ingested;
@@ -1025,14 +1025,19 @@ fn pricing_download_links() -> Vec<ConfigLinkView> {
     ]
 }
 
+pub type ProjectMetrics = (
+    crate::data::OutputSummary,
+    Option<crate::data::CoachProjectActivity>,
+);
+
 pub enum DataSource {
     Live(Ingested),
     Sample,
 }
 
-fn cached_live_source(source: &DataSource) -> Option<Ingested> {
+fn usage_baseline(source: &DataSource) -> Option<UsageTotals> {
     match source {
-        DataSource::Live(ingested) => Some(ingested.clone()),
+        DataSource::Live(ingested) => Some(UsageTotals::from_ingested(ingested)),
         DataSource::Sample => None,
     }
 }
@@ -1231,8 +1236,10 @@ struct QueryCache {
         ),
         DashboardData,
     >,
+    project_metrics: HashMap<(Period, Option<String>), ProjectMetrics>,
+    tool_dashboard: HashMap<(Period, Tool, SortMode, String), crate::ingest::ToolDashboard>,
     usage: HashMap<(Tool, SortMode, String), LimitsData>,
-    model_catalog: HashMap<(Period, String), Vec<ModelCatalogEntry>>,
+    model_catalog: HashMap<(Period, String), ModelIndex>,
     model_detail: HashMap<(Period, String, String), Option<ModelPageDetail>>,
     analytics: HashMap<(Period, Tool, Option<String>, String), AnalyticsData>,
     coach: HashMap<(Period, Tool, Option<String>), crate::data::CoachData>,
@@ -1253,6 +1260,8 @@ impl QueryCache {
     fn sync_generation(&mut self, generation: u64) {
         if self.generation != generation {
             self.dashboard.clear();
+            self.tool_dashboard.clear();
+            self.project_metrics.clear();
             self.usage.clear();
             self.model_catalog.clear();
             self.model_detail.clear();
@@ -1308,6 +1317,7 @@ pub struct App {
     background_alert_baseline: Option<UsageTotals>,
     background_alert_last_sent: Option<DateTime<Utc>>,
     background_alerts: Vec<BackgroundUsageAlert>,
+    // Holds the live archive only while the user is viewing sample data.
     live_source: Option<Ingested>,
     sample_forced: bool,
     data_generation: u64,
@@ -1372,12 +1382,9 @@ impl Default for App {
 
 impl App {
     pub fn with_source(source: DataSource, status: Option<AppStatus>) -> Self {
-        let live_source = cached_live_source(&source);
-        let background_alert_baseline = live_source.as_ref().map(UsageTotals::from_ingested);
         Self {
+            background_alert_baseline: usage_baseline(&source),
             source,
-            live_source,
-            background_alert_baseline,
             status,
             ..Self::default()
         }
@@ -1394,12 +1401,9 @@ impl App {
     ) -> Self {
         let refresher = Some(Refresher::spawn(initial_refresh_delay, refresh_source));
         let export_dir = crate::reports::default_report_dir(&paths);
-        let live_source = cached_live_source(&source);
-        let background_alert_baseline = live_source.as_ref().map(UsageTotals::from_ingested);
         Self {
+            background_alert_baseline: usage_baseline(&source),
             source,
-            live_source,
-            background_alert_baseline,
             status,
             settings,
             export_dir,
@@ -1480,7 +1484,38 @@ impl App {
         data
     }
 
+    pub fn tool_dashboard(&self, tool: Tool) -> crate::ingest::ToolDashboard {
+        let key = (self.period, tool, self.sort, self.settings.currency.clone());
+        let mut cache = self.query_cache.borrow_mut();
+        cache.sync_generation(self.data_generation);
+        cache
+            .tool_dashboard
+            .entry(key)
+            .or_insert_with(|| {
+                let currency = self.currency();
+                match &self.source {
+                    DataSource::Live(data) => {
+                        data.tool_dashboard(self.period, tool, self.sort, &currency)
+                    }
+                    DataSource::Sample => crate::data::dashboard_data(
+                        self.period,
+                        tool,
+                        &ProjectFilter::All,
+                        &ModelFilter::All,
+                        self.sort,
+                        &currency,
+                    )
+                    .into(),
+                }
+            })
+            .clone()
+    }
+
     pub fn model_catalog(&self, period: Period) -> Vec<ModelCatalogEntry> {
+        self.model_index(period).rows
+    }
+
+    pub fn model_index(&self, period: Period) -> ModelIndex {
         let key = (period, self.settings.currency.clone());
         {
             let mut cache = self.query_cache.borrow_mut();
@@ -1492,8 +1527,16 @@ impl App {
 
         let currency = self.currency();
         let data = match &self.source {
-            DataSource::Live(ingested) => ingested.model_catalog(period, &currency),
-            DataSource::Sample => crate::data::model_catalog_data(period, &currency),
+            DataSource::Live(ingested) => ingested.model_index(period, &currency),
+            DataSource::Sample => {
+                let (_, prefix, decimals) = currency.display_units();
+                ModelIndex {
+                    rows: crate::data::model_catalog_data(period, &currency),
+                    buckets: Vec::new(),
+                    prefix,
+                    decimals,
+                }
+            }
         };
         self.query_cache
             .borrow_mut()
@@ -1595,6 +1638,25 @@ impl App {
             .analytics
             .insert(key, data.clone());
         data
+    }
+
+    pub fn flow(&self) -> crate::graph::flow::Flow {
+        let sample;
+        let calls = match &self.source {
+            DataSource::Live(data) => &data.calls,
+            DataSource::Sample => {
+                sample = crate::graph::sample_calls();
+                &sample
+            }
+        };
+        crate::graph::flow::aggregate(
+            calls,
+            self.period,
+            self.tool,
+            &self.project_filter,
+            &self.currency(),
+            chrono::Local::now(),
+        )
     }
 
     pub fn graph_for(&self, metric: crate::graph::GraphMetric) -> crate::graph::GraphData {
@@ -2003,9 +2065,24 @@ impl App {
         }
     }
 
+    pub fn session_index(&self) -> Option<crate::data::SessionIndex> {
+        match &self.source {
+            DataSource::Live(ingested) => Some(ingested.session_index(
+                self.period,
+                self.tool,
+                &self.project_filter,
+                &self.model_filter,
+                self.sort,
+                &self.currency(),
+            )),
+            // The sample picker has no underlying call timestamps.
+            DataSource::Sample => None,
+        }
+    }
+
     /// Full Projects index honouring the active filters; unlike the dashboard
     /// projects panel this is uncapped and carries the drill-down identity.
-    pub fn project_index(&self) -> Vec<ProjectIndexRow> {
+    pub fn project_index(&self) -> ProjectIndex {
         let currency = self.currency();
         match &self.source {
             DataSource::Live(ingested) => ingested.project_index(
@@ -2028,6 +2105,22 @@ impl App {
             DataSource::Live(ingested) => ingested.project_inventory(),
             DataSource::Sample => Vec::new(),
         }
+    }
+
+    pub fn project_metrics(&self, filter: &ProjectFilter) -> ProjectMetrics {
+        let mut cache = self.query_cache.borrow_mut();
+        cache.sync_generation(self.data_generation);
+        cache
+            .project_metrics
+            .entry((self.period, filter.identity_key()))
+            .or_insert_with(|| match &self.source {
+                DataSource::Live(ingested) => ingested.project_metrics(self.period, filter),
+                DataSource::Sample => {
+                    let data = crate::data::coach_sample(self.period);
+                    (data.output, data.projects.into_iter().next())
+                }
+            })
+            .clone()
     }
 
     /// Per-tool split of one project's activity for the active period.
@@ -4723,7 +4816,9 @@ mod tests {
     fn shift_d_toggles_live_and_sample_data() {
         let mut app = App::with_source(DataSource::Live(ingested_with_calls(1)), None);
 
+        assert!(app.live_source.is_none());
         app.handle_key(shift_key(KeyCode::Char('D')));
+        assert_eq!(app.live_source.as_ref().unwrap().calls.len(), 1);
         assert!(matches!(app.source, DataSource::Sample));
         assert!(app.sample_forced);
         assert_eq!(app.status_text(), Some(copy().status.sample_data.as_str()));
@@ -4731,6 +4826,7 @@ mod tests {
         app.handle_key(shift_key(KeyCode::Char('D')));
         assert!(matches!(app.source, DataSource::Live(_)));
         assert!(!app.sample_forced);
+        assert!(app.live_source.is_none());
         assert_eq!(app.status_text(), Some(copy().status.live_data.as_str()));
     }
 

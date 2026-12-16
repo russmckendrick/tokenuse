@@ -38,7 +38,7 @@ body,
   min-width: 100%;
   min-height: 100%;
   margin: 0;
-  color-scheme: dark;
+  color-scheme: inherit;
 }
 
 body {
@@ -69,9 +69,14 @@ button {
     border-color var(--motion-fast) var(--ease-standard);
 }
 
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
 button:hover {
   border-color: var(--color-secondary);
-  color: #ffffff;
+  color: var(--color-on-surface);
 }
 
 button:disabled {

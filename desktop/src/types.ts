@@ -28,6 +28,7 @@ export type DailyMetric = {
 };
 
 export type ActivityMetric = {
+  cost_usd?: number;
   label: string;
   cost: string;
   calls: number;
@@ -84,6 +85,8 @@ export type CountMetric = {
 
 export type ModelCatalogEntry = {
   canonical_id: string;
+  spend: number;
+  history: number[];
   name: string;
   provider: string;
   provider_label: string;
@@ -105,6 +108,9 @@ export type ModelToolBreakdown = {
 };
 
 export type AnalyticsData = {
+  summary: Summary;
+  activity_timeline: ActivityMetric[];
+  activity_weeks?: ActivityMetric[];
   daily_by_tool: StackedDayMetric[];
   hour_day: number[][];
   provider_share: ShareMetric[];
@@ -112,6 +118,22 @@ export type AnalyticsData = {
 };
 
 export type GraphNodeKind = 'project' | 'tool' | 'model' | 'core_tool' | 'mcp_server';
+
+export type Totals = Record<GraphMetricId, number>;
+export type Entity = {kind: GraphNodeKind; id: string; label: string; provider: string};
+export type FlowRow = Totals & {ids: number[]; bucket: number | null; session: string | null; last: number};
+export type Flow = {
+  rows: FlowRow[];
+  entities: Entity[];
+  buckets: string[];
+  previous: Totals;
+  input: number;
+  output: number;
+  cached: number;
+  written: number;
+  prefix: string;
+  decimals: number;
+};
 
 export type GraphRelation =
   | 'project_tool'
@@ -161,6 +183,7 @@ export type GraphData = {
 };
 
 export type CoachData = {
+  trend_weeks: string[];
   overall: CoachOverall;
   practice_groups: PracticeGroupScore[];
   findings: CoachFinding[];
@@ -332,6 +355,7 @@ export type ShareMetric = {
 
 export type DashboardData = {
   summary: Summary;
+  activity_weeks?: ActivityMetric[];
   daily: DailyMetric[];
   activity_timeline: ActivityMetric[];
   projects: ProjectMetric[];
@@ -365,6 +389,7 @@ export type LimitMetric = {
 
 export type RecentUsageMetric = {
   buckets: number[];
+  hourly_tokens?: number[];
   calls: number;
   tokens: string;
   cost: string;
@@ -372,6 +397,7 @@ export type RecentUsageMetric = {
 };
 
 export type RecentModelMetric = {
+  canonical_id: string;
   name: string;
   provider: string;
   calls: number;
@@ -442,6 +468,16 @@ export type SessionDetail = {
 export type SnippetPart = {
   text: string;
   hit: boolean;
+};
+
+export type TranscriptBucket = {
+  key: string;
+  tool: string;
+  project: string;
+  label: string;
+  last_timestamp: string | null;
+  entries: number;
+  prompt_only: boolean;
 };
 
 export type ScrollbackMatch = {
@@ -782,10 +818,8 @@ export type DesktopSnapshot = {
   sort: SortId;
   sorts: OptionItem<SortId>[];
   project: ProjectState;
-  dashboard: DashboardData;
   usage: LimitsData;
   projects: ProjectOption[];
-  report_projects: ProjectOption[];
   sessions: SessionOption[];
   config_rows: ConfigRow[];
   currencies: string[];
@@ -827,12 +861,38 @@ export type ReportResponse = {
 };
 
 export type ToolPageData = {
-  dashboard: DashboardData;
+  dashboard: Pick<DashboardData, 'summary' | 'projects' | 'sessions' | 'models'>;
   usage: LimitsData;
 };
 
+export type DatedIndex<T> = {
+  buckets: string[];
+  prefix: string;
+  decimals: number;
+  rows: T[];
+};
+
+export type ModelIndex = DatedIndex<ModelCatalogEntry>;
+export type ProjectIndex = DatedIndex<ProjectIndexRow>;
+export type SessionIndex = DatedIndex<SessionIndexRow>;
+
+export type SessionIndexRow = SessionOption & {
+  spend: number;
+  history: number[];
+  first: number | null;
+  last: number | null;
+  activity: number[];
+  models: [string, number][];
+};
+
+export type ProjectSpend = { key: string; label: string; spend: number };
+
 /** Mirrors `ProjectIndexRow` in `src/data/mod.rs`. */
 export type ProjectIndexRow = {
+  spend: number;
+  history: number[];
+  tools: ProjectSpend[];
+  session_indices: number[];
   identity: string;
   name: string;
   cost: string;

@@ -1,35 +1,47 @@
 /* Desktop design tokens — see DESIGN.md "Desktop Track". */
 
 :root {
-  /* Colors (shared with TUI track) */
-  --color-primary: #ff8f40;
-  --color-secondary: #62a6ff;
-  --color-tertiary: #4cf2a0;
-  --color-warning: #ffd60a;
-  --color-error: #ff5f6d;
-  --color-cyan: #4df3e8;
-  --color-magenta: #f05af2;
-
-  --color-surface: #202438;
-  --color-surface-sunken: #1d2031;
-  --color-neutral: #25293d;
-  --color-neutral-hover: #2c3149;
-  --color-bar-empty: #292d42;
+  --color-primary: #ff9259;
+  --color-secondary: #9e9cff;
+  --color-tertiary: #72deb1;
+  --color-warning: #ffc075;
+  --color-error: #ff767f;
+  --color-cyan: #68d4d2;
+  --color-magenta: #dc91ea;
+  --color-surface: #0c0c10;
+  --color-surface-sunken: #101013;
+  --color-neutral: #101013;
+  --color-neutral-hover: #1a1a20;
+  --color-bar-empty: #29292f;
+  --color-button-text: #181216;
+  --trace-warm: #ff8044;
+  /* Matrix colours progress from cool low-volume cells to the peak. */
+  --matrix-low: #568cea;
+  --matrix-mid: #925cfa;
+  --matrix-high: #ee54af;
+  --matrix-top: #ff8150;
+  --matrix-peak: #ffbf72;
+  --trace-coral: #ff5064;
+  --trace-cool: #a17aff;
+  --trace-pink: #e85ac4;
+  --flow-ramp: #d9ffef, #72fbd8, #1fd5df, #1299e0, #4054ce, #493690, #302858, #1c1d39, #0c0c10;
+  --orchid-ramp: #ffe4eb, #ff97be, #ec53b9, #b647d4, #7c49ce, #493994, #362c69, #1d1b3d, #0c0c10;
+  --pulse-ramp: #ffe1a5, #ff9a4e, #ff612d, #db3e43, #a73a77, #6a44a0, #372e66, #1e1d36, #0c0c10;
 
   /* Rank fills — ranked rows carry magnitude as a quiet row-background wash
      plus a 2px bottom underline of the same length (DESIGN.md "Rank fills") */
   --color-rank-fill: color-mix(in srgb, var(--color-secondary) 7%, transparent);
   --color-rank-edge: color-mix(in srgb, var(--color-secondary) 55%, transparent);
 
-  --color-on-surface: #cbd4f2;
-  --color-muted: #a1a7c3;
-  --color-muted-2: #6e7492;
+  --color-on-surface: #faf8f4;
+  --color-muted: #b3b1bc;
+  --color-muted-2: #93919d;
   --color-disabled: #4f5570;
   --color-disabled-2: #555b75;
 
-  --color-border: #414866;
-  --color-border-soft: #30354c;
-  --color-border-row: #292d42;
+  --color-border: #333338;
+  --color-border-soft: #29292f;
+  --color-border-row: #222227;
 
   /* Provider accents — identify, never decorate (DESIGN.md "Provider identity") */
   --provider-anthropic: #d97757;
@@ -41,7 +53,7 @@
   --provider-other: #a1a7c3;
 
   /* Charts — every chart color routes through these (no hex in components) */
-  --chart-grid: #292d42;
+  --chart-grid: #222227;
   --chart-spend: var(--color-primary);
   --chart-calls: var(--color-cyan);
   --chart-peak: var(--color-error);
@@ -55,9 +67,9 @@
   --chart-series-8: var(--color-muted);
 
   /* Sidebar rail */
-  --sidebar-width: 200px;
-  --sidebar-width-collapsed: 64px;
-  --sidebar-item-height: 32px;
+  --sidebar-width: 184px;
+  --sidebar-width-collapsed: 55px;
+  --sidebar-item-height: 34px;
   --sidebar-icon-size: 16px;
 
   /* Bounded result lists */
@@ -85,7 +97,7 @@
 
   /* Radii */
   --radius-sm: 3px;
-  --radius-md: 8px;
+  --radius-md: 3px;
   --radius-pill: 999px;
 
   /* Motion */
@@ -98,6 +110,54 @@
 
   /* Elevation — only for transient surfaces */
   --elevation-popover: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-primary: #4745d9;
+  --color-secondary: #7950ce;
+  --color-tertiary: #00765c;
+  --color-warning: #995000;
+  --color-error: #c22458;
+  --color-cyan: #006ca4;
+  --color-magenta: #ba2e93;
+
+  --color-surface: #ffffff;
+  --color-surface-sunken: #eff2f9;
+  --color-neutral: #f7f9fd;
+  --color-neutral-hover: #e9edfb;
+  --color-bar-empty: #dfe5f1;
+  --color-on-surface: #111b35;
+  --color-muted: #455471;
+  --color-muted-2: #606e8a;
+  --color-border: #cbd3e5;
+  --color-border-soft: #dce2ef;
+  --color-border-row: #e8ecf5;
+  --color-button-text: #ffffff;
+  --color-rank-fill: color-mix(in srgb, var(--color-primary) 5%, transparent);
+  --color-rank-edge: color-mix(in srgb, var(--color-primary) 48%, transparent);
+  --chart-grid: #dde4f3;
+  --trace-warm: #5545ec;
+  --matrix-low: #079dbb;
+  --matrix-mid: #3372f5;
+  --matrix-high: #6247e5;
+  --matrix-top: #ab2bdd;
+  --matrix-peak: #df287d;
+  --trace-coral: #9933d9;
+  --trace-cool: #087acf;
+  --trace-pink: #00989f;
+
+  /* The daylight plots use chromatic shadows on white paper. */
+  --pulse-ramp: #fc509d, #f13697, #bb36e3, #8241fa, #4e52e5, #5579f5, #889eff, #bdccff, #ffffff;
+  --flow-ramp: #00b79e, #00b7be, #06a8e5, #0080e6, #175dd5, #3866e7, #719dfa, #a9dfff, #ffffff;
+  --orchid-ramp: #ff597a, #ff3476, #e91c86, #ca2eba, #9935d8, #7441de, #b082fe, #dcbfff, #ffffff;
+  --provider-openai: #167969;
+  --provider-google: #2166c9;
+  --provider-github: #566781;
+  --provider-cursor: #5244c6;
+  --provider-xai: #424c63;
+  --provider-other: #646d87;
+  --elevation-popover: 0 10px 28px rgba(25, 45, 94, .14);
 }
 
 /* Numeric / monospace utility — apply to cells, KPI values, IDs, paths */

@@ -8,6 +8,7 @@
 
   type UtilisationRow = { tool: string; limit: LimitMetric };
 
+  export let dismiss: (() => void) | undefined = undefined;
   let snapshot: TraySnapshot | null = null;
   let error: string | null = null;
   let busy = false;
@@ -17,12 +18,14 @@
     void load();
     pollTimer = window.setInterval(() => void loadSilent(), 3000);
     window.addEventListener('keydown', handleKey);
+    window.addEventListener('focus', loadSilent);
 
     return () => {
       if (pollTimer !== undefined) {
         window.clearInterval(pollTimer);
       }
       window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('focus', loadSilent);
     };
   });
 
@@ -38,26 +41,37 @@
     }
   }
 
+  let polling = false;
   async function loadSilent() {
+    if (busy || polling || document.hidden || (!dismiss && !document.hasFocus())) return;
+    polling = true;
     try {
-      snapshot = await api.traySnapshot();
+      const next = await api.traySnapshot();
+      if (!busy) {
+        snapshot = next;
+        error = null;
+      }
     } catch {
       // Keep the last good popover render during transient IPC errors.
+    } finally {
+      polling = false;
     }
   }
 
   function handleKey(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
+    if (!dismiss && event.key === 'Escape') {
       event.preventDefault();
       void api.hideTrayPopover();
     }
   }
 
   async function openFullApp() {
+    if (dismiss) return dismiss();
     await api.openMainWindow();
   }
 
   async function closePopover() {
+    if (dismiss) return dismiss();
     await api.hideTrayPopover();
   }
 
@@ -167,17 +181,17 @@
 
 <style>
   .tray-popover {
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100%;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 7px;
     padding: 10px;
-    color: #cbd4f2;
-    background: #202438;
-    border: 1px solid #414866;
+    color: var(--color-on-surface);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     overflow: hidden;
   }
 
@@ -204,7 +218,7 @@
   .popover-head {
     min-height: 38px;
     padding-bottom: 7px;
-    border-bottom: 1px solid #ff8f40;
+    border-bottom: 1px solid var(--color-primary);
   }
 
   .brand-lockup {
@@ -233,14 +247,14 @@
   }
 
   .popover-head strong {
-    color: #ff8f40;
+    color: var(--color-primary);
     font-size: 15px;
     font-weight: 800;
   }
 
   .popover-head span,
   small {
-    color: #a1a7c3;
+    color: var(--color-muted);
   }
 
   .close-button {
@@ -248,8 +262,8 @@
     min-width: 28px;
     min-height: 28px;
     padding: 0;
-    color: #a1a7c3;
-    background: #25293d;
+    color: var(--color-muted);
+    background: var(--color-neutral);
   }
 
   .metric-grid {
@@ -265,20 +279,20 @@
     align-content: center;
     gap: 1px;
     padding: 4px 6px;
-    border: 1px solid #ff8f40;
+    border: 1px solid var(--color-primary);
     border-radius: 3px;
-    background: #202438;
+    background: var(--color-surface);
   }
 
   .metric-grid span {
-    color: #a1a7c3;
+    color: var(--color-muted);
     font-size: 9px;
     font-weight: 800;
     text-transform: uppercase;
   }
 
   .metric-grid strong {
-    color: #ffd60a;
+    color: var(--color-warning);
     font-size: 16px;
     line-height: 1.08;
   }
@@ -292,19 +306,19 @@
     min-width: 0;
     display: grid;
     gap: 5px;
-    border: 1px solid #414866;
+    border: 1px solid var(--color-border);
     border-radius: 3px;
-    background: #25293d;
+    background: var(--color-neutral);
   }
 
   .card-head span {
-    color: #4df3e8;
+    color: var(--color-cyan);
     font-weight: 800;
   }
 
   .card-head strong,
   .limit-head span {
-    color: #ffd60a;
+    color: var(--color-warning);
     font-weight: 800;
   }
 
@@ -377,7 +391,7 @@
   .popover-actions {
     min-height: 37px;
     padding-top: 7px;
-    border-top: 1px solid #414866;
+    border-top: 1px solid var(--color-border);
   }
 
   .secondary-action,
@@ -387,9 +401,9 @@
 
   .primary-action {
     min-width: 112px;
-    color: #202438;
-    background: #ff8f40;
-    border-color: #ff8f40;
+    color: var(--color-surface);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
     font-weight: 800;
   }
 
@@ -398,7 +412,7 @@
     min-height: 0;
     display: grid;
     place-items: center;
-    color: #ff8f40;
+    color: var(--color-primary);
     font-weight: 800;
   }
 </style>

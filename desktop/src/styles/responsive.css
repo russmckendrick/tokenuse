@@ -46,9 +46,7 @@
     max-height: min(420px, calc(100vh - 190px));
   }
 
-  .kpis,
-  .session-kpis,
-  .detail-grid {
+  .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

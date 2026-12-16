@@ -39,10 +39,8 @@ pub(crate) struct DesktopSnapshot {
     pub(crate) sort: &'static str,
     pub(crate) sorts: Vec<OptionItem>,
     pub(crate) project: ProjectState,
-    pub(crate) dashboard: DashboardData,
     pub(crate) usage: LimitsData,
     pub(crate) projects: Vec<ProjectOption>,
-    pub(crate) report_projects: Vec<ProjectOption>,
     pub(crate) sessions: Vec<SessionOption>,
     pub(crate) config_rows: Vec<ConfigRowView>,
     pub(crate) currencies: Vec<String>,
@@ -112,7 +110,7 @@ pub(crate) struct ReportResponse {
 /// the active period plus that tool's limit console.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct ToolPageData {
-    pub(crate) dashboard: DashboardData,
+    pub(crate) dashboard: tokenuse::ingest::ToolDashboard,
     pub(crate) usage: LimitsData,
 }
 
@@ -152,7 +150,7 @@ pub(crate) fn project_page(app: &App, identity: &str) -> ProjectPageData {
         identity: identity.to_string(),
         label: name.clone(),
     };
-    let coach = app.coach_for(app.period, Tool::All, &filter);
+    let (output, activity) = app.project_metrics(&filter);
 
     ProjectPageData {
         identity: identity.to_string(),
@@ -167,10 +165,8 @@ pub(crate) fn project_page(app: &App, identity: &str) -> ProjectPageData {
         ),
         sources,
         tool_split: app.project_tool_split(&filter),
-        // The coach payload is scoped to this one project, so its output
-        // block and single activity row are already project-specific.
-        activity: coach.projects.first().cloned(),
-        output: coach.output,
+        activity,
+        output,
     }
 }
 
@@ -199,7 +195,8 @@ pub(crate) fn model_page(app: &App, canonical_id: &str) -> ModelPageData {
     // The Models index lists all-time rows alongside the active period's, so
     // a period-inactive model stays reachable: fall back to the all-time
     // entry for its identity and per-tool split.
-    let entry = find(app.model_catalog(app.period)).or_else(|| find(app.model_catalog(Period::AllTime)));
+    let entry =
+        find(app.model_catalog(app.period)).or_else(|| find(app.model_catalog(Period::AllTime)));
 
     let name = entry
         .as_ref()
@@ -293,10 +290,8 @@ pub(crate) fn snapshot(app: &App) -> DesktopSnapshot {
                 label: label.clone(),
             },
         },
-        dashboard: app.dashboard(),
         usage: app.usage_for(tool, sort),
         projects: app.project_options(),
-        report_projects: app.report_project_options(app.period),
         sessions: app.session_options(),
         config_rows: app.config_rows(),
         currencies: app.currency_table.codes(),
@@ -316,7 +311,7 @@ pub(crate) fn snapshot(app: &App) -> DesktopSnapshot {
     }
 }
 
-fn mcp_http_state(app: &App) -> McpHttpState {
+pub(crate) fn mcp_http_state(app: &App) -> McpHttpState {
     let (running, last_error) = crate::mcp_http::status();
     McpHttpState {
         enabled: app.settings.mcp.http_enabled,
@@ -388,4 +383,3 @@ pub(crate) fn tray_snapshot(app: &App) -> TraySnapshot {
         usage: app.usage_for(Tool::All, SortMode::Spend),
     }
 }
-

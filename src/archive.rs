@@ -19,7 +19,7 @@ use crate::tools::{
 
 pub const SYNC_INTERVAL: Duration = crate::ingest_cache::TTL;
 
-const ARCHIVE_SCHEMA_VERSION: u32 = 11;
+const ARCHIVE_SCHEMA_VERSION: u32 = 12;
 
 /// Rates the v8 repair reasons about, frozen as literals rather than read
 /// from the books: the repair has to reproduce what was actually charged at
@@ -157,6 +157,14 @@ mod claude_2026_10_repair {
     };
 }
 
+/// Frozen Fable and Mythos 5.2 prices for the v12 repair.
+const FABLE_5_2: ClaudeRepairRates = ClaudeRepairRates {
+    input: 8e-6,
+    output: 40e-6,
+    cache_write_5m: 10e-6,
+    cache_read: 0.2e-6,
+};
+
 mod codex_spark_repair {
     pub const INPUT: f64 = 1.75e-6;
     pub const OUTPUT: f64 = 14e-6;
@@ -164,14 +172,14 @@ mod codex_spark_repair {
     pub const WEB_SEARCH: f64 = 0.01;
 }
 
-mod gpt_6_repair {
+mod fallback_repair {
     pub const FALLBACK_INPUT: f64 = 3e-6;
     pub const FALLBACK_OUTPUT: f64 = 15e-6;
     pub const FALLBACK_CACHE_WRITE: f64 = 3.75e-6;
     pub const FALLBACK_CACHE_READ: f64 = 0.3e-6;
     pub const WEB_SEARCH: f64 = 0.01;
 
-    /// A GPT-6 model that stale books billed at the Sonnet fallback, with
+    /// A model that stale books billed at the Sonnet fallback, with
     /// its launch date and official default-tier rates.
     pub struct Target {
         pub model: &'static str,
@@ -182,7 +190,7 @@ mod gpt_6_repair {
         pub cache_read: f64,
     }
 
-    pub const TARGETS: [Target; 3] = [
+    pub const CODEX: &[Target] = &[
         Target {
             model: "gpt-6-astra",
             launch: (2026, 9, 3),
@@ -206,6 +214,81 @@ mod gpt_6_repair {
             output: 0.5e-6,
             cache_write: 0.125e-6,
             cache_read: 0.01e-6,
+        },
+        Target {
+            model: "gpt-6.1-sol",
+            launch: (2026, 9, 29),
+            input: 2e-6,
+            output: 10e-6,
+            cache_write: 2.5e-6,
+            cache_read: 0.1e-6,
+        },
+        Target {
+            model: "gpt-6.1-terra",
+            launch: (2026, 10, 26),
+            input: 1e-6,
+            output: 5e-6,
+            cache_write: 1.25e-6,
+            cache_read: 0.05e-6,
+        },
+        Target {
+            model: "gpt-6.2-astra",
+            launch: (2026, 11, 17),
+            input: 8e-6,
+            output: 40e-6,
+            cache_write: 10e-6,
+            cache_read: 0.4e-6,
+        },
+        Target {
+            model: "gpt-6.2-sol",
+            launch: (2026, 11, 17),
+            input: 2e-6,
+            output: 10e-6,
+            cache_write: 2.5e-6,
+            cache_read: 0.1e-6,
+        },
+        Target {
+            model: "gpt-6.3-astra",
+            launch: (2026, 12, 11),
+            input: 8e-6,
+            output: 40e-6,
+            cache_write: 10e-6,
+            cache_read: 0.4e-6,
+        },
+    ];
+
+    pub const GEMINI: &[Target] = &[
+        Target {
+            model: "gemini-4-carbon",
+            launch: (2026, 11, 10),
+            input: 2e-6,
+            output: 10e-6,
+            cache_write: 0.0,
+            cache_read: 0.1e-6,
+        },
+        Target {
+            model: "gemini-4-carbon",
+            launch: (2026, 12, 1),
+            input: 4e-6,
+            output: 20e-6,
+            cache_write: 0.0,
+            cache_read: 0.2e-6,
+        },
+        Target {
+            model: "gemini-4-hydrogen",
+            launch: (2026, 11, 12),
+            input: 1.5e-6,
+            output: 7.5e-6,
+            cache_write: 0.0,
+            cache_read: 0.075e-6,
+        },
+        Target {
+            model: "gemini-4-neon",
+            launch: (2026, 11, 18),
+            input: 3e-6,
+            output: 15e-6,
+            cache_write: 0.0,
+            cache_read: 0.15e-6,
         },
     ];
 }
@@ -756,6 +839,14 @@ impl Archive {
             let tx = self.conn.unchecked_transaction()?;
             repair_v9_mispriced_calls(&tx, None, None)?;
             tx.execute_batch("PRAGMA user_version = 11;")?;
+            tx.commit()?;
+        }
+        if version < 12 {
+            // Only revisit the two families of checks with newly priced models.
+            let tx = self.conn.unchecked_transaction()?;
+            reprice_fallback_calls(&tx, None, None)?;
+            reprice_unlisted_claude_calls(&tx, None, None)?;
+            tx.execute_batch("PRAGMA user_version = 12;")?;
             tx.commit()?;
         }
         Ok(())
@@ -1576,29 +1667,28 @@ fn repair_v9_mispriced_calls(
     Ok(
         reprice_mispriced_september_2026_claude_calls(tx, min_call_id, max_call_id)?
             + reprice_zero_priced_codex_spark_calls(tx, min_call_id, max_call_id)?
-            + reprice_fallback_priced_gpt_6_calls(tx, min_call_id, max_call_id)?
+            + reprice_fallback_calls(tx, min_call_id, max_call_id)?
             + reprice_opus_5_5_calls_charged_at_opus_5(tx, min_call_id, max_call_id)?
-            + reprice_unlisted_claude_5_5_calls(tx, min_call_id, max_call_id)?,
+            + reprice_unlisted_claude_calls(tx, min_call_id, max_call_id)?,
     )
 }
 
-/// Repair Haiku 5.5 and Sonnet 5.5 calls archived before the books had rows
-/// for them.
+/// Repair Claude calls archived before the books had exact rates for them.
+/// Fable and Mythos 5.2 inherited 5.0 prices, including its higher cache
+/// reads and lack of a Fast multiplier.
 ///
 /// Haiku 5.5 matched no row and fell through to the Sonnet 4.6 fallback, 30x
 /// its standard tier on every token bucket, so a proven fallback row is
 /// rescaled with web search held out. Any tool can hit the global fallback,
-/// and none scopes a Haiku 5.5 row, so the fixed books price every tool alike.
+/// so the same token rates apply across tools.
 ///
 /// Sonnet 5.5 inherited Sonnet 5 through longest-prefix matching and paid
 /// double for cache reads. That move is not proportional, so the hidden
 /// 1-hour cache-write count is recovered from the stale hypothesis and carried
 /// into the recompute. Dotted ids escaped the v9 Sonnet 5 repair, so the
-/// canceled September increase is accepted as a stale schedule too. Only
-/// Claude Code is repaired: Cursor and Copilot scope their own Sonnet 5 rows,
-/// which still prefix-match Sonnet 5.5 ids, so their fresh imports keep the
-/// Sonnet 5 rate and repairing old rows would make history disagree.
-fn reprice_unlisted_claude_5_5_calls(
+/// canceled September increase is accepted as a stale schedule too. Copilot
+/// has no per-search charge, so only use this formula for zero-search rows.
+fn reprice_unlisted_claude_calls(
     tx: &Transaction<'_>,
     min_call_id: Option<i64>,
     max_call_id: Option<i64>,
@@ -1625,6 +1715,8 @@ fn reprice_unlisted_claude_5_5_calls(
                  OR lower(model) LIKE '%haiku-5.5%'
                  OR lower(model) LIKE '%sonnet-5-5%'
                  OR lower(model) LIKE '%sonnet-5.5%'
+                 OR lower(model) LIKE '%fable-5%'
+                 OR lower(model) LIKE '%mythos-5%'
               )
             ",
         )?;
@@ -1652,37 +1744,65 @@ fn reprice_unlisted_claude_5_5_calls(
         }
     }
 
+    let launch = NaiveDate::from_ymd_opt(2026, 11, 9).expect("valid Claude 5.2 launch date");
     let mut repriced = 0usize;
     for call in candidates {
         if !matches!(call.speed.as_str(), "standard" | "fast") {
             continue;
         }
         let model = crate::models::canonical_key(&call.model);
-        let corrected =
-            if is_any_model_or_variant(&model, &["claude-haiku-5-5", "claude-haiku-5.5"]) {
-                if !matches_claude_cost_hypothesis(&call, rates::FALLBACK)
-                    || matches_claude_cost_hypothesis(&call, rates::HAIKU_5_5)
-                {
-                    continue;
-                }
-                let web_cost = call.web_search_requests as f64 * WEB_SEARCH;
-                web_cost + (call.cost_usd - web_cost) * rates::HAIKU_5_5_FACTOR
-            } else if is_any_model_or_variant(&model, &["claude-sonnet-5-5", "claude-sonnet-5.5"])
-                && call.tool == claude_code
-            {
-                let mut stale = [SONNET_5, SONNET_5_STALE].into_iter().filter_map(|stale| {
-                    inferred_one_hour_cache_writes(&call, stale, call.cost_usd)
-                });
-                let (Some(one_hour), None) = (stale.next(), stale.next()) else {
-                    continue;
-                };
-                if matches_claude_cost_hypothesis(&call, rates::SONNET_5_5) {
-                    continue;
-                }
-                claude_cost_hypothesis(&call, rates::SONNET_5_5, one_hour)
-            } else {
+        let corrected = if matches!(
+            model.as_str(),
+            "claude-fable-5-2" | "claude-fable-5.2" | "claude-mythos-5-2" | "claude-mythos-5.2"
+        ) {
+            if call.tool != claude_code || call.pricing_date().is_none_or(|date| date < launch) {
+                continue;
+            }
+            let multiplier = if call.speed == "fast" { 2.0 } else { 1.0 };
+            let Some(one_hour) = inferred_one_hour_cache_writes(
+                &call,
+                claude_2026_09_repair::FABLE_5,
+                call.cost_usd,
+            ) else {
                 continue;
             };
+            if inferred_one_hour_cache_writes(&call, FABLE_5_2, call.cost_usd / multiplier)
+                .is_some()
+            {
+                continue;
+            }
+            multiplier * claude_cost_hypothesis(&call, FABLE_5_2, one_hour)
+        } else if is_any_model_or_variant(&model, &["claude-haiku-5-5", "claude-haiku-5.5"]) {
+            if !matches_claude_cost_hypothesis(&call, rates::FALLBACK)
+                || matches_claude_cost_hypothesis(&call, rates::HAIKU_5_5)
+            {
+                continue;
+            }
+            let web_cost = call.web_search_requests as f64 * WEB_SEARCH;
+            let tokens = (call.cost_usd - web_cost) * rates::HAIKU_5_5_FACTOR;
+            // The global fallback charged for searches. GitHub's scoped
+            // Haiku schedule only bills the token buckets.
+            if call.tool == copilot {
+                tokens
+            } else {
+                web_cost + tokens
+            }
+        } else if is_any_model_or_variant(&model, &["claude-sonnet-5-5", "claude-sonnet-5.5"])
+            && (call.tool != copilot || call.web_search_requests == 0)
+        {
+            let mut stale = [SONNET_5, SONNET_5_STALE]
+                .into_iter()
+                .filter_map(|stale| inferred_one_hour_cache_writes(&call, stale, call.cost_usd));
+            let (Some(one_hour), None) = (stale.next(), stale.next()) else {
+                continue;
+            };
+            if matches_claude_cost_hypothesis(&call, rates::SONNET_5_5) {
+                continue;
+            }
+            claude_cost_hypothesis(&call, rates::SONNET_5_5, one_hour)
+        } else {
+            continue;
+        };
 
         if !corrected.is_finite() || corrected < 0.0 {
             continue;
@@ -1816,8 +1936,9 @@ fn reprice_zero_priced_codex_spark_calls(
 }
 
 #[derive(Debug)]
-struct Gpt6RepairCandidate {
+struct FallbackRepairCandidate {
     id: i64,
+    tool: String,
     model: String,
     timestamp: Option<String>,
     imported_at: String,
@@ -1829,7 +1950,7 @@ struct Gpt6RepairCandidate {
     web_search_requests: i64,
 }
 
-impl Gpt6RepairCandidate {
+impl FallbackRepairCandidate {
     fn pricing_date(&self) -> Option<NaiveDate> {
         let raw = self.timestamp.as_deref().unwrap_or(&self.imported_at);
         DateTime::parse_from_rfc3339(raw)
@@ -1842,82 +1963,77 @@ impl Gpt6RepairCandidate {
             + self.output_tokens as f64 * output
             + self.cache_write_tokens as f64 * cache_write
             + self.cache_read_tokens as f64 * cache_read
-            + self.web_search_requests as f64 * gpt_6_repair::WEB_SEARCH
+            + self.web_search_requests as f64 * fallback_repair::WEB_SEARCH
     }
 }
 
-/// Repair GPT-6 calls archived while stale local books had no row for the
-/// model and therefore charged the Claude Sonnet fallback. The old fallback
-/// and each official GPT-6 formula are frozen in [`gpt_6_repair`]. A row
-/// changes only when its exact stored cost proves the fallback formula was
-/// used on or after that model's launch.
-fn reprice_fallback_priced_gpt_6_calls(
+/// Repair only exact model ids whose stored cost proves that the old
+/// fallback was used. Scan each batch once regardless of the model count.
+fn reprice_fallback_calls(
     tx: &Transaction<'_>,
     min_call_id: Option<i64>,
     max_call_id: Option<i64>,
 ) -> Result<usize> {
-    let mut repriced = 0usize;
-    for target in &gpt_6_repair::TARGETS {
-        repriced += reprice_fallback_priced_gpt_6_target(tx, target, min_call_id, max_call_id)?;
-    }
-    Ok(repriced)
-}
-
-fn reprice_fallback_priced_gpt_6_target(
-    tx: &Transaction<'_>,
-    target: &gpt_6_repair::Target,
-    min_call_id: Option<i64>,
-    max_call_id: Option<i64>,
-) -> Result<usize> {
+    let codex = crate::tools::codex::config::TOOL_ID;
+    let gemini = crate::tools::gemini::config::TOOL_ID;
     let mut candidates = Vec::new();
     {
         let mut stmt = tx.prepare(
             "
             SELECT id, model, timestamp, imported_at, cost_usd, input_tokens,
                    output_tokens, cache_creation_input_tokens,
-                   cache_read_input_tokens, web_search_requests
+                   cache_read_input_tokens, web_search_requests, tool
             FROM calls
-            WHERE tool = ?1
-              AND id >= COALESCE(?2, 0)
-              AND id <= COALESCE(?3, 9223372036854775807)
-              AND lower(model) LIKE '%' || ?4 || '%'
+            WHERE id >= COALESCE(?1, 0)
+              AND id <= COALESCE(?2, 9223372036854775807)
+              AND ((tool = ?3 AND model LIKE '%gpt-6%')
+                OR (tool = ?4 AND model LIKE '%gemini-4-%'))
             ",
         )?;
-        let rows = stmt.query_map(
-            params![
-                crate::tools::codex::config::TOOL_ID,
-                min_call_id,
-                max_call_id,
-                target.model
-            ],
-            |row| {
-                Ok(Gpt6RepairCandidate {
-                    id: row.get(0)?,
-                    model: row.get(1)?,
-                    timestamp: row.get(2)?,
-                    imported_at: row.get(3)?,
-                    cost_usd: row.get(4)?,
-                    input_tokens: row.get(5)?,
-                    output_tokens: row.get(6)?,
-                    cache_write_tokens: row.get(7)?,
-                    cache_read_tokens: row.get(8)?,
-                    web_search_requests: row.get(9)?,
-                })
-            },
-        )?;
+        let rows = stmt.query_map(params![min_call_id, max_call_id, codex, gemini], |row| {
+            Ok(FallbackRepairCandidate {
+                id: row.get(0)?,
+                tool: row.get(10)?,
+                model: row.get(1)?,
+                timestamp: row.get(2)?,
+                imported_at: row.get(3)?,
+                cost_usd: row.get(4)?,
+                input_tokens: row.get(5)?,
+                output_tokens: row.get(6)?,
+                cache_write_tokens: row.get(7)?,
+                cache_read_tokens: row.get(8)?,
+                web_search_requests: row.get(9)?,
+            })
+        })?;
         for row in rows {
             candidates.push(row?);
         }
     }
 
     const MAX_EXACT_F64_INTEGER: i64 = 1_i64 << 53;
-    let (year, month, day) = target.launch;
-    let launch = NaiveDate::from_ymd_opt(year, month, day).expect("valid GPT-6 launch date");
     let mut repriced = 0usize;
     for call in candidates {
-        if crate::models::canonical_key(&call.model) != target.model
-            || call.pricing_date().is_none_or(|date| date < launch)
-            || !call.cost_usd.is_finite()
+        let Some(date) = call.pricing_date() else {
+            continue;
+        };
+        let targets = if call.tool == codex {
+            fallback_repair::CODEX
+        } else {
+            fallback_repair::GEMINI
+        };
+        let model = crate::models::canonical_key(&call.model);
+        let Some(target) = targets
+            .iter()
+            .filter(|target| {
+                let (year, month, day) = target.launch;
+                target.model == model
+                    && NaiveDate::from_ymd_opt(year, month, day).is_some_and(|start| start <= date)
+            })
+            .max_by_key(|target| target.launch)
+        else {
+            continue;
+        };
+        if !call.cost_usd.is_finite()
             || call.cost_usd < 0.0
             || [
                 call.input_tokens,
@@ -1933,10 +2049,10 @@ fn reprice_fallback_priced_gpt_6_target(
         }
 
         let fallback_cost = call.cost_at(
-            gpt_6_repair::FALLBACK_INPUT,
-            gpt_6_repair::FALLBACK_OUTPUT,
-            gpt_6_repair::FALLBACK_CACHE_WRITE,
-            gpt_6_repair::FALLBACK_CACHE_READ,
+            fallback_repair::FALLBACK_INPUT,
+            fallback_repair::FALLBACK_OUTPUT,
+            fallback_repair::FALLBACK_CACHE_WRITE,
+            fallback_repair::FALLBACK_CACHE_READ,
         );
         if !approximately_same_cost(call.cost_usd, fallback_cost) {
             continue;
@@ -3741,16 +3857,16 @@ mod tests {
     }
 
     fn gpt_6_cost(call: &ParsedCall, model: &str, fallback: bool) -> f64 {
-        let target = gpt_6_repair::TARGETS
+        let target = fallback_repair::CODEX
             .iter()
             .find(|target| target.model == model)
             .expect("known GPT-6 repair target");
         let (input, output, cache_write, cache_read) = if fallback {
             (
-                gpt_6_repair::FALLBACK_INPUT,
-                gpt_6_repair::FALLBACK_OUTPUT,
-                gpt_6_repair::FALLBACK_CACHE_WRITE,
-                gpt_6_repair::FALLBACK_CACHE_READ,
+                fallback_repair::FALLBACK_INPUT,
+                fallback_repair::FALLBACK_OUTPUT,
+                fallback_repair::FALLBACK_CACHE_WRITE,
+                fallback_repair::FALLBACK_CACHE_READ,
             )
         } else {
             (
@@ -3764,7 +3880,7 @@ mod tests {
             + call.output_tokens as f64 * output
             + call.cache_creation_input_tokens as f64 * cache_write
             + call.cache_read_input_tokens as f64 * cache_read
-            + call.web_search_requests as f64 * gpt_6_repair::WEB_SEARCH
+            + call.web_search_requests as f64 * fallback_repair::WEB_SEARCH
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4660,6 +4776,115 @@ mod tests {
         let _ = fs::remove_dir_all(paths.dir);
     }
 
+    #[test]
+    fn migrate_v12_repairs_only_proven_fallback_costs_at_the_call_date() {
+        let paths = temp_paths("migrate-v12-fallback");
+        let mut call = bare_call("fallback");
+        call.input_tokens = 1_000_000;
+        call.output_tokens = 100_000;
+        call.cache_creation_input_tokens = 0;
+        call.cache_read_input_tokens = 500_000;
+        call.web_search_requests = 1;
+        let fallback = gpt_6_astra_cost(&call, true);
+        let cases = [
+            ("codex", "gpt-6.1-sol", "2026-09-29"),
+            ("codex", "gpt-6.1-terra", "2026-10-26"),
+            ("codex", "gpt-6.2-sol", "2026-11-17"),
+            ("codex", "gpt-6.2-astra", "2026-11-17"),
+            ("codex", "openai/gpt-6.3-astra-2026-12-11", "2026-12-11"),
+            ("gemini", "gemini-4-carbon", "2026-11-30"),
+            ("gemini", "gemini-4-carbon", "2026-12-01"),
+            ("gemini", "gemini-4-neon", "2026-11-18"),
+            ("gemini", "gemini-4-hydrogen", "2026-11-12"),
+        ];
+        let row = |id: &str, tool: &str, model: &str, date: &str, cost: f64| {
+            let at = format!("{date}T12:00:00Z");
+            legacy_september_claude_row(id, tool, model, "standard", Some(&at), &at, cost, &call)
+        };
+        let mut rows = cases
+            .iter()
+            .enumerate()
+            .map(|(i, (tool, model, date))| row(&i.to_string(), tool, model, date, fallback))
+            .collect::<Vec<_>>();
+        rows.extend([
+            row("early", "codex", "gpt-6.3-astra", "2026-12-10", fallback),
+            row(
+                "different",
+                "codex",
+                "gpt-6.3-astra",
+                "2026-12-12",
+                fallback + 0.25,
+            ),
+            row("other", "cursor", "gpt-6.3-astra", "2026-12-12", fallback),
+            "PRAGMA user_version = 11;".to_string(),
+        ]);
+        create_legacy_db(&paths, &rows.join("\n"));
+        let archive = Archive::open(&paths).unwrap();
+        for (i, (tool, model, date)) in cases.into_iter().enumerate() {
+            call.tool = tool;
+            call.timestamp = Some(format!("{date}T12:00:00Z").parse().unwrap());
+            let expected = crate::pricing::cost(model, &call, Speed::Standard);
+            assert!(!approximately_same_cost(expected, fallback), "{model}");
+            assert!(
+                approximately_same_cost(cost_of(&archive, &i.to_string()), expected),
+                "{model}"
+            );
+        }
+        for (id, expected) in [
+            ("early", fallback),
+            ("different", fallback + 0.25),
+            ("other", fallback),
+        ] {
+            assert!(
+                approximately_same_cost(cost_of(&archive, id), expected),
+                "{id}"
+            );
+        }
+        let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
+    fn migrate_v12_preserves_claude_5_2_cache_ttl_and_applies_fast_once() {
+        let call = claude_5_5_repair_call("claude-code", "claude-fable-5-2");
+        let stale = historical_claude_cost(&call, claude_2026_09_repair::FABLE_5);
+        let correct = historical_claude_cost(&call, FABLE_5_2);
+        let at = "2026-11-09T12:00:00Z";
+        let row = |id: &str, model: &str, speed: &str, cost: f64| {
+            legacy_september_claude_row(id, "claude-code", model, speed, Some(at), at, cost, &call)
+        };
+        let paths = temp_paths("migrate-v12-claude");
+        create_legacy_db(
+            &paths,
+            &[
+                row("fable", "claude-fable-5-2", "standard", stale),
+                row("mythos", "claude-mythos-5.2", "fast", stale),
+                row("custom", "claude-fable-5-2", "standard", stale + 1.0),
+                row("previous", "claude-fable-5-1", "standard", stale),
+                "PRAGMA user_version = 11;".to_string(),
+            ]
+            .join("\n"),
+        );
+        for _ in 0..2 {
+            let archive = Archive::open(&paths).unwrap();
+            for (id, expected) in [
+                ("fable", correct),
+                ("mythos", correct * 2.0),
+                ("custom", stale + 1.0),
+                ("previous", stale),
+            ] {
+                assert!(
+                    approximately_same_cost(cost_of(&archive, id), expected),
+                    "{id}"
+                );
+            }
+            archive
+                .conn
+                .execute_batch("PRAGMA user_version = 11;")
+                .unwrap();
+        }
+        let _ = fs::remove_dir_all(paths.dir);
+    }
+
     fn claude_5_5_repair_call(tool: &'static str, model: &str) -> ParsedCall {
         let mut call = bare_call(model);
         call.tool = tool;
@@ -4684,16 +4909,20 @@ mod tests {
         let web = call.web_search_requests as f64 * claude_2026_09_repair::WEB_SEARCH;
         assert!(((charged - web) - 30.0 * (truth - web)).abs() < 1e-12);
         // The repair must land exactly where live pricing now puts the call,
-        // hidden 1-hour cache-write premium included, for every tool that
-        // reaches the global row.
+        // hidden 1-hour cache-write premium included.
         for tool in ["claude-code", "cursor", "copilot"] {
             let mut live_call = call.clone();
             live_call.tool = tool;
+            let expected = if tool == "copilot" {
+                truth - web
+            } else {
+                truth
+            };
             for model in ["claude-haiku-5-5", "claude-haiku-5.5"] {
                 let live = crate::pricing::cost(model, &live_call, Speed::Standard);
                 assert!(
-                    (live - truth).abs() < 1e-9,
-                    "{tool} {model}: {live} vs {truth}"
+                    (live - expected).abs() < 1e-9,
+                    "{tool} {model}: {live} vs {expected}"
                 );
             }
         }
@@ -4776,19 +5005,14 @@ mod tests {
         );
 
         let archive = Archive::open(&paths).unwrap();
-        for key in [
-            "haiku",
-            "haiku-dated",
-            "haiku-dotted",
-            "haiku-copilot",
-            "haiku-fast",
-        ] {
+        for key in ["haiku", "haiku-dated", "haiku-dotted", "haiku-fast"] {
             let repaired = cost_of(&archive, key);
             assert!(
                 (repaired - truth).abs() < 1e-9,
                 "{key}: got {repaired}, want {truth}"
             );
         }
+        assert!((cost_of(&archive, "haiku-copilot") - (truth - web)).abs() < 1e-12);
         assert!((cost_of(&archive, "haiku-correct") - truth).abs() < 1e-12);
         assert!((cost_of(&archive, "haiku-odd") - nonmatching).abs() < 1e-12);
         assert!((cost_of(&archive, "haiku-codex") - charged).abs() < 1e-12);
@@ -4821,12 +5045,11 @@ mod tests {
         assert!(stale > charged && charged > truth);
         let live = crate::pricing::cost("claude-sonnet-5-5", &call, Speed::Standard);
         assert!((live - truth).abs() < 1e-9, "live {live} vs repair {truth}");
-        // Cursor's scoped Sonnet 5 row still prefix-matches Sonnet 5.5, so
-        // its fresh imports keep the Sonnet 5 rate and old rows must too.
+        // Cursor now publishes its own Sonnet 5.5 cache-read price.
         let mut cursor_call = call.clone();
         cursor_call.tool = "cursor";
         let cursor_live = crate::pricing::cost("claude-sonnet-5-5", &cursor_call, Speed::Standard);
-        assert!((cursor_live - charged).abs() < 1e-9);
+        assert!((cursor_live - truth).abs() < 1e-9);
 
         // Sonnet 5 with no 1-hour writes equals Sonnet 5.5 with 100, so this
         // row cannot be attributed to either schedule and must stay put.
@@ -4921,7 +5144,7 @@ mod tests {
         }
         assert!((cost_of(&archive, "sonnet55-correct") - truth).abs() < 1e-12);
         assert!((cost_of(&archive, "sonnet55-odd") - nonmatching).abs() < 1e-12);
-        assert!((cost_of(&archive, "sonnet55-cursor") - charged).abs() < 1e-12);
+        assert!((cost_of(&archive, "sonnet55-cursor") - truth).abs() < 1e-12);
         assert!((cost_of(&archive, "sonnet55-copilot") - charged).abs() < 1e-12);
         assert!(
             (cost_of(&archive, "sonnet5") - charged).abs() < 1e-12,

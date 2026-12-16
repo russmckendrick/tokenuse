@@ -4,10 +4,11 @@
 
   export let rows: CountMetric[] = [];
   export let copy: CopyDeck;
+  export let valueLabel: string | undefined = undefined;
 </script>
 
 <table class="data-table count-table">
-  <thead><tr><th>{copy.tables.name}</th><th>{copy.tables.calls}</th></tr></thead>
+  <thead><tr><th>{copy.tables.name}</th><th>{valueLabel ?? copy.tables.calls}</th></tr></thead>
   <tbody>
     {#each rows as row}
       <tr class="rank-row" style:--rank-fill={`${rankPercent(row.value)}%`} title={rankLabel(copy.timeline.relative_rank, row.value)}>

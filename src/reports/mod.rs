@@ -1115,10 +1115,11 @@ fn aggregate_report_task_categories(
     calls: &[&ParsedCall],
     currency: &CurrencyFormatter,
 ) -> Vec<ReportCount> {
+    let mut classifier = crate::categories::Classifier::default();
     let mut counts: HashMap<crate::categories::TaskCategory, Totals> = HashMap::new();
     for call in calls {
         counts
-            .entry(crate::categories::classify(call))
+            .entry(classifier.classify(call))
             .or_default()
             .add_call(call);
     }

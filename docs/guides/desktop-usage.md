@@ -15,24 +15,18 @@ The macOS app also ships as a signed and notarized Apple Silicon DMG. Linux buil
 
 ## Application Shell
 
-The desktop app uses a persistent left sidebar rather than the TUI tab strip. Every primary screen and every supported tool has a direct entry:
+Use the button beside the Token Use mark to collapse or expand the sidebar. The app remembers this choice and the light or dark theme on this device.
 
-- Overview
-- Analytics
-- Graph
-- Coach
-- Scrollback
-- Models
-- Projects
-- Tools
-- Claude Code, Cursor, Codex, Copilot, and Gemini
-- Config
+| Section | Pages |
+| --- | --- |
+| Usage | Overview, Analytics, Coach |
+| Breakdowns | Projects, Models, Tools |
+| Flow | Trace, Matrix |
+| History | Sessions, Transcript search |
 
-Use **Collapse** at the bottom of the sidebar to reduce it to an icon rail. The choice is remembered locally. The active screen remains highlighted in either state.
+**Settings** opens the original Config controls. Select **Tools** for the rolling 24-hour overview. Its disclosure arrow shows the five direct tool pages ordered by recent calls.
 
-Tools sits directly above the five direct tool rows as the group's summary entry. The tool rows dynamically order themselves from highest to lowest rolling 24-hour call activity, so the tools currently driving usage stay closest to their summary. Primary screen and Config positions never move.
-
-The header holds the controls that apply to the current screen in one toolbar: title, period, contextual tool/project/sort filters, refresh, then report. At compact window widths the filter labels collapse to icons while their current values remain visible. Overview and Analytics expose period, tool, sort, and project filters. Graph exposes period, tool, and project; relationship weighting lives inside its explorer. Dedicated tool pages expose period and sort. The Models catalog uses the active period for ranking while keeping all five ranges visible in its table; a model's dedicated page adds the sort control. Projects exposes period, sort, and project. The parent Tools screen is a fixed rolling 24-hour capacity view, so its period control is intentionally hidden. Scrollback hides the period and sort controls too — its search box and tool/project selects live in the page's own toolbar.
+Use **Jump to** to find pages, projects, tools, models, the 3D graph and common actions. The arrows in the toolbar move through your navigation history. Refresh and Export report are always available. The period selector and **Filters** apply to the current page. Tools overview stays on a rolling 24 hours. Transcript search has its own search and filter controls.
 
 The footer shows live or sample source, currency, and context-sensitive shortcut hints: period, tool, sort, and project shortcuts are listed (and only act) on pages that show those controls. Refresh, report, configuration, and sync results appear as temporary bottom-right toasts instead of permanently consuming header space.
 
@@ -42,26 +36,37 @@ Long tables and result lists have bounded heights, sticky column headings, and t
 
 ### Overview
 
-Overview is the at-a-glance command center. It leads with cost, calls, sessions, cache hit rate, and input/output totals, followed by current utilisation grouped by tool, a chronological activity pulse, top projects, and top models.
+Select **Estimated spend** to switch between spend, calls and tokens. The chart follows this choice. Use the mountain or bars control to change how it is drawn. The back ridge shows the selected metric at each interval. The contours below add depth. Hover, replay or use the arrow keys to inspect an interval. Selecting one shows its linked sessions in place of Plan limits. Clear the selection to return to limits.
 
-Utilisation gauges come from the latest non-stale plan snapshots. Each compact tool module starts with its mark inside a ring showing the most constrained active window, followed by a two-column matrix retaining the exact percentage or credits remaining and reset timing for its primary limits. Claude Extra Usage and Codex Spark model-specific windows stay available on their dedicated tool pages rather than appearing in this summary. A single limit spans both columns, and the modules stack only at narrow window sizes. The section is omitted when no current snapshot exists.
+The chart uses hourly intervals for 24h, daily intervals for 7d, 30d and Month, and monthly intervals for All time. The comparison uses the preceding window of equal length where it has a nonzero baseline. Undated usage counts towards All time totals only. Switch between Projects, Models and Tools below the chart. Each row opens its detail page.
+
+Overview, Trace and Matrix use an illustrative sample dataset when sample mode is active. The sample relationships have no matching session transcripts. Open Sessions to browse the separate sample session list.
+
+Plan limits shows current primary windows with remaining capacity and reset times. Open a tool for additional windows, including Claude Extra Usage and Codex Spark.
 
 ### Analytics
 
-Analytics is the time and distribution workspace. It includes:
+Analytics keeps cost, calls, sessions and cache hit in view. Each tab remembers its comparison while the app is open.
 
-- chronological activity for the selected period;
-- daily spend stacked by tool (hourly stacks on the rolling 24 Hours period, where daily bars would collapse into one or two misleading columns);
-- an hour-by-weekday activity heatmap;
-- provider and tool share donuts;
-- cache efficiency;
-- ranked projects, models, sessions, project/tool rows, core tools, shell commands, and MCP servers.
+- **Timeline** switches between Trends, Tool mix and Activity by hour. Trends opens on peak spend. Move over a point to preview it, click to keep it selected or use the arrow keys. Spend rises above the timeline and calls extend below it. Each track has its own scale. Use Landscape or Bars to change the view while keeping the same date selected. Tool mix stacks spend by tool, hourly for 24 Hours and daily otherwise. The weekday grid shows exact activity token counts.
+- **Distribution** compares providers or tools. Select a segment or a legend row to inspect spend, calls and share.
+- **Rankings** compares projects, models or project spend by tool.
+- **Activity** switches between activity categories and Top Sessions.
+- **Commands** compares core tools, shell commands or MCP servers.
 
 Top Sessions rows are links: select one (click, `Enter`, or `Space`) to open that session in the full session view, alongside the existing session picker. Closing the session view returns to the page it was opened from, at the scroll position you left. Project rows link too: selecting one on Overview, Analytics, or a tool page opens that project's dedicated page. Model rows behave the same, opening that model's page.
 
-Charts use the same token-driven colors and relative ranking language as the TUI. Hovered chart values are exact for that bucket; bars, heat intensity, and row rank fills are relative to the visible dataset. Ranked tables carry that relative magnitude as a quiet wash across each row's background with a thin underline of the same length along the row's bottom edge (hover a row for the exact percentage) rather than a meter column, so the full project and model names keep the space.
+The desktop uses orange controls on charcoal in dark mode and indigo controls on white in light mode. Hovered chart values are exact for that bucket; bars, heat intensity, and row rank fills are relative to the visible dataset. Ranked tables carry that relative magnitude as a quiet wash across each row's background with a thin underline of the same length along the row's bottom edge (hover a row for the exact percentage) rather than a meter column, so the full project and model names keep the space.
 
-### Graph
+### Trace and Matrix
+
+Trace starts with the leading project. Select the centre label to find another project, tool, model, Core tool or MCP server, or choose All usage. The controls on either side choose the breakdowns. Select a branch to narrow the opposite side. A dashed line marks a relationship with zero usage for the chosen measure. Select it again to release it. The dial shows how much of the period total is selected. When counting Core tool or MCP server invocations, the share uses all invocations of the same kind. When both are selected it uses co-occurring invocation pairs. **View sessions** opens the matching list and each entry links to its full session.
+
+Matrix compares two dimensions. Swap axes in the upper-left corner. Cell colour uses a logarithmic scale across the whole matrix. The small charts share a time axis and each uses its own peak. Hover or focus a cell to preview its trend above the grid. Select it to keep that trend visible and explore the dates with the pointer or arrow keys. The selected cell shows its value, its share of each total and its linked sessions. The charts share selections and the Spend, Calls or Tokens measure. Paging large lists preserves their full totals. Core tool and MCP counts represent invocations. Spend and tokens are divided between invocations, so calls without a capability do not contribute to that breakdown. The sample relationship dataset is illustrative and has no archive session links.
+
+### 3D graph
+
+Use **Jump to → 3D graph** to open the original explorer.
 
 Graph turns the same local usage calls into an explorable 3D relationship space. **Projects** connects each project to the AI tools and canonical models it uses; **AI stack** connects tools to their models and the projects driving them. The period, tool, and project filters in the page header scope every node, edge, total, and last-active date.
 
@@ -73,32 +78,44 @@ Drag the background to orbit, scroll to zoom, and drag a node to pin it temporar
 
 Coach turns your local usage history into a practice report card. It is entirely on-device — the analysis is deterministic Rust over the archive, with no network or AI calls (see [Coach engine](../development/coach.md) for the algorithms and attribution).
 
-- **Report card**: a full-width row of document-style tabs switches between Report, Findings, AI Output, and Activity. Report opens with your overall letter grade (the rules-weighted mean of the four practice scores) in a radial gauge, alongside rules-clean, findings, day-streak, and code-output tiles. These large summary rows stay out of the deeper analysis tabs so those views can use the full window.
-- **Practice scores**: four cards (Prompt Quality, Session Hygiene, Code Review, Tool Mastery), each 0–100 with a letter-grade badge, a weekly trend sparkline, week-over-week and month-over-month deltas, and the heaviest triggered rule.
-- **Report tab**: the highest-penalty findings surface first as advice cards; selecting one opens that rule directly in the Findings evidence detail. Equal-depth Flow and Pace panels follow. Flow uses a score, four practical KPIs, and a recent sparkline; Pace shows streaks, late-night and weekend gauges, and a burnout-risk badge with specific alerts.
-- **Findings tab**: severity and occurrence KPIs sit above a filterable master/detail explorer. Pick a finding to inspect why the rule matters, its denominator and trigger rate, the suggested next move, and up to 50 evidence samples in a scrollable list. Each sample shows when it happened; click it to open that session (back returns you to the same finding). Prompt samples have an **Ignore** button that hides the prompt from every prompt finding. Use it for templated prompts from scripts and tools. **Restore all** brings ignored prompts back.
-- **AI Output tab**: total output, active days, daily average, peak day, top language, and top model appear first as comparable KPIs. A full-width chart uses 30-minute buckets for 24 Hours, hourly buckets for 7 Days, complete daily timelines for 30 Days and This Month, and monthly buckets across the full recorded history for All Time. Generated-code bars combine with a matching three-bucket moving average and selectable interval details. The language/model/project ranking remains directly below it.
-- **Activity tab**: Work Hours shows the hour×weekday intensity grid, weekday/weekend hourly profile, and period trend. Calendar is a daily activity bar strip (turns per day) that follows the selected period: scoped periods show a trailing ~2-month window with out-of-period bars dimmed (still clickable), All Time shows the trailing year. Picking a day exposes the session table — one row per session with its time range, project, tool, turns, cost, and timeline track — and selecting a row opens the fixed call inspector. Projects ranks the active projects with spend, calls, sessions, AI LoC, and tool coverage.
+- **Report** shows the overall grade, clean rules, findings, streak and code output. Select Prompt Quality, Session Hygiene, Code Review or Tool Mastery to see its weekly scores, changes and top issue. The trend dates identify the local Monday of each active week. Choose **Flow and pace** for focus metrics, recent daily scores, streaks, late-night and weekend shares, and burnout alerts. Priority findings open directly in Findings.
+- **Findings** lets you filter by severity and inspect a rule, its trigger rate, advice and up to 50 evidence samples. Open a session from its evidence and go back to return to the same finding. **Ignore** removes a templated prompt from prompt findings and **Restore all** brings ignored prompts back. Expand the setup section for unscored recommendations.
+- **AI Output** shows six summary figures, generated lines and a three-interval moving average alongside a selectable language, model or project ranking. Intervals are 30 minutes for 24 Hours, hourly for 7 Days, daily for 30 Days and This Month, and monthly for All time.
+- **Activity** includes Work Hours, Calendar, Projects and Period Trend. Work Hours compares weekday and weekend activity. Period Trend shows spend and calls. Calendar shows a trailing year for All time or about nine weeks for shorter periods. Dimmed days outside the selected period are still selectable. Choose a day, then a session, to search and inspect its calls. Projects pairs a ranked list with hours, tool coverage, AI output, languages, hot files and a link to the project.
 
 Coach grades interactive work only. Scripted runs (`claude -p`, Agent SDK apps, `codex exec`) are left out, and so are messages the agent harness writes on your behalf (system reminders, subagent boilerplate, task notifications, image placeholders, compaction summaries). They still count everywhere else in the app.
 
 Findings respect the header tool and project filters. Rules only count tools that can actually produce a signal — a tool whose logs lack, say, cancellation events never inflates a cancellation rate. Older archived calls whose source files are gone are excluded from rule denominators rather than counted as clean.
 
-### Scrollback
+### Sessions
 
-Scrollback is full-text search across every archived session transcript — your prompts and the assistant's replies, across all five tools. Open it from the sidebar or with `/`.
+Search the current period’s sessions by project, tool, model, date, time or session key. Dates work as displayed or in `YYYY-MM-DD` format. The chart and average cost per session cover all matching sessions. A model search includes the whole session, even when several models handled its calls.
 
-Search runs as you type: from two characters, the query fires 300 ms after you stop typing, and `Enter` searches immediately. Matching is word-based — terms are ANDed and the final term matches by prefix (`lifeti` finds `lifetimes`); there is no substring matching inside words. The toolbar's tool and project selects narrow the scope and re-run the search at once, and a counter reports how many sessions matched against how many are shown.
+In live data, each row shows when the session was last active and its share of matching spend. Hover over **Model mix** in a row for the call counts by model. The small **Call activity** chart divides that session’s own time span into 24 equal intervals, scaled to its busiest interval. Hover for the exact time range. A single mark means all timed calls have the same timestamp. Undated calls count towards All time totals and stay off the charts.
 
-Results are session groups ranked best match first. Each group's header row carries the project, tool, date, session cost, and match count, with a background wash proportional to the group's match count relative to the busiest session in the result set. Below it sit up to three snippets, each tagged **you** or **assistant** with the matched terms highlighted, and a `+N more matches in this session` line when there are more. A `prompt only` badge marks sessions whose source files were already gone when transcript capture landed — only their stored prompt excerpts are searchable.
+Scroll through the full list, or press `s` for the session picker. Opening a session shows its totals and calls. Filter the calls by time, model, cost, tool, prompt or shell command. Back restores the list search and scroll position.
 
-Clicking a group (or `Enter` / `Space`) opens the full session view; closing it returns to Scrollback with the query, filters, and results exactly as you left them. In sample-data mode, search reads your live archive rather than the sample dataset, and the page says so. Transcript text lives in `archive.db`; the Config page's Clear Data action is the way to purge it.
+Select a call to open **Call Detail** alongside the list. The panel shows the complete prompt and any commands, token breakdown, pricing and quality information. Use the previous and next buttons or the up and down arrow keys on a selected row to compare matches. `Esc` closes the panel, then clears an active call filter, then returns to the previous page.
+
+### Transcript search (Scrollback)
+
+Open **Transcript search** from History or press `/`. With the field empty, you can browse searchable sessions across all dates, newest first. The landing page shows project names, tools, counts and times. Prompt and reply text stays hidden until you search.
+
+The chart counts indexed entries by month, or by day when all dated entries fall in one month. Entries without timestamps count towards the total only. An entry is an archived call with saved text. One prompt can span several calls. The 24 marks in **Active hours** run from midnight to midnight in local time. Stronger colour means more entries in that hour of the session. Hover over the strip for counts.
+
+Use **All tools** or **All projects** to narrow either view. The count beside the heading shows browsable sessions until you search. It disappears while the query runs and returns with the number of matching sessions. A tool can have usage in Sessions without any stored transcript text. A **prompt only** label means only saved prompt excerpts are searchable. If recent conversations are missing, use **Refresh archive**. The next sync can backfill newer Codex messages from rollout files still on disk.
+
+Type two or more characters to search after a 300 ms pause, or press `Enter` to search immediately. Each word must match. The final word can be a prefix, so `lifeti` matches `lifetimes`. Search returns the 20 best matching sessions and shows the total number found. Each group shows the tool, project, latest matching time, session cost and match count. Up to three excerpts identify the speaker and highlight matching words.
+
+Select a session or press `Enter` or `Space` on its row. **Back** restores your query, filters and place in the list. Press `Esc` to clear a query and browse again. In sample mode the search still reads the local archive. Switch to live data to open a session. Transcript text lives in `archive.db`. **Clear Data** in Settings deletes the archive and rebuilds it from available files.
 
 ### Tools
 
-The parent Tools screen is a rolling 24-hour overview of the whole tool fleet: one compact KPI card per supported tool with its 24-hour cost, activity pulse, calls, tokens, last-seen time, primary limit gauges with reset times, and — when a subscription price is known — the plan-value line. Cards order dynamically from highest to lowest rolling 24-hour call activity, matching the sidebar tool rows. The busiest tool's card spans the full row as a spotlight with extra detail: limit plans and its top models with calls, tokens, and cost. Every tool stays visible, including idle tools, so it is clear which sources were checked. Each card is a shortcut: selecting it opens that tool's dedicated page. The full consoles no longer repeat here — they live on the tool pages.
+**Tools** shows the last 24 hours, ordered by calls. Filter by tool name or one of its top models. The totals include all activity from the matching tools. Hover over the landscape or a row chart to compare the same hour across tools. Click the landscape or use the arrow keys to keep an hour selected. Each small chart scales to its own peak. The values give exact hourly counts. Sample data shows percentages of each tool’s peak and omits the combined token chart.
 
-When a subscription price is known for a tool, its card and its tool-page console add a plan-value strip: the calendar month's API-equivalent spend against the monthly plan price, with the resulting value multiple (for example `£412.80 this month vs £160.00 plan · 2.1×`). Prices come from the Config page's Plan Value panel (entered in USD, shown in the display currency); for detected ChatGPT Plus/Pro and Copilot Pro/Pro+ plans a built-in price is used until one is configured. Org-paid tiers never get a default — a value multiple against a price you do not pay is noise.
+Each row shows calls, share of calls, tokens, cost and last use. Select it to open the tool. Idle tools remain visible. **Plan limits** includes current gauges and reset times even for idle tools. **Top models** lists up to three models for the busiest matching tool. Its sort control uses the shared sort setting. Select a model to open its detail page.
+
+When a subscription price is available, **Plan limits** and the tool console compare this calendar month’s API-equivalent spend with the monthly plan price and show the multiple. Enter prices in USD in **Settings** under **Plan Value**. The display uses your chosen currency. Detected ChatGPT Plus, ChatGPT Pro, Copilot Pro and Copilot Pro+ plans have built-in defaults. Organisation-paid tiers use only prices you enter.
 
 The direct tool entries open dedicated pages with the selected time range. Each page has larger cost, call, session, and cache summaries, the tool's current utilisation console, top projects, top models, and sessions. Session rows open the full session view, and closing it returns to the tool page. Tool marks are displayed without decorative icon boxes so the summary row has more room for data.
 
@@ -106,7 +123,9 @@ Copilot AI Credits rows show exact used and remaining/total credits, reset time,
 
 ### Models
 
-Models is a two-level drill-down, mirroring Projects. The page itself is a provider-grouped catalog across every tool. Each model row carries its canonical display name, family, cache hit rate, and cost/call totals for 24 Hours, 7 Days, 30 Days, This Month, and All Time. Equivalent dated ids and vendor paths fold into one row; automatic routers retain their actual provider attribution, such as **OpenAI (auto)** or **Anthropic (auto)**. The active header period controls row ranking. Selecting a row with a click, `Enter`, or `Space` opens that model's dedicated page.
+Models groups canonical models by provider across all tools. Search by name, canonical ID, family or provider. Equivalent dated IDs and vendor paths fold into one row. Automatic routers keep their provider labels, such as **OpenAI (auto)** or **Anthropic (auto)**.
+
+Compare costs and calls across all five periods. Select a period heading to update the ranking, chart, provider totals and shares, and cache hit rates. The main chart shows spend across matching models. Each small chart uses the same dates and scales to that model’s peak spend. Inactive models remain visible for comparison. Use the arrow keys to move between rows. Click a row or press `Enter` or `Space` to open its model page. Back restores the search and scroll position.
 
 Model rows are links everywhere the shared model table appears — Overview's Top Models, Analytics, the tool pages, and a project page's Top Models all open the model's page.
 
@@ -114,15 +133,15 @@ The model page scopes everything to that one canonical model across all tools, h
 
 ### Projects
 
-Projects is a two-level drill-down. The page itself is a full index of every project in the selected period — one row per project with cost, avg/session, sessions, calls, last-active date, and tool mix, uncapped unlike the top-10 dashboard panels. Selecting a row (or a project row anywhere else in the app) opens that project's dedicated page.
+Projects lists every project in the selected period with cost, average cost per session, sessions, calls, last active date and tool mix. Filter by name, path or tool. Totals and spend shares reflect all matching projects. A session that spans projects counts once in the summary and once in each applicable row. For live data the chart above the list shows their combined spend. Each row shows its own trend on the same dates, scaled to its own peak. Hover over the tool mix for the full breakdown. Select a project to open its page. Back returns to your filtered list and scroll position.
 
 Project and model pages open with a back chip showing the page you came from; clicking it (or pressing `Esc`) returns there with your scroll position restored, unwinding chained drill-ins (project → model → project) one step at a time. Navigating via the sidebar or nav keys ends the trail.
 
-The project page scopes everything to that one project across all tools, honouring the period and sort selectors: a KPI band (cost, calls, sessions, cache hit, AI code output, and estimated active hours with the observed work pattern), the chronological activity pulse, the full session list, a per-tool split donut (switchable between cost, calls, sessions, and avg/session), top models, By Activity task categories, core tools, shell commands, MCP servers, and a Sources panel listing the raw per-tool paths discovery found. The session list renders incrementally as you scroll, and each row opens the full session view — call details there include the full stored prompt, model, token buckets, pricing rates, tools, reasoning/web-search counts, shell commands, interaction mode, and exact/estimated timestamp and token quality when those fields were available locally. Modern Cursor Agent sessions appear as one call per user request rather than separate overlapping bubble, AgentKv, and transcript rows.
+The project page scopes everything to that one project across all tools, honouring the period and sort selectors: a KPI band (cost, calls, sessions, cache hit, AI code output, and estimated active hours with the observed work pattern), the chronological activity pulse, the full session list, a per-tool split donut (switchable between cost, calls, sessions, and avg/session), top models, By Activity task categories, core tools, shell commands, MCP servers, and a Sources panel listing the raw per-tool paths discovery found. The session list renders incrementally as you scroll, and each row opens the full session view — call details there include the full stored prompt, model, token buckets, pricing rates, tools, reasoning/web-search counts, shell commands, interaction mode, and exact/estimated timestamp and token quality when those fields were available locally. Modern Grok Build Agent sessions appear as one call per user request rather than separate overlapping bubble, AgentKv, and transcript rows.
 
 The project picker in the header can still narrow the index to one normalized project identity. Project labels use the shortest unique path suffix, while the archive retains the raw project value for debugging and reports.
 
-### Config
+### Settings (Config)
 
 Config groups shared data settings and desktop-only behavior:
 
@@ -154,17 +173,19 @@ Desktop navigation is resolved in the Svelte shell; data actions call typed Rust
 
 | Key | Action |
 | --- | --- |
-| `Tab` / `Shift-Tab` | Cycle Overview, Analytics, Graph, Coach, Scrollback, Models, Projects, Tools, and Config. |
+| `Tab` / `Shift-Tab` | Cycle the sidebar pages in order. |
+| `⌘ K` / `Ctrl K` | Open Jump to. |
+| `?` | Open the shortcuts reference. |
 | `o` | Open Overview. |
 | `d` | Open Analytics. |
 | `h` | Open Coach. |
 | `/` | Open Scrollback transcript search. |
 | `u` | Open Tools. |
-| `c` | Open Config. |
+| `c` | Open Settings. |
 | `1`–`5` | Select 24 Hours, 7 Days, 30 Days, This Month, or All Time where the period is available. |
-| `t` | Cycle tool on Overview, Analytics, or Graph. |
+| `t` | Cycle tools where the tool filter is available. |
 | `g` | Cycle spend, latest-date, and token-use sorting where sorting is available. |
-| `p` | Open the project picker on Overview, Analytics, Graph, or Projects. |
+| `p` | Open the project picker where the project filter is available. |
 | `s` | Open the session picker. |
 | `e` | Open report generation. |
 | `r` | Refresh the archive. |
@@ -175,7 +196,7 @@ Clickable model, project, session, and call rows also support `Enter` and `Space
 
 ## Time Ranges And Charts
 
-24 Hours is a rolling window from the current time, not a calendar day. Activity charts use hourly buckets for 24 Hours and 7 Days. This Month is hourly through day 14 and daily from day 15 onward; 30 Days and All Time use daily buckets.
+24 Hours is a rolling window from the current time, not a calendar day. The detailed activity charts in Analytics use hourly buckets for 24 Hours and 7 Days. This Month is hourly through day 14 and daily from day 15 onward; 30 Days uses daily buckets. All time starts with daily buckets and offers Weekly by default once the history spans more than 12 weeks. Weekly totals use local Monday to Sunday intervals, including quiet weeks and partial weeks at the edges. Choose Daily to inspect the original dates. This also applies to activity plots on project and model pages and in Coach.
 
 Spend bars use the warm chart series and call cadence uses the cool series. Ranked bars and heat cells show relative magnitude within the visible panel. Use the adjacent numeric values for exact cost, call, token, reset, and plan values.
 

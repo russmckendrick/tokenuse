@@ -4,6 +4,7 @@
 
   export let rows: ProjectToolMetric[] = [];
   export let copy: CopyDeck;
+  export let openProject:((name:string)=>void)|undefined=undefined;
 </script>
 
 <table class="data-table project-tool-table">
@@ -11,7 +12,7 @@
   <tbody>
     {#each rows as row}
       <tr class="rank-row" style:--rank-fill={`${rankPercent(row.value)}%`} title={rankLabel(copy.timeline.relative_rank, row.value)}>
-        <td>{row.project}<span class="sr-only">{rankLabel(copy.timeline.relative_rank, row.value)}</span></td>
+        <td>{#if openProject}<button class="analysis-link" onclick={()=>openProject?.(row.project)}>{row.project}</button>{:else}{row.project}{/if}<span class="sr-only">{rankLabel(copy.timeline.relative_rank, row.value)}</span></td>
         <td>{row.tool}</td>
         <td class="money">{row.cost}</td>
         <td>{count(row.calls)}</td>

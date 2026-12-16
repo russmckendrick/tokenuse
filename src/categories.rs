@@ -6,6 +6,7 @@
 //! not debugging.
 
 use crate::tools::ParsedCall;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TaskCategory {
@@ -162,57 +163,83 @@ const BUILD_COMMANDS: &[&str] = &[
     "pm2",
 ];
 
+/// Consecutive agent rounds often share prompts. Reuse prompt decisions
+/// within one aggregation while still checking each call's tools and commands.
+#[derive(Default)]
+pub(crate) struct Classifier<'a> {
+    conversation: HashMap<&'a str, TaskCategory>,
+    edits: HashMap<&'a str, TaskCategory>,
+    reads: HashMap<&'a str, TaskCategory>,
+    tests: HashMap<&'a str, bool>,
+}
+
 pub fn classify(call: &ParsedCall) -> TaskCategory {
-    if call.tools.is_empty() && call.bash_commands.is_empty() {
-        return classify_conversation(&call.user_message.to_lowercase());
-    }
+    Classifier::default().classify(call)
+}
 
-    let has = |set: &[&str]| call.tools.iter().any(|tool| set.contains(&tool.as_str()));
-    if has(PLAN_TOOLS) {
-        return TaskCategory::Planning;
-    }
-    if has(AGENT_TOOLS) {
-        return TaskCategory::Delegation;
-    }
+impl<'a> Classifier<'a> {
+    pub(crate) fn classify(&mut self, call: &'a ParsedCall) -> TaskCategory {
+        let prompt = call.user_message.as_str();
+        if call.tools.is_empty() && call.bash_commands.is_empty() {
+            return *self
+                .conversation
+                .entry(prompt)
+                .or_insert_with(|| classify_conversation(&prompt.to_lowercase()));
+        }
 
-    let message = call.user_message.to_lowercase();
-    let has_edits = has(EDIT_TOOLS);
-    let has_reads = has(READ_TOOLS);
-    let has_bash = has(BASH_TOOLS) || !call.bash_commands.is_empty();
+        let has = |set: &[&str]| call.tools.iter().any(|tool| set.contains(&tool.as_str()));
+        if has(PLAN_TOOLS) {
+            return TaskCategory::Planning;
+        }
+        if has(AGENT_TOOLS) {
+            return TaskCategory::Delegation;
+        }
 
-    if has_bash && !has_edits {
-        if is_test_activity(&call.bash_commands, &message) {
-            return TaskCategory::Testing;
+        let has_edits = has(EDIT_TOOLS);
+        let has_reads = has(READ_TOOLS);
+        let has_bash = has(BASH_TOOLS) || !call.bash_commands.is_empty();
+
+        if has_bash && !has_edits {
+            if *self
+                .tests
+                .entry(prompt)
+                .or_insert_with(|| first_hit(&prompt.to_lowercase(), TEST_KEYWORDS).is_some())
+            {
+                return TaskCategory::Testing;
+            }
+            if let Some(category) = command_category(&call.bash_commands) {
+                return category;
+            }
         }
-        if bash_matches(&call.bash_commands, GIT_COMMANDS) {
-            return TaskCategory::Git;
+        if has_edits {
+            return *self
+                .edits
+                .entry(prompt)
+                .or_insert_with(|| refine_coding(&prompt.to_lowercase()));
         }
-        if bash_matches(&call.bash_commands, BUILD_COMMANDS) {
-            return TaskCategory::BuildDeploy;
+        if has_bash && has_reads {
+            return TaskCategory::Exploration;
         }
+        if has_bash {
+            return TaskCategory::Coding;
+        }
+        if has(SEARCH_TOOLS) || call.tools.iter().any(|tool| tool.starts_with("mcp__")) {
+            return TaskCategory::Exploration;
+        }
+        if has_reads {
+            return *self
+                .reads
+                .entry(prompt)
+                .or_insert_with(|| exploration_or_debugging(&prompt.to_lowercase()));
+        }
+        if has(TASK_TOOLS) {
+            return TaskCategory::Planning;
+        }
+        if has(SKILL_TOOLS) {
+            return TaskCategory::General;
+        }
+        TaskCategory::General
     }
-    if has_edits {
-        return refine_coding(&message);
-    }
-    if has_bash && has_reads {
-        return TaskCategory::Exploration;
-    }
-    if has_bash {
-        return TaskCategory::Coding;
-    }
-    if has(SEARCH_TOOLS) || call.tools.iter().any(|tool| tool.starts_with("mcp__")) {
-        return TaskCategory::Exploration;
-    }
-    if has_reads {
-        return exploration_or_debugging(&message);
-    }
-    if has(TASK_TOOLS) {
-        return TaskCategory::Planning;
-    }
-    if has(SKILL_TOOLS) {
-        return TaskCategory::General;
-    }
-    TaskCategory::General
 }
 
 /// A coding turn narrows to refactoring/feature/debugging by whichever
@@ -270,26 +297,31 @@ fn classify_conversation(message: &str) -> TaskCategory {
     TaskCategory::Conversation
 }
 
-fn is_test_activity(bash_commands: &[String], message: &str) -> bool {
-    let runs_tests = bash_commands.iter().any(|command| {
+fn command_category(commands: &[String]) -> Option<TaskCategory> {
+    // Test runners can occur anywhere. Git and build commands must be a
+    // prefix, so avoid a scan through the entire script for each pattern.
+    let mut result = None;
+    for command in commands {
         let lower = command.to_lowercase();
-        TEST_RUNNERS
+        if TEST_RUNNERS
             .iter()
+            .chain(&["cargo test", "npm test", "go test"])
             .any(|runner| phrase_index(&lower, runner).is_some())
-            || phrase_index(&lower, "cargo test").is_some()
-            || phrase_index(&lower, "npm test").is_some()
-            || phrase_index(&lower, "go test").is_some()
-    });
-    runs_tests || first_hit(message, TEST_KEYWORDS).is_some()
-}
-
-fn bash_matches(bash_commands: &[String], patterns: &[&str]) -> bool {
-    bash_commands.iter().any(|command| {
-        let lower = command.to_lowercase();
-        patterns
-            .iter()
-            .any(|pattern| phrase_index(&lower, pattern) == Some(0))
-    })
+        {
+            return Some(TaskCategory::Testing);
+        }
+        let starts_with = |prefix: &&str| {
+            lower
+                .strip_prefix(*prefix)
+                .is_some_and(|tail| !tail.chars().next().is_some_and(char::is_alphanumeric))
+        };
+        if GIT_COMMANDS.iter().any(starts_with) {
+            result = Some(TaskCategory::Git);
+        } else if result.is_none() && BUILD_COMMANDS.iter().any(starts_with) {
+            result = Some(TaskCategory::BuildDeploy);
+        }
+    }
+    result
 }
 
 /// Byte index of the earliest word-boundary match of any phrase in the set.
@@ -334,6 +366,43 @@ mod tests {
             bash_commands: bash.iter().map(|b| b.to_string()).collect(),
             user_message: message.to_string(),
             ..ParsedCall::default()
+        }
+    }
+
+    #[test]
+    fn repeated_prompts_preserve_tool_and_command_precedence() {
+        let prompt = "Refactor the module";
+        let cases = [
+            (call(&[], &[], prompt), TaskCategory::Conversation),
+            (call(&["Read"], &[], prompt), TaskCategory::Exploration),
+            (
+                call(&["Edit"], &["pytest"], prompt),
+                TaskCategory::Refactoring,
+            ),
+            (
+                call(&["Bash"], &["docker run"], prompt),
+                TaskCategory::BuildDeploy,
+            ),
+            (
+                call(&["Bash"], &["dockerize", "echo git push"], prompt),
+                TaskCategory::Coding,
+            ),
+            (
+                call(&["Bash"], &["make", "GIT PUSH"], prompt),
+                TaskCategory::Git,
+            ),
+            (
+                call(&["Bash"], &["git push", "cd foo && cargo test"], prompt),
+                TaskCategory::Testing,
+            ),
+            (
+                call(&["Bash"], &["git push"], "run Tests"),
+                TaskCategory::Testing,
+            ),
+        ];
+        let mut classifier = Classifier::default();
+        for (input, expected) in cases.iter().chain(cases.iter().rev()) {
+            assert_eq!(classifier.classify(input), *expected);
         }
     }
 

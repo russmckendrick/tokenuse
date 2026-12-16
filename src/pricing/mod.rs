@@ -1101,6 +1101,143 @@ mod tests {
     }
 
     #[test]
+    fn december_model_prices_resolve_across_tools() {
+        let table = PriceTable::embedded();
+        let at = Some(Utc.with_ymd_and_hms(2026, 12, 16, 0, 0, 0).unwrap());
+        for (tool, model, input, read, write, output) in [
+            ("claude-code", "claude-fable-5-2", 8.0, 0.2, 10.0, 40.0),
+            ("claude-code", "claude-mythos-5.2", 8.0, 0.2, 10.0, 40.0),
+            ("codex", "gpt-6.1-terra", 1.0, 0.05, 1.25, 5.0),
+            ("codex", "gpt-6.2-sol", 2.0, 0.1, 2.5, 10.0),
+            ("codex", "gpt-6.2-astra-ultrafast", 24.0, 1.2, 30.0, 120.0),
+            ("codex", "gpt-6.3-astra-fast", 16.0, 0.8, 20.0, 80.0),
+            ("gemini", "gemini-4-hydrogen", 1.5, 0.075, 0.0, 7.5),
+            ("gemini", "gemini-4-neon", 3.0, 0.15, 0.0, 15.0),
+            ("copilot", "GPT-6.3 Astra", 8.0, 0.4, 10.0, 40.0),
+            ("copilot", "Claude Fable 5.2", 8.0, 0.2, 10.0, 40.0),
+            ("copilot", "Claude Sonnet 5.5", 2.0, 0.1, 2.5, 10.0),
+            ("copilot", "Gemini 4 Carbon", 4.0, 0.2, 0.0, 20.0),
+            ("copilot", "MAI Code 2", 0.5, 0.025, 0.0, 2.5),
+            ("copilot", "MAI Code 2 Flash", 0.05, 0.005, 0.0, 0.25),
+            ("copilot", "Kimi K3.1 Pro", 2.0, 0.2, 0.0, 10.0),
+            ("copilot", "Grok 4.7", 2.0, 0.5, 0.0, 6.0),
+            ("cursor", "grok-4-7-500k-fast", 6.0, 1.5, 0.0, 18.0),
+            ("cursor", "grok-4.7[fast=true]", 4.0, 1.0, 0.0, 12.0),
+            ("cursor", "claude-5.2-fable-thinking", 8.0, 0.2, 10.0, 40.0),
+            ("cursor", "glm-5.3-flash", 0.15, 0.029, 0.0, 0.5),
+            ("cursor", "muse-ember-1.1", 0.0, 0.0, 0.0, 0.0),
+            ("cursor", "muse-wonder", 4.0, 0.2, 0.0, 20.0),
+        ] {
+            let p = table.lookup_for(tool, model, at);
+            assert!(!table.uses_fallback(tool, model, at), "{tool} {model}");
+            for (actual, expected) in [
+                (p.input, input),
+                (p.cache_read, read),
+                (p.cache_write, write),
+                (p.output, output),
+            ] {
+                assert!(
+                    (actual * 1e6 - expected).abs() < 1e-8,
+                    "{tool} {model}: {actual} vs {expected}/MTok"
+                );
+            }
+        }
+        for model in ["claude-fable-5-2", "claude-mythos-5.2"] {
+            assert_eq!(
+                table.lookup_for("claude-code", model, at).fast_multiplier,
+                Some(2.0)
+            );
+        }
+    }
+
+    #[test]
+    fn announced_rates_apply_from_the_cutover_and_preserve_tool_pricing() {
+        let table = PriceTable::embedded();
+        for (tool, model, month, day, input, read, write, output) in [
+            ("gemini", "gemini-3.6-flash", 1, 1, 1.5, 0.15, 0.0, 7.5),
+            (
+                "gemini",
+                "gemini-3.8-flash-preview",
+                1,
+                1,
+                1.5,
+                0.15,
+                0.0,
+                7.5,
+            ),
+            ("gemini", "gemini-2.5-pro", 1, 1, 1.5, 0.15, 0.0, 7.5),
+            ("gemini", "gemini-4-carbon", 1, 11, 4.0, 0.2, 0.0, 20.0),
+            ("gemini", "gemini-4-carbon", 1, 12, 4.0, 0.2, 5.0, 20.0),
+            ("gemini", "gemini-4-argon", 1, 12, 4.0, 0.2, 5.0, 20.0),
+            ("gemini", "gemini-4-hydrogen", 1, 12, 1.5, 0.075, 1.875, 7.5),
+            ("gemini", "gemini-4-neon", 1, 12, 3.0, 0.15, 3.75, 15.0),
+            (
+                "codex",
+                "gpt-6.2-astra-ultrafast",
+                3,
+                1,
+                48.0,
+                2.4,
+                60.0,
+                240.0,
+            ),
+            (
+                "codex",
+                "gpt-6.2-sol-ultrafast",
+                3,
+                1,
+                12.0,
+                0.6,
+                15.0,
+                60.0,
+            ),
+            ("copilot", "MAI Code 2", 5, 17, 1.0, 0.05, 0.0, 5.0),
+            ("copilot", "MAI Code 2 Flash", 5, 17, 0.1, 0.01, 0.0, 0.5),
+        ] {
+            let at = Some(Utc.with_ymd_and_hms(2027, month, day, 0, 0, 0).unwrap());
+            let p = table.lookup_for(tool, model, at);
+            for (actual, expected) in [
+                (p.input, input),
+                (p.cache_read, read),
+                (p.cache_write, write),
+                (p.output, output),
+            ] {
+                assert!(
+                    (actual * 1e6 - expected).abs() < 1e-8,
+                    "{tool} {model}: {actual} vs {expected}/MTok"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn temporary_prices_and_google_routing_use_the_call_date() {
+        let table = PriceTable::embedded();
+        for (tool, model, month, day, input, output) in [
+            ("codex", "gpt-5.6-sol", 8, 20, 5.0, 30.0),
+            ("codex", "gpt-5.6-sol", 11, 29, 4.0, 20.0),
+            ("codex", "gpt-5.6", 11, 30, 5.0, 30.0),
+            ("copilot", "GPT-5.6 Sol", 12, 16, 4.0, 20.0),
+            ("gemini", "gemini-4-argon", 11, 30, 2.0, 10.0),
+            ("gemini", "gemini-4-argon", 12, 1, 4.0, 20.0),
+            ("gemini", "gemini-2.5-pro", 11, 30, 1.25, 10.0),
+            ("gemini", "gemini-2.5-pro", 12, 1, 0.75, 3.75),
+            ("gemini", "gemini-2.5-flash", 12, 1, 0.3, 2.5),
+        ] {
+            let at = Some(Utc.with_ymd_and_hms(2026, month, day, 0, 0, 0).unwrap());
+            let p = table.lookup_for(tool, model, at);
+            assert!(
+                (p.input * 1e6 - input).abs() < 1e-8,
+                "{tool} {model} {month}/{day}"
+            );
+            assert!(
+                (p.output * 1e6 - output).abs() < 1e-8,
+                "{tool} {model} {month}/{day}"
+            );
+        }
+    }
+
+    #[test]
     fn current_gpt_codex_cache_reads_are_ten_percent() {
         let table = PriceTable::embedded();
 

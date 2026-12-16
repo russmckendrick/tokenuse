@@ -24,3 +24,7 @@ export function gradeTone(score: number): CoachTone {
 export function flowTone(score: number): CoachTone {
   return tone(score, FLOW_GOOD, FLOW_WARN);
 }
+
+export function severityTone(id: string): CoachTone {
+  return id === 'high' ? 'bad' : id === 'medium' ? 'warn' : 'good';
+}

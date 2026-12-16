@@ -26,6 +26,35 @@ pub(crate) async fn get_snapshot(state: State<'_, SharedState>) -> CommandResult
 }
 
 #[tauri::command]
+pub(crate) async fn get_dashboard(
+    state: State<'_, SharedState>,
+) -> CommandResult<tokenuse::data::DashboardData> {
+    with_app(state, |app| Ok(app.dashboard())).await
+}
+
+/// Check for changes without rebuilding all the picker lists every three seconds.
+#[derive(serde::Serialize)]
+pub(crate) struct PollState {
+    data_generation: u64,
+    status: Option<String>,
+    status_tone: &'static str,
+    mcp_http: crate::snapshot::McpHttpState,
+}
+
+#[tauri::command]
+pub(crate) async fn poll_state(state: State<'_, SharedState>) -> CommandResult<PollState> {
+    with_app(state, |app| {
+        Ok(PollState {
+            data_generation: app.data_generation(),
+            status: app.status_text().map(str::to_owned),
+            status_tone: crate::ids::status_tone_id(app.status_tone()),
+            mcp_http: crate::snapshot::mcp_http_state(app),
+        })
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn get_tray_snapshot(
     state: State<'_, SharedState>,
 ) -> CommandResult<TraySnapshot> {
@@ -121,10 +150,10 @@ pub(crate) async fn set_plan_price(
 pub(crate) async fn get_model_catalog(
     period: String,
     state: State<'_, SharedState>,
-) -> CommandResult<Vec<tokenuse::data::ModelCatalogEntry>> {
+) -> CommandResult<tokenuse::data::ModelIndex> {
     with_app(state, move |app| {
         let period = parse_period(&period)?;
-        Ok(app.model_catalog(period))
+        Ok(app.model_index(period))
     })
     .await
 }
@@ -137,13 +166,7 @@ pub(crate) async fn get_tool_page(
     with_app(state, move |app| {
         let tool = parse_tool(&tool)?;
         Ok(ToolPageData {
-            dashboard: app.dashboard_for(
-                app.period,
-                tool,
-                &tokenuse::app::ProjectFilter::All,
-                &tokenuse::app::ModelFilter::All,
-                app.sort,
-            ),
+            dashboard: app.tool_dashboard(tool),
             usage: app.usage_for(tool, app.sort),
         })
     })
@@ -151,9 +174,16 @@ pub(crate) async fn get_tool_page(
 }
 
 #[tauri::command]
+pub(crate) async fn get_session_index(
+    state: State<'_, SharedState>,
+) -> CommandResult<Option<tokenuse::data::SessionIndex>> {
+    with_app(state, |app| Ok(app.session_index())).await
+}
+
+#[tauri::command]
 pub(crate) async fn get_project_index(
     state: State<'_, SharedState>,
-) -> CommandResult<Vec<tokenuse::data::ProjectIndexRow>> {
+) -> CommandResult<tokenuse::data::ProjectIndex> {
     with_app(state, |app| Ok(app.project_index())).await
 }
 
@@ -186,11 +216,21 @@ pub(crate) async fn get_analytics(
 }
 
 #[tauri::command]
+pub(crate) async fn get_flow(
+    state: State<'_, SharedState>,
+) -> CommandResult<tokenuse::graph::flow::Flow> {
+    with_app(state, |app| Ok(app.flow())).await
+}
+
+#[tauri::command]
 pub(crate) async fn get_graph(
     metric: String,
     state: State<'_, SharedState>,
 ) -> CommandResult<tokenuse::graph::GraphData> {
-    with_app(state, move |app| Ok(app.graph_for(parse_graph_metric(&metric)?))).await
+    with_app(state, move |app| {
+        Ok(app.graph_for(parse_graph_metric(&metric)?))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -642,6 +682,16 @@ pub(crate) async fn get_doctor() -> CommandResult<tokenuse::doctor::DoctorReport
     tauri::async_runtime::spawn_blocking(tokenuse::doctor::report)
         .await
         .map_err(|e| CommandError::Join(e.to_string()))
+}
+
+#[tauri::command]
+pub(crate) async fn get_transcript_index() -> CommandResult<Vec<tokenuse::search::TranscriptBucket>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        tokenuse::search::transcript_index(&tokenuse::config::ConfigPaths::default())
+            .map_err(|e| CommandError::Tokenuse(e.to_string()))
+    })
+    .await
+    .map_err(|e| CommandError::Join(e.to_string()))?
 }
 
 #[tauri::command]

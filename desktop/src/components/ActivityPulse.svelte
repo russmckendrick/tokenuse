@@ -1,384 +1,275 @@
 <script lang="ts">
-  import { area, curveMonotoneX, line, scaleLinear } from 'd3';
-  import { chartRefresh, staggeredReveal } from '../motion';
+  import type { Snippet } from 'svelte';
+  import Contours from '../charts/Contours.svelte';
+  import { ridgeY } from '../charts/landscape';
+  import { Mountain, ChartColumn, ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import PlotCursor from '../charts/PlotCursor.svelte';
+  import { calendarDays, chartDate, ticks } from '../lib/chartMath';
+  import { count } from '../format';
   import type { ActivityMetric, CopyDeck } from '../types';
 
-  export let points: ActivityMetric[] = [];
-  export let density: 'compact' | 'roomy' = 'roomy';
-  export let copy: CopyDeck;
-
-  const chartWidth = 640;
-  const chartHeight = 116;
-  const xInset = 10;
-  const spendTop = 12;
-  const spendBottom = 52;
-  const callsTop = 70;
-  const callsBottom = 108;
-
-  let svgElement: SVGSVGElement | null = null;
-  let hoverIndex: number | null = null;
-  let pendingClientX: number | null = null;
-  let hoverFrame: number | null = null;
-  let lastChartKey = '';
-
-  $: maxCalls = points.reduce((max, point) => Math.max(max, point.calls), 0);
-  $: totalCalls = points.reduce((total, point) => total + point.calls, 0);
-  $: high = points.length
-    ? points.reduce((best, point) => (point.value > best.value ? point : best), points[0])
-    : null;
-  $: latest = points.length ? points[points.length - 1] : null;
-  $: firstLabel = points[0]?.label ?? '-';
-  $: lastLabel = latest?.label ?? '-';
-  $: chartKey = `${points.length}:${firstLabel}:${lastLabel}`;
-  $: dense = points.length > 192;
-  $: domainEnd = Math.max(points.length - 1, 1);
-  $: xScale = scaleLinear().domain([0, domainEnd]).range([xInset, chartWidth - xInset]);
-  $: bucketSpan = (chartWidth - xInset * 2) / Math.max(points.length, 1);
-  $: bucketBarWidth = Math.max(dense ? 1 : 2, Math.min(dense ? 5 : 14, bucketSpan * (dense ? 0.82 : 0.62)));
-  $: spendScale = scaleLinear().domain([0, 100]).range([spendBottom, spendTop]);
-  $: callsScale = scaleLinear().domain([0, Math.max(maxCalls, 1)]).range([callsBottom, callsTop]);
-  $: callsLine =
-    line<ActivityMetric>()
-      .x((_, index) => bucketX(index))
-      .y((point) => callsScale(point.calls))
-      .curve(curveMonotoneX)(points) ?? '';
-  $: callsArea =
-    area<ActivityMetric>()
-      .x((_, index) => bucketX(index))
-      .y0(callsBottom)
-      .y1((point) => callsScale(point.calls))
-      .curve(curveMonotoneX)(points) ?? '';
-  $: hoverPoint = hoverIndex === null ? null : points[hoverIndex] ?? null;
-  $: hoverX = hoverIndex === null ? 0 : bucketX(hoverIndex);
-  $: hoverBarX = hoverIndex === null ? 0 : barX(hoverIndex);
-  $: if (chartKey !== lastChartKey) {
-    lastChartKey = chartKey;
-    clearHover();
+  let {
+    series,
+    copy,
+    title,
+    controls
+  }: {
+    series: { activity_timeline: ActivityMetric[]; activity_weeks?: ActivityMetric[] };
+    copy: CopyDeck;
+    title?: string;
+    controls?: Snippet;
+  } = $props();
+  let width = $state(600);
+  let bars = $state(false);
+  let daily = $state(false);
+  let pinned = $state('');
+  let hover = $state<number | null>(null);
+  const d = $derived(copy.desktop);
+  const t = $derived(copy.timeline);
+  const weekly = $derived(!!series.activity_weeks?.length && !daily);
+  const points = $derived.by(() => {
+    if (!series.activity_weeks?.length) return series.activity_timeline;
+    if (weekly) return series.activity_weeks;
+    const days = calendarDays(series.activity_weeks[0].label, series.activity_timeline.length);
+    return series.activity_timeline.map((row, i) => ({ ...row, label: days[i] }));
+  });
+  const last = $derived(points.length - 1);
+  const spend = $derived(points.map((p) => (p.calls ? Math.max(0, p.cost_usd ?? p.value) : 0)));
+  const peak = $derived(
+    points.reduce((best, p, i) => (p.calls && (!points[best].calls || spend[i] > spend[best]) ? i : best), 0)
+  );
+  const busiest = $derived(points.reduce((best, p, i) => (p.calls > points[best].calls ? i : best), 0));
+  const total = $derived(points.reduce((sum, p) => sum + p.calls, 0));
+  const index = $derived(points.findIndex((p) => p.label === pinned));
+  const selected = $derived(index >= 0 ? index : peak);
+  const focus = $derived(hover !== null && points[hover] ? hover : selected);
+  const current = $derived(points[focus]);
+  const slot = $derived(width / Math.max(1, points.length));
+  const x = (i: number) => slot * (i + 0.5);
+  const calls = $derived(points.map((p) => p.calls));
+  const labels = $derived(ticks(points.length, width, points[0]?.label.includes(' ') ? 110 : 80));
+  function select(i: number) {
+    if (!points[i]) return;
+    pinned = points[i].label;
+    hover = null;
   }
-
-  function clampPercent(value: number) {
-    return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
-  }
-
-  function bucketX(index: number) {
-    return points.length <= 1 ? chartWidth / 2 : xScale(index);
-  }
-
-  function barX(index: number) {
-    return Math.max(xInset, Math.min(chartWidth - xInset - bucketBarWidth, bucketX(index) - bucketBarWidth / 2));
-  }
-
-  function spendY(value: number) {
-    return spendScale(clampPercent(value));
-  }
-
-  function spendHeight(value: number) {
-    return Math.max(1, spendBottom - spendScale(clampPercent(value)));
-  }
-
-  function compactCount(value: number) {
-    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-    if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
-    return value.toLocaleString();
-  }
-
-  function handlePointerMove(event: PointerEvent) {
-    if (!svgElement || !points.length) return;
-    pendingClientX = event.clientX;
-
-    if (hoverFrame !== null) return;
-    hoverFrame = window.requestAnimationFrame(() => {
-      hoverFrame = null;
-      if (!svgElement || pendingClientX === null) return;
-
-      const rect = svgElement.getBoundingClientRect();
-      const localX = ((pendingClientX - rect.left) / rect.width) * chartWidth;
-      const nextIndex = Math.max(0, Math.min(points.length - 1, Math.round(xScale.invert(localX))));
-      if (nextIndex !== hoverIndex) {
-        hoverIndex = nextIndex;
-      }
-    });
-  }
-
-  function clearHover() {
-    if (hoverFrame !== null) {
-      window.cancelAnimationFrame(hoverFrame);
-      hoverFrame = null;
-    }
-    pendingClientX = null;
-    hoverIndex = null;
+  function describe(i: number) {
+    const p = points[i];
+    return p ? [chartDate(p.label), p.cost, count(p.calls) + ' ' + t.calls].join(' · ') : '';
   }
 </script>
 
-{#if points.length}
-  {#key chartKey}
-  <div class="activity-pulse" class:compact={density === 'compact'} use:staggeredReveal={{ selector: '.activity-chart, .pulse-meta span', y: 3 }}>
-    <div class="activity-chart">
-      <div class="pulse-label spend">{copy.timeline.spend}</div>
-      <div class="pulse-label calls">{copy.timeline.calls}</div>
-      <div class="chart-frame" use:chartRefresh={{ y: 2 }}>
-        <svg
-          bind:this={svgElement}
-          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={copy.timeline.activity_aria.replace('{first}', firstLabel).replace('{last}', lastLabel)}
-          onpointermove={handlePointerMove}
-          onpointerleave={clearHover}
-        >
-          <rect class="calls-band" x={xInset} y={callsTop - 2} width={chartWidth - xInset * 2} height={callsBottom - callsTop + 2}></rect>
-
-          <line class="guide spend-guide" x1={xInset} x2={chartWidth - xInset} y1={spendTop} y2={spendTop}></line>
-          <line class="guide spend-baseline" x1={xInset} x2={chartWidth - xInset} y1={spendBottom} y2={spendBottom}></line>
-          <line class="guide calls-guide" x1={xInset} x2={chartWidth - xInset} y1={callsBottom} y2={callsBottom}></line>
-
-          {#each points as point, index (index)}
-            {#if point.value > 0}
-              <rect
-                class="spend-bar"
-                class:peak={point === high}
-                x={barX(index)}
-                y={spendY(point.value)}
-                width={bucketBarWidth}
-                height={spendHeight(point.value)}
-              >
-                <title>{point.label} · {point.cost} · {point.calls.toLocaleString()} {copy.metrics.calls}</title>
-              </rect>
-            {/if}
-          {/each}
-
-          <path class="calls-area" d={callsArea}></path>
-          <path class="calls-line" d={callsLine}></path>
-
-          {#if hoverPoint}
-            <line class="hover-line" x1={hoverX} x2={hoverX} y1={spendTop} y2={callsBottom}></line>
-            {#if hoverPoint.value > 0}
-              <rect
-                class="hover-bar"
-                x={hoverBarX}
-                y={spendY(hoverPoint.value)}
-                width={bucketBarWidth}
-                height={spendHeight(hoverPoint.value)}
-              ></rect>
-            {/if}
-          {/if}
-        </svg>
-
-        {#if hoverPoint}
-          <div class="pulse-tooltip" style={`left: ${Math.min(92, Math.max(8, (hoverX / chartWidth) * 100))}%`}>
-            <strong>{hoverPoint.label}</strong>
-            <span>{hoverPoint.cost}</span>
-            <span>{hoverPoint.calls.toLocaleString()} {copy.metrics.calls}</span>
-          </div>
-        {/if}
+<section class="pulse" aria-label={title??copy.panels.activity_pulse}>
+  <div class="analysis-head">
+    {#if controls}{@render controls()}{:else}<h2>{title??copy.panels.activity_pulse}</h2>{/if}
+    <div class="actions">
+      <div class="analysis-switch" role="group" aria-label={title??copy.panels.activity_pulse}>
+        <button aria-label={d.landscape} title={d.landscape} aria-pressed={!bars} onclick={()=>bars=false}><Mountain size={15}/></button>
+        <button aria-label={d.bars} title={d.bars} aria-pressed={bars} onclick={()=>bars=true}><ChartColumn size={15}/></button>
       </div>
-    </div>
-
-    <div class="pulse-meta">
-      <span>{copy.timeline.range} <strong>{firstLabel}</strong> {copy.timeline.to} <strong>{lastLabel}</strong></span>
-      <span>{copy.timeline.high} <strong>{high?.label ?? '-'}</strong> <b>{high?.cost ?? '-'}</b></span>
-      <span>{copy.timeline.latest} <b>{latest?.cost ?? '-'}</b></span>
-      <span>{copy.timeline.calls} <strong>{compactCount(totalCalls)}</strong></span>
+    {#if series.activity_weeks?.length}
+      <div class="analysis-switch" role="group" aria-label={d.intervals}>
+        <button aria-pressed={weekly} onclick={()=>{daily=false;hover=null}}>{d.weekly}</button>
+        <button aria-pressed={!weekly} onclick={()=>{daily=true;hover=null}}>{d.daily}</button>
+      </div>
+    {/if}
     </div>
   </div>
-  {/key}
-{:else}
-  <div class="activity-empty">{copy.timeline.no_activity}</div>
-{/if}
+  {#if current}
+    <div class="split">
+      <div class="figure">
+        <div class="plot">
+          <div class="key">
+            <span><i class="analysis-mark"></i>{t.spend}</span>
+            <b class="mono">0 – {points[peak].cost}</b>
+          </div>
+          <div class="analysis-plot" bind:clientWidth={width} style:--focus={x(focus)+'px'}>
+            {#each labels as i}<div class="rule" style:left={x(i)+'px'}></div>{/each}
+            <div class="track">
+              <Contours values={spend} {bars}/>
+            </div>
+            <div class="track reflection">
+              <Contours values={calls} ramp="flow" {bars}/>
+            </div>
+            <span class="crosshair" style:left="var(--focus)"></span>
+            <i class="marker" style:--mark="var(--chart-spend)" style:left="var(--focus)" style:top={ridgeY(spend[focus],spend[peak])*.58+'%'}></i>
+            <i class="marker" style:--mark="var(--chart-calls)" style:left="var(--focus)" style:top={100-ridgeY(calls[focus],calls[busiest])*.42+'%'}></i>
+            <PlotCursor length={points.length} {selected} {describe} {select} preview={v=>hover=v} label={t.activity_aria.replace('{first}',chartDate(points[0].label)).replace('{last}',chartDate(points[last].label))+' · '+d.trend_keys}/>
+          </div>
+          <div class="key">
+            <span><i class="analysis-mark" style:--mark="var(--chart-calls)"></i>{t.calls}</span>
+            <b class="mono">0 – {count(points[busiest].calls)}</b>
+          </div>
+          <div class="analysis-axis">
+            {#each labels as i}
+              <span class:chosen={i===focus} style:left={i===0?'0':i===last?'100%':x(i)+'px'}>{chartDate(points[i].label,true)}</span>
+            {/each}
+          </div>
+        </div>
+      </div>
+      <aside aria-label={d.selected_period}>
+        <header>
+          <strong>{chartDate(current.label)}</strong>
+          <button aria-label={d.previous} disabled={selected===0} onclick={()=>select(selected-1)}><ChevronLeft size={15}/></button>
+          <button aria-label={d.next} disabled={selected===last} onclick={()=>select(selected+1)}><ChevronRight size={15}/></button>
+        </header>
+        <div class="reading">
+          <span class="analysis-label"><i class="analysis-mark"></i>{t.spend}</span><b class="mono">{current.cost}</b>
+          <span class="analysis-label"><i class="analysis-mark" style:--mark="var(--chart-calls)"></i>{t.calls}</span>
+          <b class="volume mono">{count(current.calls)}</b>
+        </div>
+        <div class="quick">
+          <button onclick={()=>select(peak)} title={describe(peak)}><span>{d.peak_spend}</span><b class="mono">{points[peak].cost}</b></button>
+          <button onclick={()=>select(last)} title={describe(last)}><span>{t.latest}</span><b class="mono">{points[last].cost}</b></button>
+          <div title={d.plotted_help}><span>{d.plotted_calls}</span><b class="mono">{count(total)}</b></div>
+        </div>
+      </aside>
+    </div>
+  {:else}
+    <div class="analysis-placeholder">{t.no_activity}</div>
+  {/if}
+</section>
 
 <style>
-  .activity-pulse {
-    height: 100%;
-    min-height: 108px;
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
-    gap: 6px;
-  }
-
-  .activity-pulse.compact {
-    min-height: 86px;
-  }
-
-  .activity-chart {
+  .pulse {
     min-width: 0;
-    min-height: 72px;
+    container-type: inline-size;
+  }
+  .split {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr);
-    grid-template-rows: 1fr 1fr;
-    gap: 2px 8px;
+    grid-template-columns: minmax(0, 1fr) clamp(238px, 23%, 306px);
+    border-block: 1px solid var(--color-border-soft);
+  }
+  .actions,
+  .key,
+  .key span,
+  .reading .analysis-label {
+    display: flex;
+    gap: 8px;
     align-items: center;
   }
-
-  .pulse-label {
-    font-weight: 800;
+  .figure {
+    min-width: 0;
+    padding: 14px 20px 18px 0;
   }
-
-  .pulse-label.spend {
-    color: #ff8f40;
+  .key {
+    font-size: 11px;
+    color: var(--color-muted);
   }
-
-  .pulse-label.calls {
-    color: #7ebcff;
+  .key b {
+    font-weight: 500;
+    color: var(--color-on-surface);
   }
-
-  .chart-frame {
+  .analysis-plot {
+    height: clamp(238px, 34vh, 432px);
+    display: grid;
+    grid-template-rows: 58% 42%;
+  }
+  .track {
     position: relative;
-    grid-column: 2;
-    grid-row: 1 / -1;
-    min-width: 0;
-    height: 100%;
-    min-height: 72px;
-    overflow: hidden;
-    background:
-      linear-gradient(#292d42, #292d42) 0 50% / 100% 1px no-repeat,
-      linear-gradient(90deg, rgba(77, 243, 232, 0.035), rgba(255, 143, 64, 0.035));
+    min-height: 0;
   }
-
-  svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    min-height: 72px;
+  .reflection {
+    transform: scaleY(-1);
   }
-
-  .guide {
-    vector-effect: non-scaling-stroke;
-    stroke: #414866;
-    stroke-width: 1;
-  }
-
-  .calls-band {
-    fill: rgba(98, 166, 255, 0.035);
-  }
-
-  .spend-guide {
-    stroke: #414866;
-    opacity: 0.55;
-  }
-
-  .spend-baseline {
-    stroke: rgba(255, 143, 64, 0.32);
-    stroke-width: 1.5;
-    opacity: 1;
-  }
-
-  .calls-guide {
-    stroke: #414866;
-    opacity: 0.85;
-  }
-
-  .spend-bar {
-    fill: #ff8f40;
-    opacity: 0.76;
-    transition:
-      y var(--motion-slow) var(--ease-standard),
-      height var(--motion-slow) var(--ease-standard),
-      fill var(--motion-fast) var(--ease-standard),
-      opacity var(--motion-fast) var(--ease-standard);
-  }
-
-  .spend-bar.peak {
-    fill: #ff5f6d;
-    opacity: 0.9;
-  }
-
-  .calls-area {
-    fill: rgba(77, 243, 232, 0.12);
-    stroke: none;
-  }
-
-  .calls-line {
-    fill: none;
-    stroke: #4df3e8;
-    stroke-width: 2.5;
-    vector-effect: non-scaling-stroke;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spend-bar,
-    .calls-area,
-    .calls-line {
-      transition: none;
-    }
-  }
-
-  .hover-bar {
-    fill: transparent;
-    stroke: #ffd60a;
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .hover-line {
-    stroke: #ffd60a;
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .pulse-tooltip {
+  .rule {
     position: absolute;
-    top: 4px;
-    z-index: 2;
-    display: grid;
-    gap: 1px;
-    min-width: 118px;
-    padding: 5px 7px;
-    color: #cbd4f2;
-    background: #202438;
-    border: 1px solid #ffd60a;
-    transform: translateX(-50%);
-    pointer-events: none;
+    inset-block: 0;
+    width: 1px;
+    background: color-mix(in srgb, var(--chart-grid) 58%, transparent);
   }
-
-  .pulse-tooltip strong,
-  .pulse-tooltip span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .analysis-axis {
+    margin-top: 12px;
+    border-top: 1px solid var(--color-border-row);
   }
-
-  .pulse-tooltip strong {
-    color: #ffd60a;
+  .analysis-axis .chosen {
+    color: var(--color-primary);
+    font-weight: 650;
   }
-
-  .pulse-tooltip span {
-    color: #a1a7c3;
-  }
-
-  .pulse-meta {
-    min-width: 0;
+  aside {
+    background: var(--color-neutral);
+    border-left: 1px solid var(--color-border-soft);
+    padding: 12px 18px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-    color: #a1a7c3;
-    overflow: hidden;
+    flex-direction: column;
+    justify-content: space-between;
   }
-
-  .pulse-meta span {
-    min-width: 0;
-    white-space: nowrap;
+  header,
+  .quick > *,
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
-
-  .pulse-meta strong {
-    color: #cbd4f2;
-    font-weight: 700;
+  header strong {
+    margin-right: auto;
+    font-size: 13px;
+    font-weight: 550;
+    letter-spacing: -0.02em;
   }
-
-  .pulse-meta b {
-    color: #ffd60a;
+  aside button {
+    padding: 4px;
+    min-height: 25px;
+    background: none;
+    border: 0;
   }
-
-  .activity-empty {
-    min-height: 92px;
-    display: grid;
-    place-items: center;
-    color: #a1a7c3;
-    border: 1px solid #292d42;
+  aside button:enabled:hover {
+    background: var(--color-neutral-hover);
+    color: var(--color-primary);
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    .pulse-tooltip {
-      transition: none;
+  .reading {
+    padding-block: 10px;
+  }
+  .reading > b {
+    display: block;
+    font-size: clamp(23px, 2.35vw, 34px);
+    letter-spacing: -0.05em;
+    font-weight: 560;
+    color: var(--chart-spend);
+  }
+  .reading > b.volume {
+    color: var(--chart-calls);
+    font-size: clamp(19px, 1.85vw, 28px);
+  }
+  .reading b + span {
+    margin-top: 16px;
+  }
+  .quick {
+    border-top: 1px solid var(--color-border-soft);
+    padding-top: 8px;
+  }
+  .quick > * {
+    justify-content: space-between;
+    font-size: 12px;
+    min-height: 28px;
+    width: 100%;
+    padding: 0;
+  }
+  .quick span {
+    color: var(--color-muted);
+  }
+  .quick b {
+    font-weight: 500;
+  }
+  @container (max-width:740px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .figure {
+      padding-right: 0;
+    }
+    aside {
+      border: 0;
+      border-top: 1px solid var(--color-border-soft);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 18px;
+    }
+    header {
+      grid-column: 1/-1;
+    }
+    .quick {
+      border-top: 0;
     }
   }
 </style>

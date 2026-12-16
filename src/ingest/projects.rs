@@ -1,11 +1,43 @@
 use std::{
+    cell::RefCell,
     collections::{BTreeSet, HashMap},
     path::Path,
 };
 
 use crate::currency::CurrencyFormatter;
 
+thread_local! {
+    static PROJECT_ROOTS: RefCell<Option<HashMap<String, String>>> = const { RefCell::new(None) };
+}
+
+/// Resolve each working directory once per desktop command. A checkout can move
+/// between requests, so never retain filesystem answers on the worker thread.
+pub fn with_project_roots<T>(query: impl FnOnce() -> T) -> T {
+    struct Reset(Option<HashMap<String, String>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PROJECT_ROOTS.set(self.0.take());
+        }
+    }
+    let _reset = Reset(PROJECT_ROOTS.replace(Some(HashMap::new())));
+    query()
+}
+
 pub(crate) fn project_identity(raw: &str) -> String {
+    PROJECT_ROOTS.with_borrow_mut(|roots| {
+        let Some(roots) = roots else {
+            return resolve_root(raw);
+        };
+        if let Some(root) = roots.get(raw) {
+            return root.clone();
+        }
+        let root = resolve_root(raw);
+        roots.insert(raw.to_owned(), root.clone());
+        root
+    })
+}
+
+fn resolve_root(raw: &str) -> String {
     let normalized = normalized_project_path(raw);
     nearest_git_root(&normalized).unwrap_or(normalized)
 }
@@ -55,13 +87,31 @@ where
         .map(|raw| project_identity(raw.as_ref()))
         .collect();
 
+    // Count each suffix once instead of scanning every pair of projects.
+    let mut counts = HashMap::new();
+    for identity in &identities {
+        let parts = project_parts(identity);
+        for length in 1..=parts.len() {
+            *counts
+                .entry(project_suffix(&parts, length))
+                .or_insert(0usize) += 1;
+        }
+    }
     identities
-        .iter()
+        .into_iter()
         .map(|identity| {
-            (
-                identity.clone(),
-                shortest_unique_project_label(identity, &identities),
-            )
+            let parts = project_parts(&identity);
+            let label = (1..=parts.len())
+                .map(|n| project_suffix(&parts, n))
+                .find(|suffix| counts[suffix] == 1)
+                .unwrap_or_else(|| {
+                    if parts.is_empty() {
+                        "(unknown)".into()
+                    } else {
+                        parts.join("/")
+                    }
+                });
+            (identity, label)
         })
         .collect()
 }
@@ -144,10 +194,37 @@ pub(super) fn format_tool_mix(
 pub(crate) fn tool_short_label(tool: &str) -> &'static str {
     match tool {
         "claude-code" => "Claude",
-        "cursor" => "Cursor",
+        "cursor" => crate::app::Tool::Cursor.label(),
         "codex" => "Codex",
         "copilot" => "Copilot",
         "gemini" => "Gemini",
         _ => "Other",
+    }
+}
+
+#[cfg(test)]
+mod project_lookup_tests {
+    use super::*;
+
+    #[test]
+    fn scoped_lookup_preserves_disambiguation_and_discards_cached_roots() {
+        let paths = [
+            "one/src/app",
+            "two/src/app",
+            "one/src/app",
+            "other/app",
+            "misc",
+            "",
+        ];
+        with_project_roots(|| {
+            let labels = project_label_lookup(paths);
+            assert_eq!(labels.len(), 5);
+            assert_eq!(labels["one/src/app"], "one/src/app");
+            assert_eq!(labels["other/app"], "other/app");
+            assert_eq!(labels["misc"], "misc");
+            assert_eq!(labels["(unknown)"], "(unknown)");
+            PROJECT_ROOTS.with_borrow(|cache| assert_eq!(cache.as_ref().unwrap().len(), 5));
+        });
+        PROJECT_ROOTS.with_borrow(|cache| assert!(cache.is_none()));
     }
 }

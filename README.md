@@ -38,7 +38,7 @@ Linux, Windows, and manual desktop downloads are published on GitHub Releases. S
 
 ## Desktop App
 
-The TUI remains the default app, and a Tauri v2 desktop shell lives under `desktop/` for macOS, Windows, and Linux local builds. It shares the same archive, config, currency, pricing, model registry, and report logic as the TUI. The desktop diverges visually into a sidebar application with Overview, Analytics, Graph, Coach, Scrollback, Models, Projects, Tools, and Config screens plus direct per-tool pages.
+The TUI remains the default app, and a Tauri v2 desktop shell lives under `desktop/` for macOS, Windows, and Linux local builds. It shares the same archive, config, currency, pricing, model registry, and report logic as the TUI. The desktop groups Overview, Analytics, Coach, Projects, Models, Tools, Trace, Matrix, Sessions and Transcript search in a collapsible sidebar. Tools compares hourly activity across the last 24 hours. Transcript search opens on recent indexed sessions and searches saved prompts and replies across all dates. Settings, per-tool pages and the 3D graph remain available. See the [desktop guide](docs/guides/desktop-usage.md).
 
 ```bash
 cd desktop
@@ -53,7 +53,7 @@ See [desktop app usage](docs/guides/desktop-usage.md) for shared-data behavior, 
 | Tool | Sources | Notes |
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/` and Claude Desktop local agent sessions | Exact token/cache usage, tool calls, Bash commands, MCP tools |
-| Cursor | Cursor `state.vscdb` | Exact tokens when present; `chars / 4` estimates for Agent KV and zero-token rows |
+| [Grok Build](docs/development/tools/cursor.md) (formerly Cursor) | `state.vscdb` and `~/.cursor` | Exact tokens when present; `chars / 4` estimates for Agent KV and zero-token rows |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Per-turn `token_count` events, cached input, reasoning output, tool calls |
 | GitHub Copilot | `~/.copilot/session-state/` and VS Code Copilot Chat transcripts | Legacy output tokens when present; transcript usage is estimated |
 

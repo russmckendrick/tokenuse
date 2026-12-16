@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -91,6 +91,10 @@ struct PriceDefaults {
 #[derive(Debug, Deserialize, Default)]
 struct ExtractConfig {
     mode: String,
+    /// Announced changes for which both rates are already public. Only the
+    /// fields that change need to be specified.
+    #[serde(default)]
+    price_changes: BTreeMap<String, PriceChange>,
     #[serde(default)]
     scope: Option<String>,
     #[serde(default)]
@@ -103,6 +107,10 @@ struct ExtractConfig {
     labels: FieldLabels,
     #[serde(default)]
     rows: Vec<ExtractRow>,
+    /// Restrict a tiered table to its published default row. Untiered
+    /// tables on the same page can omit these columns.
+    #[serde(default)]
+    match_if_present: BTreeMap<String, String>,
     /// Token-rate fields that every matched row from this source must expose.
     /// This turns a renamed or removed table column into a refresh failure
     /// instead of silently replacing an override with a zero rate.
@@ -167,6 +175,13 @@ struct ExtractRow {
     retired: bool,
 }
 
+#[derive(Debug, Deserialize)]
+struct PriceChange {
+    effective_from: NaiveDate,
+    before: FixedFields,
+    after: FixedFields,
+}
+
 #[derive(Debug, Deserialize, Default)]
 struct FixedFields {
     #[serde(default)]
@@ -221,28 +236,35 @@ pub fn run(output_dir: &Path) -> Result<RefreshOutput> {
     }
 
     let upstream = build_upstream_book(models, &checked_at);
-    fs::create_dir_all(output_dir).wrap_err_with(|| format!("create {}", output_dir.display()))?;
     let upstream_path = output_dir.join(UPSTREAM_FILE_NAME);
-    write_json_value(&upstream_path, &upstream)?;
-
     let overrides_path = output_dir.join(OVERRIDES_FILE_NAME);
     let mut overrides = override_book_base(&overrides_path)?;
     set_book_checked_at(&mut overrides, &checked_at);
     merge_configured_aliases(&config.aliases, &mut overrides)?;
     merge_configured_tool_aliases(&config.tool_aliases, &mut overrides)?;
+    // Several tiers and model selectors share a page. Use one consistent
+    // response for all of them, even if the provider updates it mid-run.
+    let mut pages = BTreeMap::new();
     for source in config
         .sources
         .iter()
         .filter(|source| source.output == "overrides")
     {
-        merge_override_source(source, refresh_date, &mut overrides)?;
+        let raw = match pages.entry(&source.url) {
+            Entry::Occupied(page) => page.into_mut(),
+            Entry::Vacant(page) => page.insert(fetch_string(&source.name, &source.url)?),
+        };
+        merge_override_source(source, raw, refresh_date, &mut overrides)?;
     }
-    write_json_value(&overrides_path, &overrides)?;
 
     let overrides_raw = serde_json::to_string(&overrides)?;
     let upstream_raw = serde_json::to_string(&upstream)?;
     crate::pricing::PriceTable::from_books(&upstream_raw, &overrides_raw)
         .map_err(|e| eyre!("validate pricing books: {e}"))?;
+
+    // A failed fetch, selector, or validation must leave both old books intact.
+    write_json_value(&upstream_path, &upstream)?;
+    write_json_value(&overrides_path, &overrides)?;
 
     Ok(RefreshOutput {
         upstream: upstream_path,
@@ -450,6 +472,7 @@ fn positive_token_rate_count(price: &Map<String, Value>) -> usize {
 
 fn merge_override_source(
     source: &SourceConfig,
+    raw: &str,
     refresh_date: NaiveDate,
     overrides: &mut Value,
 ) -> Result<()> {
@@ -459,11 +482,10 @@ fn merge_override_source(
             source.id
         ));
     };
-    let raw = fetch_string(&source.name, &source.url)?;
     match extract.mode.as_str() {
-        "label-rows" => merge_label_rows_source(source, extract, &raw, overrides),
-        "model-rows" => merge_model_rows_source(source, extract, &raw, overrides),
-        "pinned" => merge_pinned_rows_source(source, extract, &raw, refresh_date, overrides),
+        "label-rows" => merge_label_rows_source(source, extract, raw, overrides),
+        "model-rows" => merge_model_rows_source(source, extract, raw, overrides),
+        "pinned" => merge_pinned_rows_source(source, extract, raw, refresh_date, overrides),
         other => Err(eyre!(
             "source {} uses unsupported override extract mode {other}",
             source.id
@@ -820,13 +842,26 @@ fn price_from_model_table(
     let Some(header) = table.first() else {
         return Ok(None);
     };
-    let model_idx = header_index(header, extract.columns.model.as_deref().unwrap_or("Model"))
-        .ok_or_else(|| eyre!("source {} table is missing model column", source.id))?;
+    // Multi-table pages also contain plan comparisons and review costs.
+    // Only model tables participate in the source-wide zero-match guard.
+    let Some(model_idx) = header_index(header, extract.columns.model.as_deref().unwrap_or("Model"))
+    else {
+        return Ok(None);
+    };
     let wanted = comparable(match_text);
     let Some(row) = table.iter().skip(1).find(|row| {
-        row.get(model_idx)
-            .map(|cell| model_label_matches(cell, &wanted))
-            .unwrap_or(false)
+        row.get(model_idx).is_some_and(|cell| {
+            if source.kind == "markdown-list" {
+                comparable(cell) == wanted
+            } else {
+                model_label_matches(cell, &wanted)
+            }
+        }) && extract.match_if_present.iter().all(|(column, expected)| {
+            header_index(header, column).is_none_or(|idx| {
+                row.get(idx)
+                    .is_some_and(|cell| comparable(cell) == comparable(expected))
+            })
+        })
     }) else {
         return Ok(None);
     };
@@ -891,6 +926,7 @@ fn first_source_table(source: &SourceConfig, raw: &str) -> Result<Vec<Vec<String
 fn source_tables(source: &SourceConfig, raw: &str) -> Result<Vec<Vec<Vec<String>>>> {
     match source.kind.as_str() {
         "markdown-table" => Ok(markdown_tables(raw, source.table_heading.as_deref())),
+        "markdown-list" => Ok(markdown_price_list(raw, source.table_heading.as_deref())),
         "html-table" => Ok(html_tables(raw, source.table_heading.as_deref())),
         "text" => Ok(markdown_tables(
             &html_to_text(raw),
@@ -952,12 +988,8 @@ fn insert_override_price(
     price: Map<String, Value>,
     overrides: &mut Value,
 ) -> Result<()> {
-    let scope = extract.scope.as_deref().unwrap_or("global");
-    match scope {
-        "global" => {
-            let models = object_member(overrides, "models")?;
-            models.insert(canonicalize(model), Value::Object(price));
-        }
+    let models = match extract.scope.as_deref().unwrap_or("global") {
+        "global" => object_member(overrides, "models")?,
         "tool" => {
             let tool = extract
                 .tool
@@ -967,10 +999,9 @@ fn insert_override_price(
             let tool_entry = tool_models
                 .entry(tool.trim().to_ascii_lowercase())
                 .or_insert_with(|| Value::Object(Map::new()));
-            let Value::Object(models) = tool_entry else {
-                return Err(eyre!("tool_models.{tool} must be an object"));
-            };
-            models.insert(canonicalize(model), Value::Object(price));
+            tool_entry
+                .as_object_mut()
+                .ok_or_else(|| eyre!("tool_models.{tool} must be an object"))?
         }
         other => {
             return Err(eyre!(
@@ -978,8 +1009,45 @@ fn insert_override_price(
                 source.id
             ));
         }
+    };
+    let key = canonicalize(model);
+    if let Some(change) = extract.price_changes.get(model) {
+        let (before, after) = split_price_change(price, change, Utc::now().date_naive());
+        // The loader strips @revision pins and keeps distinct effective dates
+        // for a single model, including suffixed ids matched by prefix.
+        models.insert(
+            format!("{key}@{}", change.effective_from),
+            Value::Object(after),
+        );
+        models.insert(key, Value::Object(before));
+    } else {
+        models.insert(key, Value::Object(price));
     }
     Ok(())
+}
+
+fn split_price_change(
+    live: Map<String, Value>,
+    change: &PriceChange,
+    today: NaiveDate,
+) -> (Map<String, Value>, Map<String, Value>) {
+    let mut before = live.clone();
+    let mut after = live;
+    if today < change.effective_from {
+        apply_fixed(&mut after, &change.after);
+    } else {
+        // Once the change takes effect, the live table is authoritative.
+        // Retain announced fields absent from that table (e.g. cache writes).
+        apply_fixed(&mut before, &change.before);
+        let mut defaults = Map::new();
+        apply_fixed(&mut defaults, &change.after);
+        for (field, value) in defaults {
+            after.entry(field).or_insert(value);
+        }
+    }
+    before.insert("effective_to".into(), json!(change.effective_from));
+    after.insert("effective_from".into(), json!(change.effective_from));
+    (before, after)
 }
 
 fn object_member<'a>(value: &'a mut Value, key: &str) -> Result<&'a mut Map<String, Value>> {
@@ -1104,6 +1172,49 @@ fn canonicalize(model: &str) -> String {
     crate::models::pricing_key(model)
 }
 
+/// Convert `* Model (Provider): input $N/M, cache write -, ...` bullets to
+/// labelled rows. Keep variant suffixes such as (Fast) in the model name.
+fn markdown_price_list(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>> {
+    let mut tables = Vec::new();
+    let mut active = heading.is_none();
+    for line in raw.lines().map(str::trim) {
+        if let Some(heading) = heading {
+            if line.starts_with('#') {
+                active = comparable(line.trim_start_matches('#')) == comparable(heading);
+            }
+        }
+        if !active {
+            continue;
+        }
+        let Some((name, fields)) = line
+            .strip_prefix("* ")
+            .or_else(|| line.strip_prefix("- "))
+            .and_then(|line| line.split_once(": "))
+        else {
+            continue;
+        };
+        let Some((model, _)) = name
+            .strip_suffix(')')
+            .and_then(|name| name.rsplit_once(" ("))
+        else {
+            continue;
+        };
+        let mut header = vec![String::from("Model")];
+        let mut row = vec![model.to_string()];
+        for field in fields.split(',') {
+            if let Some((label, value)) = field.trim().rsplit_once(' ') {
+                header.push(label.to_string());
+                row.push(match value {
+                    "free" => "$0".to_string(),
+                    _ => value.strip_suffix("/M").unwrap_or_default().to_string(),
+                });
+            }
+        }
+        tables.push(vec![header, row]);
+    }
+    tables
+}
+
 fn markdown_tables(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>> {
     let mut lines = raw.lines();
     if let Some(heading) = heading {
@@ -1199,7 +1310,10 @@ fn clean_cell(cell: &str) -> String {
                     out.push(next);
                 }
             }
-            '<' => {
+            '<' if chars
+                .peek()
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == '/') =>
+            {
                 for inner in chars.by_ref() {
                     if inner == '>' {
                         break;
@@ -1229,9 +1343,11 @@ fn model_label_matches(cell: &str, wanted: &str) -> bool {
     let cleaned = clean_cell(cell);
     let cleaned = cleaned.trim_end();
     if cleaned.ends_with(')') {
-        if let Some(open) = cleaned.rfind('(') {
-            return comparable(&cleaned[..open]) == wanted;
-        }
+        // A status can itself contain parentheses, e.g. retired except
+        // on Amazon Bedrock (bedrock-runtime).
+        return cleaned
+            .match_indices(" (")
+            .any(|(open, _)| comparable(&cleaned[..open]) == wanted);
     }
     false
 }
@@ -1325,17 +1441,23 @@ fn html_to_text(raw: &str) -> String {
 }
 
 fn html_tables(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>> {
-    let mut start = 0;
-    let mut single = false;
-    if let Some(heading) = heading {
-        if let Some(idx) = find_ascii_case_insensitive(raw, heading) {
-            start = idx;
-            single = true;
-        }
-    }
+    let start = match heading {
+        Some(heading) => match find_ascii_case_insensitive(raw, heading) {
+            Some(idx) => idx,
+            None => return Vec::new(),
+        },
+        None => 0,
+    };
 
     let mut tables = Vec::new();
     let mut rest = &raw[start..];
+    // A missing price table in one Markdown section must never select the
+    // next model's HTML table.
+    if heading.is_some_and(|h| h.starts_with("## ")) {
+        if let Some((section, _)) = rest.split_once("\n## ") {
+            rest = section;
+        }
+    }
     while let Some(table_start) = find_ascii_case_insensitive(rest, "<table") {
         rest = &rest[table_start..];
         let Some(table_end) = find_ascii_case_insensitive(rest, "</table>") else {
@@ -1345,7 +1467,7 @@ fn html_tables(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>> {
         let table = html_table_rows(table_html);
         if !table.is_empty() {
             tables.push(table);
-            if single {
+            if heading.is_some() {
                 break;
             }
         }
@@ -1783,6 +1905,104 @@ after
         assert_eq!(row["output"], json!(0.000006));
         assert_eq!(row["effective_from"], json!("2026-08-01"));
         assert_eq!(row["effective_to"], json!("2026-09-07"));
+    }
+
+    #[test]
+    fn grok_build_lists_keep_fast_variants_and_explicit_free_rates_distinct() {
+        let mut source = sources_config()
+            .unwrap()
+            .sources
+            .into_iter()
+            .find(|s| s.id == "cursor-third-party-pricing")
+            .unwrap();
+        let extract = source.extract.as_mut().unwrap();
+        extract
+            .rows
+            .retain(|r| r.model == "muse-ember-1.1" || r.model == "gpt-6.3-astra");
+        let extract = source.extract.as_ref().unwrap();
+        let raw = r#"
+### Model pricing
+* GPT-6.3 Astra (Fast) (OpenAI): input $16/M, cache write $20/M, cache read $0.8/M, output $80/M
+* GPT-6.3 Astra (OpenAI): output $40/M, input $8/M, cache write $10/M, cache read $0.4/M
+* Muse Ember 1.1 (Meta): input free, cache write -, cache read free, output free
+### Older models
+* GPT-6.3 Astra (OpenAI): input $99/M, cache read $99/M, output $99/M
+"#;
+        let mut book = json!({});
+        merge_model_rows_source(&source, extract, raw, &mut book).unwrap();
+        let models = &book["tool_models"]["cursor"];
+        assert_eq!(models["gpt-6.3-astra"]["input"], json!(8e-6));
+        assert_eq!(models["gpt-6.3-astra"]["cache_write"], json!(10e-6));
+        assert_eq!(models["muse-ember-1.1"]["input"], json!(0.0));
+        let bad_units = raw.replace("$8/M", "$8/K");
+        assert!(merge_model_rows_source(&source, extract, &bad_units, &mut book).is_err());
+        assert!(merge_model_rows_source(&source, extract, "### No rates", &mut book).is_err());
+    }
+
+    #[test]
+    fn copilot_ignores_non_model_tables_and_selects_default_tiers() {
+        let mut source = sources_config()
+            .unwrap()
+            .sources
+            .into_iter()
+            .find(|s| s.id == "github-copilot-pricing")
+            .unwrap();
+        source
+            .extract
+            .as_mut()
+            .unwrap()
+            .rows
+            .retain(|r| matches!(r.model.as_str(), "mai-code-2" | "gpt-6.3-astra"));
+        let raw = r#"
+| Review effort level | Typical range |
+| --- | --- |
+| Lite | $0.05 |
+
+| Model | Tier | Input | Cached input | Cache write | Output |
+| --- | --- | --- | --- | --- | --- |
+| GPT-6.3 Astra | Long context | $16 | $0.80 | $20 | $60 |
+| GPT-6.3 Astra | Default | $8 | $0.40 | $10 | $40 |
+
+| Model | Input | Cached input | Output |
+| --- | --- | --- | --- |
+| MAI Code 2[^promo] | $0.50 | $0.025 | $2.50 |
+"#;
+        let mut book = json!({});
+        merge_model_rows_source(&source, source.extract.as_ref().unwrap(), raw, &mut book).unwrap();
+        let models = &book["tool_models"]["copilot"];
+        assert_eq!(models["gpt-6.3-astra"]["output"], json!(40e-6));
+        assert_eq!(models["mai-code-2"]["input"], json!(0.5e-6));
+    }
+
+    #[test]
+    fn refresh_after_a_promotion_preserves_history_and_prefers_live_rates() {
+        let change: PriceChange = serde_json::from_value(json!({
+            "effective_from": "2027-01-01",
+            "before": {"input": 1.0, "cache_write": 0.0},
+            "after": {"input": 2.0, "cache_write": 2.5}
+        }))
+        .unwrap();
+        let live = json!({"input": 2.1, "web_search": 0.01, "effective_from": "2026-12-01"});
+        let (before, after) = split_price_change(
+            live.as_object().unwrap().clone(),
+            &change,
+            change.effective_from,
+        );
+        assert_eq!(before["effective_from"], "2026-12-01");
+        assert_eq!(before["effective_to"], "2027-01-01");
+        assert_eq!(before["input"], 1.0);
+        assert_eq!(after["effective_from"], "2027-01-01");
+        assert_eq!(after["input"], 2.1);
+        assert_eq!(after["cache_write"], 2.5);
+        assert_eq!(after["web_search"], 0.01);
+    }
+
+    #[test]
+    fn html_prices_stay_in_the_requested_model_section() {
+        let raw = "## First\nUnavailable\n## Next\n<table><tr><td>Price</td></tr></table>";
+        assert!(html_tables(raw, Some("## First")).is_empty());
+        assert!(html_tables(raw, Some("## Missing")).is_empty());
+        assert_eq!(html_tables(raw, Some("## Next")).len(), 1);
     }
 
     #[test]

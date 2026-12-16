@@ -13,7 +13,7 @@ The implementation lives in:
 `models::resolve(tool_id, raw_model)` applies these steps:
 
 1. Trim and lowercase the raw value.
-2. Remove an `@suffix`, retain only the final vendor-path segment, and strip a trailing `-YYYYMMDD` or `-YYYY-MM-DD` date.
+2. Retain only the final vendor-path segment (so scoped paths like `cloudflare/@cf/` work), remove its `@suffix`, and strip a trailing `-YYYYMMDD` or `-YYYY-MM-DD` date.
 3. Walk `registry.json` from top to bottom. Rules with `tool` only match that adapter; the first matching exact or prefix rule wins.
 4. If no rule matches, infer common GPT, Claude, and Gemini providers and produce a readable name. Other unknown ids are title-cased and assigned to `Other` rather than being rendered raw.
 
@@ -26,30 +26,31 @@ The returned identity has four fields:
 | `provider` | Stable provider id and label used for grouping, colors, and icons. |
 | `family` | Broader product family such as `Opus`, `GPT-5 Codex`, or `Gemini`. |
 
-Tool-scoped rules must appear before broader rules. For example, Copilot's `openai-auto`, `anthropic-auto`, and `auto` routers resolve to OpenAI, Anthropic, and GitHub identities respectively, while Cursor's `auto` and `default` remain Cursor identities.
+Tool-scoped rules must appear before broader rules. For example, Copilot's `openai-auto`, `anthropic-auto`, and `auto` routers resolve to OpenAI, Anthropic, and GitHub identities respectively, while Grok Build's `auto` and `default` remain Grok Build identities.
 
-## Cursor raw ids and precedence
+## Grok Build raw ids and precedence
 
-Cursor records a model at several layers. Its adapter preserves the strongest observed id in this order: AgentKv assistant `providerOptions.cursor.modelName`, bubble `modelInfo.modelName`, composer `modelConfig.modelName`, tracking summary/hash model, `store.db` `lastUsedModel`, then `cursor-auto`.
+Grok Build records a model at several layers. Its adapter preserves the strongest observed id in this order: AgentKv assistant `providerOptions.cursor.modelName`, bubble `modelInfo.modelName`, composer `modelConfig.modelName`, tracking summary/hash model, `store.db` `lastUsedModel`, then `cursor-auto`.
 
-Observed Cursor families include:
+Observed Grok Build families include:
 
 | Raw family | Canonical behavior | Pricing |
 | --- | --- | --- |
 | `claude-4.5-sonnet-thinking`, `claude-4.5-sonnet-high-thinking`, normal `claude-sonnet-4-5-*` | reversed version/family ids normalize to `claude-sonnet-4-5-*`; thinking and effort suffixes resolve to the same Sonnet identity | matching Claude row |
 | `composer-1*` | `cursor-composer-1` | pinned historical Cursor row |
-| `composer-2.5*` / `composer-2-5*` | `cursor-composer-2.5`; Fast keeps a distinct display/rate but the same model-overreliance identity | official Cursor-scoped Composer 2.5 or Fast row |
-| `grok-4.5*` / `grok-4-5*` | `cursor-grok-4.5`; Fast/effort suffixes share the identity | official Cursor-scoped Grok 4.5 or Fast row |
-| `grok-4.6*` / `grok-4-6*` | `cursor-grok-4.6`; Fast/effort suffixes share the identity | official Cursor-scoped Grok 4.6 or Fast row |
-| GPT/Codex ids such as `gpt-5.1-codex-max`, `gpt-5.4-medium-fast`, and `gpt-5.6-sol-high-fast` | shared GPT fallback naming retains the full variant and OpenAI provider | matching global row, or an explicit Cursor Fast row after tool-scoped aliasing |
-| `glm-5.2*` | `glm-5.2`, displayed as `GLM 5.2` | official Cursor-scoped GLM 5.2 row |
-| `kimi-k2.7-code` | `kimi-k2.7-code`, displayed as `Kimi K2.7 Code` | official Cursor-scoped Kimi K2.7 Code row |
-| `vega*`, including Fast/reasoning/effort variants | `cursor-vega`, displayed as `Vega (Preview)` | observed-only; documented unknown-model fallback until Cursor publishes a rate |
+| `composer-2.5*` / `composer-2-5*` | `cursor-composer-2.5`; Fast keeps a distinct display/rate but the same model-overreliance identity | official tool-specific Composer 2.5 or Fast row |
+| `grok-4.5*` / `grok-4-5*` | `cursor-grok-4.5`; Fast/effort suffixes share the identity | official tool-specific Grok 4.5 or Fast row |
+| `grok-4.6*` / `grok-4-6*` | `cursor-grok-4.6`; Fast/effort suffixes share the identity | official tool-specific Grok 4.6 or Fast row |
+| `grok-4.7*` / `grok-4-7*` | `cursor-grok-4.7` groups Fast and 500K variants | each variant has a separate Grok Build rate |
+| GPT/Codex ids such as `gpt-5.1-codex-max`, `gpt-5.4-medium-fast`, and `gpt-5.6-sol-high-fast` | shared GPT fallback naming retains the full variant and OpenAI provider | matching global row, or an explicit Grok Build Fast row after tool-scoped aliasing |
+| `glm-5.2*` | `glm-5.2`, displayed as `GLM 5.2` | official tool-specific GLM 5.2 row |
+| `kimi-k2.7-code` | `kimi-k2.7-code`, displayed as `Kimi K2.7 Code` | official tool-specific Kimi K2.7 Code row |
+| `vega*`, including Fast/reasoning/effort variants | `cursor-vega`, displayed as `Vega (Preview)` | observed-only; documented unknown-model fallback until Grok Build publishes a rate |
 | `auto`, `default`, `cursor-auto`, `cursor-default` | `cursor-auto` | legacy Enterprise flat row before September 7, 2026; unresolved fallback after that date |
 
 Reasoning markers (`thinking`, `low`, `medium`, `high`, `xhigh`, `max`) and speed markers may occur in either order. The Coach effort parser searches the suffix components rather than assuming effort is the final word. Registry identities intentionally fold those suffixes for diversity analysis, while pricing still receives the raw normalized key so Fast variants can use distinct rates.
 
-Official Cursor first-party rates are refreshed from [Cursor Models & Pricing](https://cursor.com/docs/models-and-pricing) into tool-scoped override rows:
+The importer reads first-party rates from [Grok Build models and pricing](https://docs.grok.com/build/agents-window/models-and-pricing.md) into tool-scoped override rows:
 
 | Model | Input / MTok | Cache read / MTok | Output / MTok |
 | --- | ---: | ---: | ---: |
@@ -59,10 +60,14 @@ Official Cursor first-party rates are refreshed from [Cursor Models & Pricing](h
 | Grok 4.5 Fast | $4.00 | $1.00 | $18.00 |
 | Grok 4.6 | $2.00 | $0.50 | $6.00 |
 | Grok 4.6 Fast | $4.00 | $1.00 | $12.00 |
+| Grok 4.7 | $2.00 | $0.50 | $6.00 |
+| Grok 4.7 Fast | $4.00 | $1.00 | $12.00 |
+| Grok 4.7 500K | $4.00 | $1.00 | $12.00 |
+| Grok 4.7 500K Fast | $6.00 | $1.50 | $18.00 |
 
-The legacy Enterprise Auto rate was $1.25 input/cache-write, $0.25 cache-read, and $6 output per MTok. From September 7, Auto bills the routed model's list price, but many local records expose only `default`; tokenuse marks those rows as fallback-priced rather than pretending the legacy flat rate still applies. The Teams/Enterprise Cursor Token Rate is not applied because local records do not identify an applicable billing plan.
+The legacy Enterprise Auto rate was $1.25 input/cache-write, $0.25 cache-read, and $6 output per MTok. From September 7, Auto bills the routed model's list price, but many local records expose only `default`; tokenuse marks those rows as fallback-priced rather than pretending the legacy flat rate still applies. The Teams/Enterprise Grok Build Token Rate is not applied because local records do not identify an applicable billing plan.
 
-Cursor's model ids put reasoning effort before `-fast` in several stored variants (`gpt-5-high-fast`, `gpt-5.4-medium-fast`, `gpt-5.6-sol-high-fast`). Cursor pricing normalizes a recognized trailing effort/fast pair structurally onto the explicit Fast price prefix, while bracket parameters select the Fast row only for `fast=true`. A numeric bracket `context` above 272K selects the explicit GPT-5.4 or GPT-5.6 Luna/Sol/Terra long-context row; 272K exactly remains on the standard tier. GPT-5 Fast is 2x its standard token rates, GPT-5.4 Fast and every GPT-5.6 Fast tier are 2x, and GPT-5.5 Fast uses its separately published 2.5x token rates. The rows do not use `fast_multiplier`, because that would also multiply the fixed per-search charge.
+Grok Build's model ids put reasoning effort before `-fast` in several stored variants (`gpt-5-high-fast`, `gpt-5.4-medium-fast`, `gpt-5.6-sol-high-fast`). Grok Build pricing normalizes a recognized trailing effort/fast pair structurally onto the explicit Fast price prefix, while bracket parameters select the Fast row only for `fast=true`. A numeric bracket `context` above 272K selects the explicit GPT-5.4 or GPT-5.6 Luna/Sol/Terra long-context row; 272K exactly remains on the standard tier. GPT-5 Fast is 2x its standard token rates, GPT-5.4 Fast and every GPT-5.6 Fast tier are 2x, and GPT-5.5 Fast uses its separately published 2.5x token rates. The rows do not use `fast_multiplier`, because that would also multiply the fixed per-search charge.
 
 ## Registry Schema
 

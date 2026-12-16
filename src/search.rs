@@ -11,7 +11,7 @@ use crate::config::ConfigPaths;
 
 /// Sessions returned when the caller does not ask for a specific limit.
 pub const DEFAULT_SESSION_LIMIT: usize = 20;
-/// Hard cap on sessions per query; keeps the per-session snippet loop bounded.
+/// Hard cap on sessions per query, bounding the number of excerpts returned.
 pub const MAX_SESSION_LIMIT: usize = 50;
 /// Best-ranked matching turns quoted per session.
 pub const SNIPPETS_PER_SESSION: usize = 3;
@@ -84,6 +84,73 @@ pub struct SnippetPart {
     pub hit: bool,
 }
 
+/// One occupied UTC quarter-hour, split by project so browsing and full-text
+/// search can use the same project filter. No message text leaves SQLite.
+#[derive(Debug, Serialize)]
+pub struct TranscriptBucket {
+    pub key: String,
+    pub tool: String,
+    pub project: String,
+    pub label: String,
+    pub last_timestamp: Option<String>,
+    pub entries: u64,
+    pub prompt_only: bool,
+}
+
+fn open_index(paths: &ConfigPaths) -> Result<Option<Connection>> {
+    if !paths.archive_db_file.try_exists()? {
+        return Ok(None);
+    }
+    let conn = Connection::open_with_flags(
+        &paths.archive_db_file,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(transcripts_table_exists(&conn)?.then_some(conn))
+}
+
+/// Browse the whole searchable archive independently of dashboard filters.
+pub fn transcript_index(paths: &ConfigPaths) -> Result<Vec<TranscriptBucket>> {
+    use crate::ingest::projects::{project_identity, project_label_lookup, with_project_roots};
+
+    let Some(conn) = open_index(paths)? else {
+        return Ok(Vec::new());
+    };
+    // Archive timestamps are UTC. Quarter-hours preserve local hour boundaries
+    // even for 30- and 45-minute offsets. The desktop localises each bucket,
+    // avoiding a system timezone lookup per archived turn. Drop seconds before
+    // parsing so sub-millisecond rounding cannot push a turn into the next hour.
+    let mut stmt = conn.prepare(
+        "SELECT tool, session_id, project, MAX(timestamp), COUNT(*), MIN(origin = 'prompt')
+         FROM transcripts
+         GROUP BY tool, session_id, project, unixepoch(substr(timestamp, 1, 16)) / 900
+         ORDER BY MAX(timestamp) DESC, tool, session_id, project",
+    )?;
+    let mut buckets = stmt
+        .query_map([], |row| {
+            let tool: String = row.get(0)?;
+            let session: String = row.get(1)?;
+            Ok(TranscriptBucket {
+                key: format!("{tool}:{session}"),
+                tool,
+                project: row.get(2)?,
+                label: String::new(),
+                last_timestamp: row.get(3)?,
+                entries: row.get::<_, i64>(4)? as u64,
+                prompt_only: row.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    with_project_roots(|| {
+        let labels = project_label_lookup(buckets.iter().map(|b| &b.project));
+        for bucket in &mut buckets {
+            bucket.project = project_identity(&bucket.project);
+            bucket.label = labels[&bucket.project].clone();
+        }
+    });
+    Ok(buckets)
+}
+
 /// Search the transcript index. Returns empty results (never an error) when
 /// the archive or its transcript tables do not exist yet, or when the query
 /// contains no searchable tokens.
@@ -99,16 +166,9 @@ pub fn search_transcripts(
     let Some(match_expr) = fts_query(query) else {
         return Ok(empty());
     };
-    let Ok(conn) = Connection::open_with_flags(
-        &paths.archive_db_file,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
+    let Some(conn) = open_index(paths)? else {
         return Ok(empty());
     };
-    conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    if !transcripts_table_exists(&conn)? {
-        return Ok(empty());
-    }
 
     let limit = match filters.session_limit {
         0 => DEFAULT_SESSION_LIMIT,
@@ -126,108 +186,97 @@ pub fn search_transcripts(
         return Ok(empty());
     }
 
-    // Shared filter fragment + bind values for both queries below; `?`
-    // placeholders bind in order of appearance.
     let mut filter_sql = String::new();
-    let mut filter_params: Vec<SqlValue> = Vec::new();
+    let mut bindings = vec![SqlValue::Text(match_expr)];
     if let Some(tool) = &filters.tool {
         filter_sql.push_str(" AND t.tool = ?");
-        filter_params.push(SqlValue::Text(tool.clone()));
+        bindings.push(SqlValue::Text(tool.clone()));
     }
-    if let Some(variants) = &project_variants {
+    if let Some(variants) = project_variants {
         let placeholders = vec!["?"; variants.len()].join(", ");
         filter_sql.push_str(&format!(" AND t.project IN ({placeholders})"));
-        filter_params.extend(variants.iter().cloned().map(SqlValue::Text));
+        bindings.extend(variants.into_iter().map(SqlValue::Text));
     }
+    bindings.push(SqlValue::Integer(limit as i64));
 
-    let count_params: Vec<SqlValue> = std::iter::once(SqlValue::Text(match_expr.clone()))
-        .chain(filter_params.iter().cloned())
-        .collect();
-    let total_sessions: u64 = conn.query_row(
-        &format!(
-            "
-            SELECT COUNT(*) FROM (
-                SELECT 1
-                FROM transcripts_fts
-                JOIN transcripts t ON t.id = transcripts_fts.rowid
-                WHERE transcripts_fts MATCH ?{filter_sql}
-                GROUP BY t.tool, t.session_id
-            )
-            "
-        ),
-        rusqlite::params_from_iter(count_params),
-        |row| row.get::<_, i64>(0),
-    )? as u64;
-    if total_sessions == 0 {
-        return Ok(empty());
-    }
-
-    // bm25() is an FTS5 auxiliary function and only resolves in a SELECT
-    // whose FROM is the FTS table itself. The MATERIALIZED hint stops the
-    // query flattener folding that SELECT into the outer join, which would
-    // recreate the "unable to use function bm25" context error.
+    // Drive both passes from FTS. CROSS JOIN fixes the loop order and unary
+    // + disqualifies the second rowid equality as an FTS index constraint.
+    // Otherwise SQLite can restart a prefix search for each transcript in
+    // the project or session. Materialize scores before grouping (bm25 needs
+    // the FTS cursor), then call snippet only for the selected turns.
     let mut stmt = conn.prepare(&format!(
         "
-        WITH m AS MATERIALIZED (
-            SELECT rowid AS rid, bm25(transcripts_fts, {BM25_WEIGHTS}) AS rank
+        WITH scored AS MATERIALIZED (
+            SELECT t.id, t.tool, t.session_id, t.timestamp, t.origin,
+                   bm25(transcripts_fts, {BM25_WEIGHTS}) AS score
             FROM transcripts_fts
-            WHERE transcripts_fts MATCH ?
+            CROSS JOIN transcripts t ON t.id = transcripts_fts.rowid
+            WHERE transcripts_fts MATCH ?1{filter_sql}
+        ), sessions AS MATERIALIZED (
+            SELECT tool, session_id, MAX(timestamp) AS last_ts,
+                   COUNT(*) AS match_count, MIN(score) AS best_rank,
+                   MIN(origin = 'prompt') AS prompt_only, COUNT(*) OVER () AS total
+            FROM scored
+            GROUP BY tool, session_id
+            ORDER BY best_rank, last_ts DESC, tool, session_id
+            LIMIT ?
+        ), selected AS MATERIALIZED (
+            SELECT h.id, s.*, ROW_NUMBER() OVER (
+                PARTITION BY h.tool, h.session_id ORDER BY h.score, h.id
+            ) AS position
+            FROM scored h JOIN sessions s USING (tool, session_id)
         )
-        SELECT t.tool, t.session_id, t.project,
-               MAX(t.timestamp)                                   AS last_ts,
-               COUNT(*)                                           AS match_count,
-               MIN(m.rank)                                        AS best_rank,
-               MIN(CASE WHEN t.origin = 'full' THEN 0 ELSE 1 END) AS prompt_only
-        FROM m
-        JOIN transcripts t ON t.id = m.rid
-        WHERE 1 = 1{filter_sql}
-        GROUP BY t.tool, t.session_id
-        ORDER BY best_rank, last_ts DESC, t.tool, t.session_id
-        LIMIT ?
+        SELECT s.tool, s.session_id, t.project, s.last_ts, s.match_count, s.prompt_only,
+               s.total, s.position, t.dedup_key, t.timestamp,
+               snippet(transcripts_fts, 0, '{HIT_START}', '{HIT_END}', '…', {SNIPPET_TOKENS}) AS user_snip,
+               snippet(transcripts_fts, 1, '{HIT_START}', '{HIT_END}', '…', {SNIPPET_TOKENS}) AS assistant_snip
+        FROM transcripts_fts
+        CROSS JOIN selected s ON s.id = +transcripts_fts.rowid
+        CROSS JOIN transcripts t ON t.id = s.id
+        WHERE transcripts_fts MATCH ?1 AND s.position <= {SNIPPETS_PER_SESSION}
+        ORDER BY s.best_rank, s.last_ts DESC, s.tool, s.session_id, s.position
         "
     ))?;
-    let grouped_params: Vec<SqlValue> = std::iter::once(SqlValue::Text(match_expr.clone()))
-        .chain(filter_params.iter().cloned())
-        .chain(std::iter::once(SqlValue::Integer(limit as i64)))
-        .collect();
-    let session_rows: Vec<(String, String, String, Option<String>, u64, bool)> = stmt
-        .query_map(rusqlite::params_from_iter(grouped_params), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, Option<String>>(3)?,
-                row.get::<_, i64>(4)? as u64,
-                row.get::<_, i64>(6)? != 0,
-            ))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-
-    let mut sessions = Vec::with_capacity(session_rows.len());
-    for (tool, session_id, project, last_ts, match_count, prompt_only) in session_rows {
-        let matches = session_matches(
-            &conn,
-            &match_expr,
-            &tool,
-            &session_id,
-            project_variants.as_deref(),
-        )?;
-        let cost_usd: f64 = conn.query_row(
-            "SELECT COALESCE(SUM(cost_usd), 0) FROM calls WHERE tool = ?1 AND session_id = ?2",
-            params![tool, session_id],
-            |row| row.get(0),
-        )?;
-        sessions.push(SessionSearchResult {
-            key: format!("{tool}:{session_id}"),
-            session_id,
-            tool,
-            project,
-            last_timestamp: last_ts,
-            cost_usd,
-            cost: String::new(),
-            match_count,
-            prompt_only,
-            matches,
+    let mut costs = conn.prepare(
+        "SELECT COALESCE(SUM(cost_usd), 0) FROM calls WHERE tool = ?1 AND session_id = ?2",
+    )?;
+    let mut total_sessions = 0;
+    let mut sessions = Vec::new();
+    let mut rows = stmt.query(rusqlite::params_from_iter(bindings))?;
+    while let Some(row) = rows.next()? {
+        if row.get::<_, i64>("position")? == 1 {
+            let tool: String = row.get("tool")?;
+            let session_id: String = row.get("session_id")?;
+            let cost_usd = costs.query_row(params![tool, session_id], |row| row.get(0))?;
+            total_sessions = row.get::<_, i64>("total")? as u64;
+            sessions.push(SessionSearchResult {
+                key: format!("{tool}:{session_id}"),
+                session_id,
+                tool,
+                project: row.get("project")?,
+                last_timestamp: row.get("last_ts")?,
+                cost_usd,
+                cost: String::new(),
+                match_count: row.get::<_, i64>("match_count")? as u64,
+                prompt_only: row.get("prompt_only")?,
+                matches: Vec::with_capacity(SNIPPETS_PER_SESSION),
+            });
+        }
+        let user: String = row.get("user_snip")?;
+        // Prefer the user's words when both columns match.
+        let (role, raw) = if user.contains(HIT_START) {
+            (SnippetRole::User, user)
+        } else {
+            (SnippetRole::Assistant, row.get("assistant_snip")?)
+        };
+        let session = sessions
+            .last_mut()
+            .expect("each group starts at position one");
+        session.matches.push(SearchMatch {
+            dedup_key: row.get("dedup_key")?,
+            timestamp: row.get("timestamp")?,
+            role,
+            snippet: snippet_parts(&raw),
         });
     }
 
@@ -258,83 +307,6 @@ fn transcripts_table_exists(conn: &Connection) -> Result<bool> {
         |row| row.get(0),
     )?;
     Ok(count > 0)
-}
-
-fn session_matches(
-    conn: &Connection,
-    match_expr: &str,
-    tool: &str,
-    session_id: &str,
-    project_variants: Option<&[String]>,
-) -> Result<Vec<SearchMatch>> {
-    // Rows of a session can carry different raw projects (e.g. cursor
-    // workspace resolution refining mid-session); snippets honour the same
-    // project filter as the grouped query so quoted turns are never ones the
-    // filter excluded.
-    let mut project_sql = String::new();
-    let mut project_params: Vec<SqlValue> = Vec::new();
-    if let Some(variants) = project_variants {
-        let placeholders = vec!["?"; variants.len()].join(", ");
-        project_sql = format!(" AND project IN ({placeholders})");
-        project_params.extend(variants.iter().cloned().map(SqlValue::Text));
-    }
-    // Same aux-function constraint as the session query: snippet()/bm25()
-    // live in the bare-FTS subquery; the rowid IN filter keeps it scoped to
-    // one session without leaving direct-query context.
-    let mut stmt = conn.prepare(&format!(
-        "
-        SELECT t.dedup_key, t.timestamp, m.user_snip, m.assistant_snip
-        FROM (
-            SELECT rowid AS rid,
-                   snippet(transcripts_fts, 0, ?2, ?3, '…', {SNIPPET_TOKENS}) AS user_snip,
-                   snippet(transcripts_fts, 1, ?2, ?3, '…', {SNIPPET_TOKENS}) AS assistant_snip,
-                   bm25(transcripts_fts, {BM25_WEIGHTS}) AS rank
-            FROM transcripts_fts
-            WHERE transcripts_fts MATCH ?1
-              AND rowid IN (
-                  SELECT id FROM transcripts
-                  WHERE tool = ?4 AND session_id = ?5{project_sql}
-              )
-            ORDER BY rank
-            LIMIT {SNIPPETS_PER_SESSION}
-        ) m
-        JOIN transcripts t ON t.id = m.rid
-        ORDER BY m.rank
-        "
-    ))?;
-    let query_params: Vec<SqlValue> = [
-        SqlValue::Text(match_expr.to_string()),
-        SqlValue::Text(HIT_START.to_string()),
-        SqlValue::Text(HIT_END.to_string()),
-        SqlValue::Text(tool.to_string()),
-        SqlValue::Text(session_id.to_string()),
-    ]
-    .into_iter()
-    .chain(project_params)
-    .collect();
-    let rows: Vec<(String, Option<String>, String, String)> = stmt
-        .query_map(rusqlite::params_from_iter(query_params), |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-
-    Ok(rows
-        .into_iter()
-        .map(|(dedup_key, timestamp, user_snippet, assistant_snippet)| {
-            // Prefer quoting the user's own words when both columns hit.
-            let (role, raw) = if user_snippet.contains(HIT_START) {
-                (SnippetRole::User, user_snippet)
-            } else {
-                (SnippetRole::Assistant, assistant_snippet)
-            };
-            SearchMatch {
-                dedup_key,
-                timestamp,
-                role,
-                snippet: snippet_parts(&raw),
-            }
-        })
-        .collect())
 }
 
 /// Split `snippet()` output on the sentinel pair into renderable spans.
@@ -506,8 +478,58 @@ mod tests {
     }
 
     #[test]
+    fn browsing_reports_indexed_rows_without_exposing_text() {
+        let paths = seeded_paths("browse");
+        let buckets = transcript_index(&paths).unwrap();
+        assert_eq!(buckets.len(), 2);
+        assert_eq!(buckets[0].key, "claude-code:sess-a");
+        assert_eq!(buckets[0].label, "project-a");
+        assert_eq!(buckets[0].entries, 2);
+        assert!(!buckets[0].prompt_only);
+        assert!(!serde_json::to_string(&buckets).unwrap().contains("backoff"));
+        let _ = std::fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
+    fn browsing_preserves_quarter_hour_boundaries_and_undated_entries() {
+        let paths = temp_paths("browse-offset");
+        let mut archive = Archive::open(&paths).unwrap();
+        let calls = [
+            Some("2026-07-17T12:00:00Z"),
+            Some("2026-07-17T12:14:59.999999Z"),
+            Some("2026-07-17T12:15:00Z"),
+            Some("2026-07-17T12:30:00Z"),
+            Some("2026-07-17T12:45:00Z"),
+            None,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, stamp)| {
+            let mut turn = call("codex", "first", &format!("turn-{i}"), "example", "");
+            turn.timestamp = stamp.map(|s| s.parse().unwrap());
+            turn
+        })
+        .collect();
+        archive
+            .insert_ingested(&Ingested {
+                calls,
+                limits: vec![],
+            })
+            .unwrap();
+        let buckets = transcript_index(&paths).unwrap();
+        assert_eq!(
+            buckets.iter().map(|b| b.entries).collect::<Vec<_>>(),
+            [1, 1, 1, 2, 1]
+        );
+        assert_eq!(buckets[4].last_timestamp, None);
+        let _ = std::fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
     fn missing_archive_returns_empty_results() {
         let paths = temp_paths("missing");
+        assert!(transcript_index(&paths).unwrap().is_empty());
+        assert!(!paths.archive_db_file.exists());
         let results = search_transcripts(&paths, "anything", &SearchFilters::default()).unwrap();
         assert_eq!(
             results,
@@ -570,6 +592,89 @@ mod tests {
         .unwrap();
         assert_eq!(project_a.total_sessions, 1);
         assert_eq!(project_a.sessions[0].project, "/tmp/project-a");
+        let _ = std::fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
+    fn filtered_prefix_search_ranks_only_matching_turns_and_caps_excerpts_per_session() {
+        let paths = temp_paths("scoped-prefix");
+        let mut archive = Archive::open(&paths).unwrap();
+        let root = paths.dir.join("example");
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        let project = root.to_string_lossy().replace('\\', "/");
+        let mut calls = Vec::new();
+        for i in 0..25 {
+            let session = format!("s{i:02}");
+            for j in 0..6 {
+                let key = format!("{session}-{j}");
+                let mut turn = call("claude-code", &session, &key, "updates from delta?", "");
+                turn.project = format!("{project}/subdirectory-{j}");
+                calls.push(turn);
+            }
+            let mut excluded = call(
+                "claude-code",
+                &session,
+                &format!("{session}-other"),
+                "del",
+                "",
+            );
+            excluded.project = "/tmp/unrelated".into();
+            calls.push(excluded);
+        }
+        let mut other_tool = call("codex", "s00", "other-tool", "del", "");
+        other_tool.project = format!("{project}/subdirectory-0");
+        calls.push(other_tool);
+        archive
+            .insert_ingested(&Ingested {
+                calls,
+                limits: vec![],
+            })
+            .unwrap();
+
+        // An exact raw path selects one turn per session, while the repository
+        // root selects all six working directories and excludes the unrelated turn.
+        let filters = SearchFilters {
+            tool: Some("claude-code".into()),
+            project: Some(format!("{project}/subdirectory-0")),
+            session_limit: 0,
+        };
+        let narrow = search_transcripts(&paths, "DeL", &filters).unwrap();
+        assert_eq!(narrow.total_sessions, 25);
+        assert_eq!(narrow.sessions.len(), DEFAULT_SESSION_LIMIT);
+        for session in &narrow.sessions {
+            assert_eq!(session.tool, "claude-code");
+            assert_eq!(session.match_count, 1);
+            assert_eq!(session.matches.len(), 1);
+            assert!(session.matches[0].dedup_key.ends_with("-0"));
+            assert!(session.matches[0]
+                .snippet
+                .iter()
+                .any(|part| part.hit && part.text == "delta"));
+            assert_eq!(session.cost_usd, 3.5);
+        }
+        let broad = search_transcripts(
+            &paths,
+            "DeL",
+            &SearchFilters {
+                project: Some(project),
+                ..filters
+            },
+        )
+        .unwrap();
+        assert_eq!(broad.total_sessions, 25);
+        assert_eq!(broad.sessions.len(), DEFAULT_SESSION_LIMIT);
+        for session in &broad.sessions {
+            assert_eq!(session.match_count, 6);
+            assert_eq!(session.matches.len(), SNIPPETS_PER_SESSION);
+            assert!(session
+                .matches
+                .iter()
+                .all(|m| m.dedup_key.starts_with(&session.session_id)));
+            assert!(session
+                .matches
+                .iter()
+                .all(|m| !m.dedup_key.ends_with("-other")));
+        }
         let _ = std::fs::remove_dir_all(paths.dir);
     }
 

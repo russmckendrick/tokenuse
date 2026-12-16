@@ -5,6 +5,8 @@
 //! servers are aggregated locally, then deterministically bounded for a
 //! legible desktop visualization.
 
+pub mod flow;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -563,6 +565,17 @@ pub fn sample_graph_data(
     metric: GraphMetric,
     currency: &CurrencyFormatter,
 ) -> GraphData {
+    graph_data(
+        &sample_calls(),
+        period,
+        tool,
+        project_filter,
+        metric,
+        currency,
+    )
+}
+
+pub(super) fn sample_calls() -> Vec<ParsedCall> {
     let now = Utc::now();
     let seeds = [
         (
@@ -675,7 +688,7 @@ pub fn sample_graph_data(
             });
         }
     }
-    graph_data(&calls, period, tool, project_filter, metric, currency)
+    calls
 }
 
 #[cfg(test)]

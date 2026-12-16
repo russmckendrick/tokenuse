@@ -22,7 +22,7 @@ impl ToolAdapter for Cursor {
     }
 
     fn display_name(&self) -> &'static str {
-        config::DISPLAY_NAME
+        crate::app::Tool::Cursor.label()
     }
 
     fn discover(&self) -> Result<Vec<SessionSource>> {

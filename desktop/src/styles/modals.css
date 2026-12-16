@@ -35,11 +35,6 @@
   box-shadow: var(--elevation-popover);
 }
 
-.detail-modal {
-  width: min(920px, calc(100vw - 36px));
-  max-height: min(760px, calc(100vh - 36px));
-}
-
 .modal-head,
 .export-box {
   display: flex;
@@ -135,8 +130,8 @@
 
 .primary-command:hover {
   color: var(--color-surface);
-  background: #ffa05c;
-  border-color: #ffa05c;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
 }
 
 .cookie-modal {
@@ -258,67 +253,7 @@
   border-color: var(--color-error);
 }
 
-.detail-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-md);
-}
-
-.detail-grid div {
-  min-width: 0;
-  min-height: 56px;
-  border: 1px solid var(--color-border-soft);
-  border-radius: var(--radius-sm);
-  padding: 7px 9px;
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  background: var(--color-surface);
-}
-
-.detail-grid span,
-.detail-block h3 {
-  color: var(--color-muted);
-  font-family: var(--font-ui);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.detail-grid strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-}
-
-.detail-block {
-  min-height: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.detail-block h3 {
-  margin: 0;
-  font-weight: 600;
-}
-
-.detail-block pre {
-  max-height: 250px;
-  margin: 0;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--color-on-surface);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-}
+.quick-dialog {position:relative;z-index:1;width:390px;height:min(580px,90vh)}
+.shortcuts {display:grid;grid-template-columns:1fr 1fr;gap:6px 28px;padding:14px}
+.shortcuts span {display:flex;align-items:center;padding:7px 0;gap:14px;border-bottom:1px solid var(--color-border-soft)}
+.shortcuts kbd {color:var(--color-primary);font:12px var(--font-mono);min-width:75px}

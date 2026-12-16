@@ -1,6 +1,6 @@
 {
   "_metadata": {
-    "checked_at": "2026-10-26",
+    "checked_at": "2026-12-16",
     "fields": {
       "cache_read": "USD per cache read token",
       "cache_write": "USD per cache write token",
@@ -16,14 +16,24 @@
     "auto": "cursor-auto",
     "claude-3-7-sonnet-latest": "claude-3-7-sonnet",
     "claude-fable-5.1": "claude-fable-5-1",
+    "claude-fable-5.2": "claude-fable-5-2",
     "claude-haiku": "claude-haiku-4-5",
+    "claude-haiku-5.5": "claude-haiku-5-5",
     "claude-mythos-5.1": "claude-mythos-5-1",
+    "claude-mythos-5.2": "claude-mythos-5-2",
     "claude-opus": "claude-opus-5",
     "claude-opus-5.5": "claude-opus-5-5",
     "claude-sonnet": "claude-sonnet-4-6",
+    "claude-sonnet-5.5": "claude-sonnet-5-5",
+    "deepseek-v4-1-flash-1214": "deepseek-flash",
+    "deepseek-v4-pro-0813": "deepseek-v4-pro",
+    "deepseek-v4.1-flash": "deepseek-flash",
+    "deepseek-v4.1-flash-1214": "deepseek-flash",
     "default": "cursor-auto",
-    "gpt-5.6": "gpt-5.6-sol-history",
-    "gpt-5.6-sol": "gpt-5.6-sol-history",
+    "gpt-5.6": "gpt-5.6-sol-history-promo",
+    "gpt-5.6-sol": "gpt-5.6-sol-history-promo",
+    "grok-4-7": "grok-4.7",
+    "muse-wonder": "muse-wonder-1.0",
     "openai-auto": "gpt-5-mini"
   },
   "fallback": "claude-sonnet-4-6",
@@ -34,7 +44,7 @@
       "input": 0.00001,
       "output": 0.00005,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -46,8 +56,22 @@
       "input": 0.00001,
       "output": 0.00005,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Fable 5.1 keeps Fable 5 input, cache-write, and output rates but reduces prompt-cache reads to $0.25/MTok.",
+        "source_name": "Claude pricing markdown",
+        "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "claude-fable-5-2": {
+      "cache_read": 2.0000000000000002e-7,
+      "cache_write": 0.00001,
+      "effective_from": "2026-11-09",
+      "fast_multiplier": 2.0,
+      "input": 8e-6,
+      "output": 0.00004,
+      "provenance": {
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -73,7 +97,7 @@
       "input": 1e-6,
       "output": 5e-6,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -85,7 +109,7 @@
       "input": 1.0000000000000001e-7,
       "output": 5e-7,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Haiku 5.5 is priced by prompt length; the first matching row is the standard tier for prompts up to 100,000 tokens. Calls whose prompt exceeds 100,000 tokens pay 5x and are under-estimated until a long-context tier lands.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -98,7 +122,7 @@
       "input": 0.00001,
       "output": 0.00005,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -110,8 +134,22 @@
       "input": 0.00001,
       "output": 0.00005,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Mythos 5.1 keeps Mythos 5 input, cache-write, and output rates but reduces prompt-cache reads to $0.25/MTok.",
+        "source_name": "Claude pricing markdown",
+        "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "claude-mythos-5-2": {
+      "cache_read": 2.0000000000000002e-7,
+      "cache_write": 0.00001,
+      "effective_from": "2026-11-09",
+      "fast_multiplier": 2.0,
+      "input": 8e-6,
+      "output": 0.00004,
+      "provenance": {
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -124,7 +162,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "The 6x multiplier is retained for historical Claude Code fast-speed calls; current fast mode supports only Opus 5 and Opus 4.8.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -138,7 +176,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "The 6x multiplier is retained for historical Claude Code fast-speed calls; current fast mode supports only Opus 5 and Opus 4.8.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -152,7 +190,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Fast multiplier is configured from Claude Code fast mode, which listed Opus 4.7 fast mode at $30 input and $150 output per MTok; deprecated 2026-06-25 and removed 2026-07-24. Kept so archived fast-mode calls from before removal still price correctly.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -166,7 +204,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Fast multiplier is configured from Claude Code fast mode, which lists Opus 4.8 fast mode at $10 input and $50 output per MTok (2x base).",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -180,7 +218,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "The 6x multiplier is retained for historical Claude Code fast-speed calls; current fast mode supports only Opus 5 and Opus 4.8.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -194,7 +232,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Fast multiplier is configured from Claude Code fast mode, which lists Opus 4.8 fast mode at $10 input and $50 output per MTok (2x base).",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -208,7 +246,7 @@
       "input": 5e-6,
       "output": 0.000025,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Fast multiplier is configured from Claude Code fast mode, which lists Opus 5 fast mode at $10 input and $50 output per MTok (2x base).",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -222,7 +260,7 @@
       "input": 4e-6,
       "output": 0.00002,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Opus 5.5 launched 2026-09-22 at $4 input, $5 5-minute cache writes, $0.20 cache reads (0.05x input), and $20 output per MTok. Fast multiplier is configured from Claude Code fast mode, which lists Opus 5.5 fast mode at $8 input and $40 output per MTok (2x base).",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -235,7 +273,7 @@
       "input": 3e-6,
       "output": 0.000015,
       "provenance": {
-        "checked_at": "2026-10-19",
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -247,7 +285,7 @@
       "input": 3e-6,
       "output": 0.000015,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -259,7 +297,7 @@
       "input": 3e-6,
       "output": 0.000015,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
       },
@@ -271,7 +309,7 @@
       "input": 2e-6,
       "output": 0.00001,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Anthropic made Sonnet 5 launch pricing permanent: $2 input, $2.50 5-minute cache writes, $0.20 cache reads, and $10 output per MTok.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -284,7 +322,7 @@
       "input": 2e-6,
       "output": 0.00001,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Sonnet 5.5 keeps Sonnet 5 input, cache-write, and output rates but halves prompt-cache reads to $0.10/MTok.",
         "source_name": "Claude pricing markdown",
         "source_url": "https://platform.claude.com/docs/en/about-claude/pricing.md"
@@ -296,7 +334,7 @@
       "input": 1.5e-6,
       "output": 6e-6,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Official codex-mini-latest rates. LiteLLM dropped this key entirely, so without this row Codex CLI calls fell through to the fallback model.",
         "source_name": "OpenAI codex-mini-latest model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/codex-mini-latest.md"
@@ -310,10 +348,10 @@
       "input": 1.25e-6,
       "output": 6e-6,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Legacy Enterprise Auto was $1.25/MTok input and cache write, $0.25/MTok cache read, and $6/MTok output. Cursor says this flat rate ends September 7, 2026; newer Auto requests bill the routed model's list price.",
-        "source_name": "Cursor pricing",
-        "source_url": "https://cursor.com/docs/models-and-pricing.md"
+        "source_name": "Grok Build legacy Auto pricing",
+        "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
       },
       "web_search": 0.01
     },
@@ -323,7 +361,7 @@
       "input": 7.5e-8,
       "output": 3e-7,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Historical short-context rates after Google's August 12, 2024 reduction. Requests above 128K input tokens cost 2x; Gemini 1.5 Flash was retired September 29, 2025.",
         "source_name": "Google Gemini 1.5 Flash price update",
         "source_url": "https://developers.googleblog.com/en/gemini-15-flash-updates-google-ai-studio-gemini-api/"
@@ -363,6 +401,278 @@
         "checked_at": "2026-05-06",
         "source_name": "Gemini API pricing",
         "source_url": "https://ai.google.dev/gemini-api/docs/pricing"
+      },
+      "web_search": 0.01
+    },
+    "gemini-3.5-flash-lite": {
+      "cache_read": 3e-8,
+      "input": 3e-7,
+      "output": 2.5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-3.6-flash": {
+      "cache_read": 7.5e-8,
+      "effective_to": "2027-01-01",
+      "input": 7.5e-7,
+      "output": 3.75e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-3.6-flash@2027-01-01": {
+      "cache_read": 1.5e-7,
+      "effective_from": "2027-01-01",
+      "input": 1.5e-6,
+      "output": 7.5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-3.8-flash": {
+      "cache_read": 7.5e-8,
+      "effective_to": "2027-01-01",
+      "input": 7.5e-7,
+      "output": 3.75e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-3.8-flash@2027-01-01": {
+      "cache_read": 1.5e-7,
+      "effective_from": "2027-01-01",
+      "input": 1.5e-6,
+      "output": 7.5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-argon": {
+      "cache_read": 2.0000000000000002e-7,
+      "effective_from": "2026-12-15",
+      "effective_to": "2027-01-12",
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "note": "Google routes Gemini 4 Argon requests to Carbon at Carbon rates from December 15, 2026.",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-argon@2027-01-12": {
+      "cache_read": 2.0000000000000002e-7,
+      "cache_write": 5e-6,
+      "effective_from": "2027-01-12",
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "note": "Google routes Gemini 4 Argon requests to Carbon at Carbon rates from December 15, 2026.",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-carbon": {
+      "cache_read": 2.0000000000000002e-7,
+      "effective_to": "2027-01-12",
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-carbon@2027-01-12": {
+      "cache_read": 2.0000000000000002e-7,
+      "cache_write": 5e-6,
+      "effective_from": "2027-01-12",
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-hydrogen": {
+      "cache_read": 7.5e-8,
+      "effective_to": "2027-01-12",
+      "input": 1.5e-6,
+      "output": 7.5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-hydrogen@2027-01-12": {
+      "cache_read": 7.5e-8,
+      "cache_write": 1.875e-6,
+      "effective_from": "2027-01-12",
+      "input": 1.5e-6,
+      "output": 7.5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-neon": {
+      "cache_read": 1.5e-7,
+      "effective_to": "2027-01-12",
+      "input": 3e-6,
+      "output": 0.000015,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gemini-4-neon@2027-01-12": {
+      "cache_read": 1.5e-7,
+      "cache_write": 3.75e-6,
+      "effective_from": "2027-01-12",
+      "input": 3e-6,
+      "output": 0.000015,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Gemini API pricing",
+        "source_url": "https://aistudio.google.com/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-4.6": {
+      "cache_read": 1.1e-7,
+      "input": 6e-7,
+      "output": 2.2e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-4.7": {
+      "cache_read": 1.1e-7,
+      "input": 6e-7,
+      "output": 2.2e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5": {
+      "cache_read": 2.0000000000000002e-7,
+      "input": 1e-6,
+      "output": 3.2000000000000003e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.1": {
+      "cache_read": 2.6e-7,
+      "input": 1.4e-6,
+      "output": 4.4e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.2": {
+      "cache_read": 2.6e-7,
+      "input": 1.4e-6,
+      "output": 4.4e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.3": {
+      "cache_read": 2.6e-7,
+      "input": 1.4e-6,
+      "output": 4.4e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.3-flash": {
+      "cache_read": 3e-8,
+      "input": 1.5e-7,
+      "output": 5e-7,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.3-flashx": {
+      "cache_read": 7.5e-8,
+      "input": 3.7e-7,
+      "output": 1.25e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.3-flashx-legal": {
+      "cache_read": 7.5e-8,
+      "input": 3.7e-7,
+      "output": 1.25e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "glm-5.4": {
+      "cache_read": 2.6e-7,
+      "input": 1.4e-6,
+      "output": 4.4e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Z.ai model pricing",
+        "source_url": "https://docs.z.ai/guides/overview/pricing.md"
       },
       "web_search": 0.01
     },
@@ -407,7 +717,7 @@
       "input": 1.25e-6,
       "output": 0.00001,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Official GPT-5 Codex rates. LiteLLM dropped its direct key, leaving only regional Azure aliases that carry a 10% uplift.",
         "source_name": "OpenAI GPT-5 Codex model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5-codex.md"
@@ -503,7 +813,7 @@
       "input": 1.25e-6,
       "output": 0.00001,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Official GPT-5.1 Codex rates. LiteLLM dropped its direct key, leaving only regional Azure aliases that carry a 10% uplift.",
         "source_name": "OpenAI GPT-5.1 Codex model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.1-codex.md"
@@ -515,7 +825,7 @@
       "input": 1.25e-6,
       "output": 0.00001,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Official GPT-5.1 Codex Max rates. LiteLLM dropped its direct key, leaving only regional Azure aliases that carry a 10% uplift.",
         "source_name": "OpenAI GPT-5.1 Codex Max model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.1-codex-max.md"
@@ -527,7 +837,7 @@
       "input": 2.5e-7,
       "output": 2e-6,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Official GPT-5.1 Codex Mini rates. LiteLLM dropped its direct key, leaving only regional Azure aliases that carry a 10% uplift.",
         "source_name": "OpenAI GPT-5.1 Codex Mini model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.1-codex-mini.md"
@@ -539,7 +849,7 @@
       "input": 1.75e-6,
       "output": 0.000014,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Official GPT-5.2 Codex rates. LiteLLM dropped its direct key, leaving only regional Azure aliases that carry a 10% uplift.",
         "source_name": "OpenAI GPT-5.2 Codex model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.2-codex.md"
@@ -551,7 +861,7 @@
       "input": 2.5e-6,
       "output": 0.000015,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Default-tier GPT-5.4 rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call.",
         "source_name": "OpenAI GPT-5.4 model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.4.md"
@@ -564,7 +874,7 @@
       "input": 2.0000000000000002e-7,
       "output": 1.2e-6,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Default-tier Luna rates; cache writes are 1.25x input. Long-context rates are not yet selected per call.",
         "source_name": "OpenAI GPT-5.6 Luna model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-luna.md"
@@ -572,16 +882,15 @@
       "web_search": 0.01
     },
     "gpt-5.6-sol": {
-      "cache_read": 4.0000000000000003e-7,
-      "cache_write": 5e-6,
-      "effective_from": "2026-08-21",
-      "input": 4e-6,
-      "output": 0.00002,
+      "cache_read": 5e-7,
+      "cache_write": 6.25e-6,
+      "effective_from": "2026-11-30",
+      "input": 5e-6,
+      "output": 0.00003,
       "provenance": {
-        "checked_at": "2026-10-26",
-        "note": "Promotional Sol rates available at least through November 21, 2026; cache writes are 1.25x input. Long-context rates are not yet selected per call.",
-        "source_name": "OpenAI GPT-5.6 Sol model pricing",
-        "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol.md"
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
       },
       "web_search": 0.01
     },
@@ -592,11 +901,27 @@
       "input": 5e-6,
       "output": 0.00003,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Pre-promotion GPT-5.6 Sol rates retained for calls before August 21, 2026. The synthetic -history lookup target lets the current live row remain the family-prefix fallback after this window expires.",
         "source_name": "OpenAI GPT-5.6 Sol model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol.md"
-      }
+      },
+      "web_search": 0.01
+    },
+    "gpt-5.6-sol-history-promo": {
+      "cache_read": 4e-7,
+      "cache_write": 5e-6,
+      "effective_from": "2026-08-21",
+      "effective_to": "2026-11-30",
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "note": "OpenAI's temporary Sol price from August 21 through November 29, 2026. Copilot and Grok Build keep their own published schedules.",
+        "source_name": "OpenAI GPT-5.6 Sol model pricing",
+        "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol.md"
+      },
+      "web_search": 0.01
     },
     "gpt-5.6-terra": {
       "cache_read": 2.0000000000000002e-7,
@@ -604,7 +929,7 @@
       "input": 2e-6,
       "output": 0.000012,
       "provenance": {
-        "checked_at": "2026-10-26",
+        "checked_at": "2026-12-16",
         "note": "Default-tier Terra rates; cache writes are 1.25x input. Long-context rates are not yet selected per call.",
         "source_name": "OpenAI GPT-5.6 Terra model pricing",
         "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-terra.md"
@@ -618,10 +943,33 @@
       "input": 0.00001,
       "output": 0.00005,
       "provenance": {
-        "checked_at": "2026-10-26",
-        "note": "Default-tier GPT-6 Astra rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call.",
-        "source_name": "OpenAI GPT-6 Astra model pricing",
-        "source_url": "https://developers.openai.com/api/docs/models/gpt-6-astra.md"
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6-astra-fast": {
+      "cache_read": 2e-6,
+      "cache_write": 0.000025,
+      "input": 0.00002,
+      "output": 0.0001,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6-astra-ultrafast": {
+      "cache_read": 6e-6,
+      "cache_write": 0.000075,
+      "input": 0.00006,
+      "output": 0.0003,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Ultrafast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
       },
       "web_search": 0.01
     },
@@ -632,10 +980,21 @@
       "input": 1.0000000000000001e-7,
       "output": 5e-7,
       "provenance": {
-        "checked_at": "2026-10-26",
-        "note": "Default-tier GPT-6 Luna rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call.",
-        "source_name": "OpenAI GPT-6 Luna model pricing",
-        "source_url": "https://developers.openai.com/api/docs/models/gpt-6-luna.md"
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6-luna-fast": {
+      "cache_read": 2e-8,
+      "cache_write": 2.5e-7,
+      "input": 2.0000000000000002e-7,
+      "output": 1e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
       },
       "web_search": 0.01
     },
@@ -646,10 +1005,254 @@
       "input": 2e-6,
       "output": 0.00001,
       "provenance": {
-        "checked_at": "2026-10-26",
-        "note": "Default-tier GPT-6 Sol rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call.",
-        "source_name": "OpenAI GPT-6 Sol model pricing",
-        "source_url": "https://developers.openai.com/api/docs/models/gpt-6-sol.md"
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6-sol-fast": {
+      "cache_read": 4.0000000000000003e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.1-sol": {
+      "cache_read": 1.0000000000000001e-7,
+      "cache_write": 2.5e-6,
+      "effective_from": "2026-09-29",
+      "input": 2e-6,
+      "output": 0.00001,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.1-sol-fast": {
+      "cache_read": 2.0000000000000002e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.1-sol-ultrafast": {
+      "cache_read": 6e-7,
+      "cache_write": 0.000015,
+      "input": 0.000012,
+      "output": 0.00006,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Ultrafast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.1-terra": {
+      "cache_read": 5.0000000000000004e-8,
+      "cache_write": 1.25e-6,
+      "effective_from": "2026-10-26",
+      "input": 1e-6,
+      "output": 5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.1-terra-fast": {
+      "cache_read": 1.0000000000000001e-7,
+      "cache_write": 2.5e-6,
+      "input": 2e-6,
+      "output": 0.00001,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-astra": {
+      "cache_read": 4.0000000000000003e-7,
+      "cache_write": 0.00001,
+      "effective_from": "2026-11-17",
+      "input": 8e-6,
+      "output": 0.00004,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-astra-fast": {
+      "cache_read": 8.000000000000001e-7,
+      "cache_write": 0.00002,
+      "input": 0.000016,
+      "output": 0.00008,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-astra-ultrafast": {
+      "cache_read": 1.2e-6,
+      "cache_write": 0.00003,
+      "effective_to": "2027-03-01",
+      "input": 0.000024,
+      "output": 0.00012,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Ultrafast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-astra-ultrafast@2027-03-01": {
+      "cache_read": 2.4e-6,
+      "cache_write": 0.00006,
+      "effective_from": "2027-03-01",
+      "input": 0.000048,
+      "output": 0.00024,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Ultrafast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-sol": {
+      "cache_read": 1.0000000000000001e-7,
+      "cache_write": 2.5e-6,
+      "effective_from": "2026-11-17",
+      "input": 2e-6,
+      "output": 0.00001,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-sol-fast": {
+      "cache_read": 2.0000000000000002e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-sol-ultrafast": {
+      "cache_read": 3e-7,
+      "cache_write": 7.5e-6,
+      "effective_to": "2027-03-01",
+      "input": 6e-6,
+      "output": 0.00003,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Ultrafast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.2-sol-ultrafast@2027-03-01": {
+      "cache_read": 6e-7,
+      "cache_write": 0.000015,
+      "effective_from": "2027-03-01",
+      "input": 0.000012,
+      "output": 0.00006,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Ultrafast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.3-astra": {
+      "cache_read": 4.0000000000000003e-7,
+      "cache_write": 0.00001,
+      "effective_from": "2026-12-11",
+      "input": 8e-6,
+      "output": 0.00004,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Standard pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "gpt-6.3-astra-fast": {
+      "cache_read": 8.000000000000001e-7,
+      "cache_write": 0.00002,
+      "input": 0.000016,
+      "output": 0.00008,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "OpenAI Fast pricing",
+        "source_url": "https://developers.openai.com/api/docs/pricing.md"
+      },
+      "web_search": 0.01
+    },
+    "grok-4.3": {
+      "cache_read": 2.0000000000000002e-7,
+      "input": 1.25e-6,
+      "output": 2.5e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Grok text API pricing",
+        "source_url": "https://docs.grok.com/developers/models.md"
+      },
+      "web_search": 0.01
+    },
+    "grok-4.5": {
+      "cache_read": 3e-7,
+      "input": 2e-6,
+      "output": 6e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Grok text API pricing",
+        "source_url": "https://docs.grok.com/developers/models.md"
+      },
+      "web_search": 0.01
+    },
+    "grok-4.6": {
+      "cache_read": 5e-7,
+      "input": 2e-6,
+      "output": 6e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Grok text API pricing",
+        "source_url": "https://docs.grok.com/developers/models.md"
+      },
+      "web_search": 0.01
+    },
+    "grok-4.7": {
+      "cache_read": 5e-7,
+      "input": 2e-6,
+      "output": 6e-6,
+      "provenance": {
+        "checked_at": "2026-12-16",
+        "source_name": "Grok text API pricing",
+        "source_url": "https://docs.grok.com/developers/models.md"
       },
       "web_search": 0.01
     }
@@ -701,11 +1304,38 @@
       "MAI-Code-1-Flash": "mai-code-1-flash",
       "MAI-Code-1.1-Flash": "mai-code-1.1-flash",
       "Raptor mini": "raptor-mini",
-      "claude-fable-5.1": "claude-fable-5-1"
+      "claude fable 5.2": "claude-fable-5-2",
+      "claude haiku 5.5": "claude-haiku-5-5",
+      "claude sonnet 5.5": "claude-sonnet-5-5",
+      "claude-fable-5.1": "claude-fable-5-1",
+      "claude-fable-5.2": "claude-fable-5-2",
+      "claude-haiku-5.5": "claude-haiku-5-5",
+      "claude-opus-5.5": "claude-opus-5-5",
+      "claude-sonnet-5.5": "claude-sonnet-5-5",
+      "gemini 4 carbon": "gemini-4-carbon",
+      "gemini 4 hydrogen": "gemini-4-hydrogen",
+      "gemini 4 neon": "gemini-4-neon",
+      "gpt-6.1 sol": "gpt-6.1-sol",
+      "gpt-6.1 terra": "gpt-6.1-terra",
+      "gpt-6.2 astra": "gpt-6.2-astra",
+      "gpt-6.2 sol": "gpt-6.2-sol",
+      "gpt-6.3 astra": "gpt-6.3-astra",
+      "grok 4.7": "grok-4.7",
+      "grok-4-7": "grok-4.7",
+      "kimi k3.1 pro": "kimi-k3.1-pro",
+      "kimi-k3-1-pro": "kimi-k3.1-pro",
+      "mai code 2": "mai-code-2",
+      "mai code 2 flash": "mai-code-2-flash"
     },
     "cursor": {
+      "claude-fable-5.2": "claude-fable-5-2",
+      "claude-haiku-5.5": "claude-haiku-5-5",
+      "claude-opus-5.5": "claude-opus-5-5",
+      "claude-sonnet-5.5": "claude-sonnet-5-5",
       "composer-2-5": "composer-2.5",
       "composer-2-5-fast": "composer-2.5-fast",
+      "deepseek-v4-1-flash-1017": "deepseek-v4.1-flash-1017",
+      "glm-5-3": "glm-5.3",
       "gpt-5.6-sol": "gpt-5.6-sol-history",
       "gpt-5.6-sol-fast": "gpt-5.6-sol-fast-history",
       "gpt-5.6-sol-fast-long": "gpt-5.6-sol-fast-long-history",
@@ -713,7 +1343,10 @@
       "grok-4-5": "grok-4.5",
       "grok-4-5-fast": "grok-4.5-fast",
       "grok-4-6": "grok-4.6",
-      "grok-4-6-fast": "grok-4.6-fast"
+      "grok-4-6-fast": "grok-4.6-fast",
+      "grok-4-7": "grok-4.7",
+      "muse-ember-1-1": "muse-ember-1.1",
+      "muse-spark-1-3": "muse-spark-1.3"
     }
   },
   "tool_models": {
@@ -737,7 +1370,19 @@
         "input": 0.00001,
         "output": 0.00005,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "claude-fable-5-2": {
+        "cache_read": 2.0000000000000002e-7,
+        "cache_write": 0.00001,
+        "effective_from": "2026-06-01",
+        "input": 8e-6,
+        "output": 0.00004,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -749,7 +1394,19 @@
         "input": 1e-6,
         "output": 5e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "claude-haiku-5-5": {
+        "cache_read": 1e-8,
+        "cache_write": 1.25e-7,
+        "effective_from": "2026-06-01",
+        "input": 1.0000000000000001e-7,
+        "output": 5e-7,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -797,7 +1454,7 @@
         "input": 5e-6,
         "output": 0.000025,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -834,7 +1491,7 @@
         "input": 4e-6,
         "output": 0.00002,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -846,7 +1503,7 @@
         "input": 3e-6,
         "output": 0.000015,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -870,7 +1527,7 @@
         "input": 3e-6,
         "output": 0.000015,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -882,7 +1539,19 @@
         "input": 2e-6,
         "output": 0.00001,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "claude-sonnet-5-5": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 2.5e-6,
+        "effective_from": "2026-06-01",
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -964,6 +1633,39 @@
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
       },
+      "gemini-4-carbon": {
+        "cache_read": 2.0000000000000002e-7,
+        "effective_from": "2026-06-01",
+        "input": 4e-6,
+        "output": 0.00002,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gemini-4-hydrogen": {
+        "cache_read": 7.5e-8,
+        "effective_from": "2026-06-01",
+        "input": 1.5e-6,
+        "output": 7.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gemini-4-neon": {
+        "cache_read": 1.5e-7,
+        "effective_from": "2026-06-01",
+        "input": 3e-6,
+        "output": 0.000015,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
       "goldeneye": {
         "cache_read": 1.25e-7,
         "effective_from": "2026-06-01",
@@ -1025,7 +1727,7 @@
         "input": 1.75e-6,
         "output": 0.000014,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1058,7 +1760,7 @@
         "input": 2.0000000000000002e-7,
         "output": 1.25e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1081,7 +1783,7 @@
         "input": 2.0000000000000002e-7,
         "output": 1.2e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1093,7 +1795,7 @@
         "input": 4e-6,
         "output": 0.00002,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1117,7 +1819,7 @@
         "input": 0.00001,
         "output": 0.00005,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1129,7 +1831,7 @@
         "input": 1.0000000000000001e-7,
         "output": 5e-7,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1141,7 +1843,67 @@
         "input": 2e-6,
         "output": 0.00001,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gpt-6.1-sol": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 2.5e-6,
+        "effective_from": "2026-06-01",
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gpt-6.1-terra": {
+        "cache_read": 5.0000000000000004e-8,
+        "cache_write": 1.25e-6,
+        "effective_from": "2026-06-01",
+        "input": 1e-6,
+        "output": 5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gpt-6.2-astra": {
+        "cache_read": 4.0000000000000003e-7,
+        "cache_write": 0.00001,
+        "effective_from": "2026-06-01",
+        "input": 8e-6,
+        "output": 0.00004,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gpt-6.2-sol": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 2.5e-6,
+        "effective_from": "2026-06-01",
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "gpt-6.3-astra": {
+        "cache_read": 4.0000000000000003e-7,
+        "cache_write": 0.00001,
+        "effective_from": "2026-06-01",
+        "input": 8e-6,
+        "output": 0.00004,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1152,7 +1914,7 @@
         "input": 2e-6,
         "output": 6e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1164,6 +1926,17 @@
         "output": 6e-6,
         "provenance": {
           "checked_at": "2026-10-26",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "grok-4.7": {
+        "cache_read": 5e-7,
+        "effective_from": "2026-06-01",
+        "input": 2e-6,
+        "output": 6e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1196,7 +1969,18 @@
         "input": 3e-6,
         "output": 0.000015,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "kimi-k3.1-pro": {
+        "cache_read": 2.0000000000000002e-7,
+        "effective_from": "2026-06-01",
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1218,7 +2002,53 @@
         "input": 2.0000000000000002e-7,
         "output": 1.2e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "mai-code-2": {
+        "cache_read": 2.5000000000000002e-8,
+        "effective_from": "2026-06-01",
+        "effective_to": "2027-05-17",
+        "input": 5e-7,
+        "output": 2.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "mai-code-2-flash": {
+        "cache_read": 5e-9,
+        "effective_from": "2026-06-01",
+        "effective_to": "2027-05-17",
+        "input": 5.0000000000000004e-8,
+        "output": 2.5e-7,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "mai-code-2-flash@2027-05-17": {
+        "cache_read": 1e-8,
+        "effective_from": "2027-05-17",
+        "input": 1e-7,
+        "output": 5e-7,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "GitHub Copilot models and pricing",
+          "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
+        }
+      },
+      "mai-code-2@2027-05-17": {
+        "cache_read": 5e-8,
+        "effective_from": "2027-05-17",
+        "input": 1e-6,
+        "output": 5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
           "source_name": "GitHub Copilot models and pricing",
           "source_url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md"
         }
@@ -1236,16 +2066,111 @@
       }
     },
     "cursor": {
+      "claude-fable-5": {
+        "cache_read": 1e-6,
+        "cache_write": 0.0000125,
+        "input": 0.00001,
+        "output": 0.00005,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
       "claude-fable-5-1": {
         "cache_read": 2.5e-7,
         "cache_write": 0.0000125,
         "input": 0.00001,
         "output": 0.00005,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-fable-5-2": {
+        "cache_read": 2.0000000000000002e-7,
+        "cache_write": 0.00001,
+        "input": 8e-6,
+        "output": 0.00004,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-haiku-4-5": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 1.25e-6,
+        "input": 1e-6,
+        "output": 5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-haiku-5-5": {
+        "cache_read": 1e-8,
+        "cache_write": 1.25e-7,
+        "input": 1.0000000000000001e-7,
+        "output": 5e-7,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-opus-4-5": {
+        "cache_read": 5e-7,
+        "cache_write": 6.25e-6,
+        "input": 5e-6,
+        "output": 0.000025,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-opus-4-6": {
+        "cache_read": 5e-7,
+        "cache_write": 6.25e-6,
+        "input": 5e-6,
+        "output": 0.000025,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-opus-4-7": {
+        "cache_read": 5e-7,
+        "cache_write": 6.25e-6,
+        "input": 5e-6,
+        "output": 0.000025,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-opus-4-7-fast": {
+        "cache_read": 3e-6,
+        "cache_write": 0.0000375,
+        "input": 0.00003,
+        "output": 0.00015,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1255,10 +2180,9 @@
         "input": 5e-6,
         "output": 0.000025,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1268,10 +2192,9 @@
         "input": 5e-6,
         "output": 0.000025,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1281,10 +2204,57 @@
         "input": 4e-6,
         "output": 0.00002,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-sonnet-4": {
+        "cache_read": 3e-7,
+        "cache_write": 3.75e-6,
+        "input": 3e-6,
+        "output": 0.000015,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-sonnet-4-1m": {
+        "cache_read": 6e-7,
+        "cache_write": 7.5e-6,
+        "input": 6e-6,
+        "output": 0.0000225,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-sonnet-4-5": {
+        "cache_read": 3e-7,
+        "cache_write": 3.75e-6,
+        "input": 3e-6,
+        "output": 0.000015,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-sonnet-4-6": {
+        "cache_read": 3e-7,
+        "cache_write": 3.75e-6,
+        "input": 3e-6,
+        "output": 0.000015,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1294,10 +2264,21 @@
         "input": 2e-6,
         "output": 0.00001,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "claude-sonnet-5-5": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 2.5e-6,
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1306,10 +2287,10 @@
         "input": 1.25e-6,
         "output": 0.00001,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "note": "Retired Composer 1 rates are preserved for archived calls.",
-          "source_name": "Cursor retired model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "source_name": "Grok Build retired model pricing",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1318,10 +2299,10 @@
         "input": 3.5e-6,
         "output": 0.0000175,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "note": "Retired Composer 1.5 rates are preserved for archived calls.",
-          "source_name": "Cursor retired model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "source_name": "Grok Build retired model pricing",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1330,10 +2311,10 @@
         "input": 5e-7,
         "output": 2.5e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
+          "checked_at": "2026-12-16",
           "note": "Retired Composer 2 rates are preserved for archived calls.",
-          "source_name": "Cursor retired model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "source_name": "Grok Build retired model pricing",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1342,10 +2323,9 @@
         "input": 5e-7,
         "output": 2.5e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Live Cursor Models table rates.",
-          "source_name": "Cursor models and pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1354,10 +2334,86 @@
         "input": 3e-6,
         "output": 0.000015,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor publishes Fast as a distinct first-party rate row.",
-          "source_name": "Cursor models and pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "deepseek-v4.1-flash-1017": {
+        "cache_read": 6e-9,
+        "input": 3e-7,
+        "output": 1.2e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-2.5-flash": {
+        "cache_read": 3e-8,
+        "input": 3e-7,
+        "output": 2.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-3-flash": {
+        "cache_read": 5.0000000000000004e-8,
+        "input": 5e-7,
+        "output": 3e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-3-pro": {
+        "cache_read": 2.0000000000000002e-7,
+        "input": 2e-6,
+        "output": 0.000012,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-3.1-pro": {
+        "cache_read": 2.0000000000000002e-7,
+        "input": 2e-6,
+        "output": 0.000012,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-3.5-flash": {
+        "cache_read": 1.5e-7,
+        "input": 1.5e-6,
+        "output": 9e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-3.5-flash-lite": {
+        "cache_read": 3e-8,
+        "input": 3e-7,
+        "output": 2.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1366,10 +2422,9 @@
         "input": 1.5e-6,
         "output": 7.5e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1378,10 +2433,9 @@
         "input": 7.5e-7,
         "output": 3.75e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1390,10 +2444,53 @@
         "input": 7.5e-7,
         "output": 3.75e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-4-argon": {
+        "cache_read": 2.0000000000000002e-7,
+        "input": 4e-6,
+        "output": 0.00002,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-4-carbon": {
+        "cache_read": 2.0000000000000002e-7,
+        "input": 4e-6,
+        "output": 0.00002,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-4-hydrogen": {
+        "cache_read": 7.5e-8,
+        "input": 1.5e-6,
+        "output": 7.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-4-neon": {
+        "cache_read": 1.5e-7,
+        "input": 3e-6,
+        "output": 0.000015,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1402,10 +2499,31 @@
         "input": 1.4e-6,
         "output": 4.4e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "glm-5.3": {
+        "cache_read": 2.6e-7,
+        "input": 1.4e-6,
+        "output": 4.4e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "glm-5.3-flash": {
+        "cache_read": 2.9e-8,
+        "input": 1.5e-7,
+        "output": 5e-7,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1536,7 +2654,7 @@
         "cache_read": 4e-8,
         "cache_write": 5e-7,
         "input": 4.0000000000000003e-7,
-        "output": 1.8000000000000001e-6,
+        "output": 1.8e-6,
         "provenance": {
           "checked_at": "2026-10-26",
           "note": "Cursor's explicit GPT-5.6 Luna long-context row applies above 272K input tokens.",
@@ -1588,7 +2706,7 @@
         "web_search": 0.01
       },
       "gpt-5.6-sol-fast-long": {
-        "cache_read": 1.6000000000000001e-6,
+        "cache_read": 1.6e-6,
         "cache_write": 0.00002,
         "effective_from": "2026-08-21",
         "input": 0.000016,
@@ -1695,15 +2813,110 @@
         },
         "web_search": 0.01
       },
+      "gpt-6-astra": {
+        "cache_read": 1e-6,
+        "cache_write": 0.0000125,
+        "input": 0.00001,
+        "output": 0.00005,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6-luna": {
+        "cache_read": 1e-8,
+        "cache_write": 1.25e-7,
+        "input": 1.0000000000000001e-7,
+        "output": 5e-7,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6-sol": {
+        "cache_read": 2.0000000000000002e-7,
+        "cache_write": 2.5e-6,
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6.1-sol": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 2.5e-6,
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6.1-terra": {
+        "cache_read": 5.0000000000000004e-8,
+        "cache_write": 1.25e-6,
+        "input": 1e-6,
+        "output": 5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6.2-astra": {
+        "cache_read": 4.0000000000000003e-7,
+        "cache_write": 0.00001,
+        "input": 8e-6,
+        "output": 0.00004,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6.2-sol": {
+        "cache_read": 1.0000000000000001e-7,
+        "cache_write": 2.5e-6,
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gpt-6.3-astra": {
+        "cache_read": 4.0000000000000003e-7,
+        "cache_write": 0.00001,
+        "input": 8e-6,
+        "output": 0.00004,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
       "grok-4.5": {
         "cache_read": 5e-7,
         "input": 2e-6,
         "output": 6e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Live Cursor Models table rates.",
-          "source_name": "Cursor models and pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1712,10 +2925,9 @@
         "input": 4e-6,
         "output": 0.000018,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor publishes Fast as a distinct first-party rate row.",
-          "source_name": "Cursor models and pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1724,10 +2936,9 @@
         "input": 2e-6,
         "output": 6e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Live Cursor Models table rates.",
-          "source_name": "Cursor models and pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1736,10 +2947,53 @@
         "input": 4e-6,
         "output": 0.000012,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor publishes Fast as a distinct first-party rate row.",
-          "source_name": "Cursor models and pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "grok-4.7": {
+        "cache_read": 5e-7,
+        "input": 2e-6,
+        "output": 6e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "grok-4.7-500k": {
+        "cache_read": 1e-6,
+        "input": 4e-6,
+        "output": 0.000012,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "grok-4.7-500k-fast": {
+        "cache_read": 1.5e-6,
+        "input": 6e-6,
+        "output": 0.000018,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "grok-4.7-fast": {
+        "cache_read": 1e-6,
+        "input": 4e-6,
+        "output": 0.000012,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build included models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1748,10 +3002,9 @@
         "input": 9.499999999999999e-7,
         "output": 4e-6,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
         },
         "web_search": 0.01
       },
@@ -1760,10 +3013,111 @@
         "input": 3e-6,
         "output": 0.000015,
         "provenance": {
-          "checked_at": "2026-10-26",
-          "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
-          "source_name": "Cursor third-party model pricing",
-          "source_url": "https://cursor.com/docs/models-and-pricing.md"
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "muse-ember-1.1": {
+        "cache_read": 0.0,
+        "input": 0.0,
+        "output": 0.0,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "muse-spark-1.3": {
+        "cache_read": 1.5e-7,
+        "input": 1.25e-6,
+        "output": 4.25e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build older models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "muse-wonder": {
+        "cache_read": 2.0000000000000002e-7,
+        "input": 4e-6,
+        "output": 0.00002,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "source_name": "Grok Build third-party models",
+          "source_url": "https://docs.grok.com/build/agents-window/models-and-pricing.md"
+        },
+        "web_search": 0.01
+      }
+    },
+    "gemini": {
+      "gemini-2.5-flash": {
+        "cache_read": 3e-8,
+        "effective_from": "2026-12-01",
+        "input": 3e-7,
+        "output": 2.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "note": "Google routes gemini-2.5-flash to gemini-3.5-flash-lite from December 1, 2026.",
+          "source_name": "Gemini API pricing",
+          "source_url": "https://aistudio.google.com/docs/pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-2.5-pro": {
+        "cache_read": 7.5e-8,
+        "effective_from": "2026-12-01",
+        "effective_to": "2027-01-01",
+        "input": 7.5e-7,
+        "output": 3.75e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "note": "Google routes gemini-2.5-pro to gemini-3.8-flash from December 1, 2026.",
+          "source_name": "Gemini API pricing",
+          "source_url": "https://aistudio.google.com/docs/pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-2.5-pro@2027-01-01": {
+        "cache_read": 1.5e-7,
+        "effective_from": "2027-01-01",
+        "input": 1.5e-6,
+        "output": 7.5e-6,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "note": "Google routes gemini-2.5-pro to gemini-3.8-flash from December 1, 2026.",
+          "source_name": "Gemini API pricing",
+          "source_url": "https://aistudio.google.com/docs/pricing.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-4-argon": {
+        "cache_read": 1e-7,
+        "effective_to": "2026-12-01",
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "note": "Google's introductory Carbon and Argon prices ended on November 30, 2026.",
+          "source_name": "Gemini API release notes",
+          "source_url": "https://aistudio.google.com/docs/changelog.md"
+        },
+        "web_search": 0.01
+      },
+      "gemini-4-carbon": {
+        "cache_read": 1e-7,
+        "effective_from": "2026-11-10",
+        "effective_to": "2026-12-01",
+        "input": 2e-6,
+        "output": 0.00001,
+        "provenance": {
+          "checked_at": "2026-12-16",
+          "note": "Google's introductory Carbon and Argon prices ended on November 30, 2026.",
+          "source_name": "Gemini API release notes",
+          "source_url": "https://aistudio.google.com/docs/changelog.md"
         },
         "web_search": 0.01
       }

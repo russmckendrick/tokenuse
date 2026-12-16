@@ -19,11 +19,10 @@
   .score-bar {
     display: block;
     width: 100%;
-    min-width: 74px;
+    min-width: 0;
     height: 10px;
     background: var(--color-bar-empty);
-    border: 1px solid var(--color-border-soft);
-    border-radius: var(--radius-pill);
+    mask-image: repeating-linear-gradient(to right, black 0 3px, transparent 3px 5px);
     overflow: hidden;
   }
 
@@ -31,7 +30,6 @@
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: var(--radius-pill);
   }
 
   .score-fill.good {

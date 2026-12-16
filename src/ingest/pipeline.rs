@@ -9,11 +9,12 @@ use crate::copy::copy;
 use crate::currency::CurrencyFormatter;
 use crate::data::{
     ActivityMetric, AnalyticsData, CountMetric, DailyMetric, DashboardData, LimitMetric,
-    LimitsData, ModelCatalogEntry, ModelMetric, ModelPageDetail, ModelPricingInfo,
-    ModelToolBreakdown, PlanValueMetric, ProjectIndexRow, ProjectMetric, ProjectOption,
-    ProjectToolMetric, ProjectToolSplit, RecentModelMetric, RecentUsageMetric, SessionDetail,
-    SessionDetailView, SessionMetric, SessionOption, ShareMetric, StackSegment, StackedDayMetric,
-    Summary, TokenComposition, ToolLimitSection,
+    LimitsData, ModelCatalogEntry, ModelIndex, ModelMetric, ModelPageDetail, ModelPricingInfo,
+    ModelToolBreakdown, PlanValueMetric, ProjectIndex, ProjectIndexRow, ProjectMetric,
+    ProjectOption, ProjectSpend, ProjectToolMetric, ProjectToolSplit, RecentModelMetric,
+    RecentUsageMetric, SessionDetail, SessionDetailView, SessionIndex, SessionIndexRow,
+    SessionMetric, SessionOption, ShareMetric, StackSegment, StackedDayMetric, Summary,
+    TokenComposition, ToolLimitSection,
 };
 use crate::pricing;
 use crate::tools::{self, LimitSnapshot, LimitWindow, ParsedCall};
@@ -21,13 +22,16 @@ use crate::tools::{self, LimitSnapshot, LimitWindow, ParsedCall};
 /// Tool ids and display labels for the Usage-page limit sections, in fixed
 /// display order. Shared with the desktop plan-price settings so price
 /// configuration lists exactly the tools that grow a Usage console.
-pub const LIMIT_SECTION_TOOLS: [(&str, &str); 5] = [
-    ("codex", "Codex"),
-    ("claude-code", "Claude Code"),
-    ("cursor", "Cursor"),
-    ("copilot", "Copilot"),
-    ("gemini", "Gemini"),
-];
+pub static LIMIT_SECTION_TOOLS: std::sync::LazyLock<[(&str, &str); 5]> =
+    std::sync::LazyLock::new(|| {
+        [
+            ("codex", Tool::Codex.label()),
+            ("claude-code", Tool::ClaudeCode.label()),
+            ("cursor", Tool::Cursor.label()),
+            ("copilot", Tool::Copilot.label()),
+            ("gemini", Tool::Gemini.label()),
+        ]
+    });
 
 #[cfg(test)]
 use super::projects::path_to_project_string;
@@ -190,13 +194,17 @@ impl Ingested {
         period: Period,
         currency: &CurrencyFormatter,
     ) -> Vec<ModelCatalogEntry> {
+        self.model_index(period, currency).rows
+    }
+
+    pub fn model_index(&self, period: Period, currency: &CurrencyFormatter) -> ModelIndex {
         let now = Local::now();
         let filtered: Vec<&ParsedCall> = self
             .calls
             .iter()
             .filter(|c| in_period(c, period, now))
             .collect();
-        build_model_catalog(&filtered, currency)
+        build_model_catalog(&filtered, currency, period, now)
     }
 
     /// Model-page extras for one canonical model: token composition and
@@ -242,7 +250,31 @@ impl Ingested {
                     && in_period(c, period, now)
             })
             .collect();
-        build_analytics(&filtered, currency, period == Period::Today)
+        build_analytics(&filtered, currency, period, now)
+    }
+
+    pub(crate) fn project_metrics(
+        &self,
+        period: Period,
+        project: &ProjectFilter,
+    ) -> (
+        crate::data::OutputSummary,
+        Option<crate::data::CoachProjectActivity>,
+    ) {
+        let now = Local::now();
+        let mut calls: Vec<_> = self
+            .calls
+            .iter()
+            .filter(|c| {
+                crate::coach::is_coached(c)
+                    && matches_project(c, project)
+                    && in_period(c, period, now)
+            })
+            .collect();
+        calls.sort_by_key(|c| c.timestamp);
+        let ctx = crate::coach::CoachContext::new(&calls);
+        let (output, projects) = crate::coach::project_metrics(&calls, &ctx, period, now);
+        (output, projects.into_iter().next())
     }
 
     pub fn coach(
@@ -325,9 +357,21 @@ impl Ingested {
         sort: SortMode,
         currency: &CurrencyFormatter,
     ) -> Vec<SessionOption> {
-        let now = Local::now();
-        let filtered: Vec<&ParsedCall> = self
-            .calls
+        let filtered = self.session_calls(period, tool, project_filter, model_filter, Local::now());
+        build_session_rows(&filtered, sort, currency, |_: &mut (), _| {})
+            .map(|(session, _, ())| session)
+            .collect()
+    }
+
+    fn session_calls(
+        &self,
+        period: Period,
+        tool: Tool,
+        project_filter: &ProjectFilter,
+        model_filter: &ModelFilter,
+        now: DateTime<Local>,
+    ) -> Vec<&ParsedCall> {
+        self.calls
             .iter()
             .filter(|c| {
                 matches_tool(c, tool)
@@ -335,8 +379,94 @@ impl Ingested {
                     && matches_model(c, model_filter)
                     && in_period(c, period, now)
             })
+            .collect()
+    }
+
+    pub fn session_index(
+        &self,
+        period: Period,
+        tool: Tool,
+        project_filter: &ProjectFilter,
+        model_filter: &ModelFilter,
+        sort: SortMode,
+        currency: &CurrencyFormatter,
+    ) -> SessionIndex {
+        use crate::graph::flow::{bucket, buckets};
+        #[derive(Default)]
+        struct Profile {
+            history: Vec<f64>,
+            times: Vec<i64>,
+            models: HashMap<usize, u64>,
+        }
+
+        let now = Local::now();
+        let calls = self.session_calls(period, tool, project_filter, model_filter, now);
+        let (rate, prefix, decimals) = currency.display_units();
+        let buckets = buckets(period, now, &calls);
+        let mut names = Vec::new();
+        let mut resolved = HashMap::new();
+        let mut canonical = HashMap::new();
+        let rows = build_session_rows(&calls, sort, currency, |p: &mut Profile, call| {
+            let model = *resolved
+                .entry((call.tool, call.model.as_str()))
+                .or_insert_with(|| {
+                    let identity = crate::models::resolve(call.tool, &call.model);
+                    *canonical.entry(identity.canonical_id).or_insert_with(|| {
+                        names.push(identity.display);
+                        names.len() - 1
+                    })
+                });
+            *p.models.entry(model).or_default() += 1;
+            p.history.resize(buckets.len(), 0.0);
+            if let Some(ts) = call.timestamp {
+                p.times.push(ts.timestamp_millis());
+                if let Some(i) = bucket(ts.with_timezone(&Local), period, now, buckets.len()) {
+                    p.history[i] += call.cost_usd * rate;
+                }
+            }
+        });
+        let rows = rows
+            .map(|(session, cost, profile)| {
+                let first = profile.times.iter().copied().min();
+                let last = profile.times.iter().copied().max();
+                // These bins span one session, independently of the period-wide
+                // spend axis. A single instant has no interpolatable time span.
+                let mut activity = vec![];
+                if let (Some(start), Some(end)) = (first, last) {
+                    if start == end {
+                        activity.push(profile.times.len() as u64);
+                    } else {
+                        const BINS: usize = 24;
+                        activity.resize(BINS, 0);
+                        for t in profile.times {
+                            let i = (t - start) * BINS as i64 / (end - start);
+                            activity[(i as usize).min(BINS - 1)] += 1;
+                        }
+                    }
+                }
+                let mut models: Vec<_> = profile
+                    .models
+                    .into_iter()
+                    .map(|(i, n)| (names[i].clone(), n))
+                    .collect();
+                models.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                SessionIndexRow {
+                    session,
+                    spend: cost * rate,
+                    history: profile.history,
+                    first,
+                    last,
+                    activity,
+                    models,
+                }
+            })
             .collect();
-        build_session_options(&filtered, sort, currency)
+        SessionIndex {
+            rows,
+            buckets,
+            prefix,
+            decimals,
+        }
     }
 
     pub fn session_detail(
@@ -345,10 +475,14 @@ impl Ingested {
         sort: SortMode,
         currency: &CurrencyFormatter,
     ) -> Option<SessionDetailView> {
+        let (tool, session_id) = key.split_once(':')?;
+        if session_id.is_empty() {
+            return None;
+        }
         let matching: Vec<&ParsedCall> = self
             .calls
             .iter()
-            .filter(|c| session_key(c).as_deref() == Some(key))
+            .filter(|c| c.tool == tool && c.session_id == session_id)
             .collect();
         if matching.is_empty() {
             return None;
@@ -463,17 +597,20 @@ impl Ingested {
         project_filter: &ProjectFilter,
         sort: SortMode,
         currency: &CurrencyFormatter,
-    ) -> Vec<ProjectIndexRow> {
+    ) -> ProjectIndex {
+        use crate::graph::flow::{bucket, buckets};
         #[derive(Default)]
         struct Acc {
             cost: f64,
             calls: u64,
-            sessions: HashSet<String>,
+            sessions: HashSet<usize>,
             tools: HashMap<&'static str, f64>,
             last: Option<NaiveDate>,
             stats: SortStats,
+            history: Vec<f64>,
         }
 
+        let (rate, prefix, decimals) = currency.display_units();
         let now = Local::now();
         let filtered: Vec<&ParsedCall> = self
             .calls
@@ -484,24 +621,41 @@ impl Ingested {
                     && in_period(c, period, now)
             })
             .collect();
-        let labels = project_label_lookup(filtered.iter().map(|call| call.project.as_str()));
-
+        let buckets = buckets(period, now, &filtered);
         let mut by_project: HashMap<String, Acc> = HashMap::new();
-        for c in &filtered {
-            let entry = by_project.entry(project_identity(&c.project)).or_default();
+        // The same session can span several project roots. Assign it an
+        // index within this reply so local searches can count it once,
+        // without sending any session keys to the project list.
+        let mut session_indices = HashMap::new();
+        for c in filtered {
+            let entry = by_project
+                .entry(project_identity(&c.project))
+                .or_insert_with(|| Acc {
+                    history: vec![0.0; buckets.len()],
+                    ..Acc::default()
+                });
             entry.cost += c.cost_usd;
             entry.calls += 1;
             entry.stats.add_call(c);
-            if let Some(key) = session_key(c) {
-                entry.sessions.insert(key);
+            if !c.session_id.is_empty() {
+                let next = session_indices.len();
+                let index = session_indices
+                    .entry((c.tool, c.session_id.as_str()))
+                    .or_insert(next);
+                entry.sessions.insert(*index);
             }
             *entry.tools.entry(c.tool).or_default() += c.cost_usd;
             if let Some(ts) = c.timestamp {
-                let d = ts.with_timezone(&Local).date_naive();
+                let local = ts.with_timezone(&Local);
+                let d = local.date_naive();
                 entry.last = Some(entry.last.map(|prev| prev.max(d)).unwrap_or(d));
+                if let Some(index) = bucket(local, period, now, buckets.len()) {
+                    entry.history[index] += c.cost_usd * rate;
+                }
             }
         }
 
+        let labels = project_label_lookup(by_project.keys());
         let mut rows: Vec<(String, Acc)> = by_project.into_iter().collect();
         rows.sort_by(|a, b| {
             let a_label = project_label(&labels, &a.0);
@@ -511,16 +665,30 @@ impl Ingested {
         let max = max_primary_value(rows.iter().map(|row| &row.1.stats), sort);
         let total = rows.len();
 
-        rows.into_iter()
+        let rows = rows
+            .into_iter()
             .enumerate()
             .map(|(idx, (identity, acc))| {
                 let session_count = acc.sessions.len().max(1) as u64;
+                let tools = acc
+                    .tools
+                    .iter()
+                    .map(|(&key, &cost)| ProjectSpend {
+                        key,
+                        label: tool_short_label(key),
+                        spend: cost * rate,
+                    })
+                    .collect();
                 ProjectIndexRow {
+                    spend: acc.cost * rate,
+                    history: acc.history,
+                    tools,
                     name: project_label(&labels, &identity),
                     identity,
                     cost: currency.format_money(acc.cost),
                     avg_per_session: currency.format_money(acc.cost / session_count as f64),
                     sessions: session_count,
+                    session_indices: acc.sessions.into_iter().collect(),
                     calls: acc.calls,
                     last_active: acc
                         .last
@@ -530,7 +698,13 @@ impl Ingested {
                     value: sort_bar_value(&acc.stats, sort, max, idx, total),
                 }
             })
-            .collect()
+            .collect();
+        ProjectIndex {
+            rows,
+            buckets,
+            prefix,
+            decimals,
+        }
     }
 }
 
@@ -562,8 +736,12 @@ fn matches_model(call: &ParsedCall, model_filter: &ModelFilter) -> bool {
 }
 
 pub(crate) fn in_period(call: &ParsedCall, period: Period, now: DateTime<Local>) -> bool {
+    // All time includes undated calls and needs no local time conversion.
+    if period == Period::AllTime {
+        return true;
+    }
     let Some(ts) = call.timestamp else {
-        return matches!(period, Period::AllTime);
+        return false;
     };
     let local: DateTime<Local> = ts.with_timezone(&Local);
     let today = now.date_naive();
@@ -811,6 +989,7 @@ fn build_tool_limit_sections(
     #[derive(Default)]
     struct Acc {
         buckets: [u64; 24],
+        hourly_tokens: [u64; 24],
         calls: u64,
         tokens: u64,
         cost: f64,
@@ -819,11 +998,11 @@ fn build_tool_limit_sections(
         models: HashMap<String, ModelAcc>,
     }
 
-    const TOOLS: [(&str, &str); 5] = LIMIT_SECTION_TOOLS;
-
     let now = Local::now();
-    let mut by_tool: HashMap<&str, Acc> =
-        TOOLS.iter().map(|(id, _)| (*id, Acc::default())).collect();
+    let mut by_tool: HashMap<&str, Acc> = LIMIT_SECTION_TOOLS
+        .iter()
+        .map(|(id, _)| (*id, Acc::default()))
+        .collect();
 
     // Calendar-month API-equivalent spend per tool for the plan-value line;
     // the 24-hour accumulator below is too narrow for a monthly comparison.
@@ -850,9 +1029,11 @@ fn build_tool_limit_sections(
             continue;
         }
 
-        let tokens = activity_tokens(call).max(1);
+        let tokens = activity_tokens(call);
         let bucket = 23usize.saturating_sub(elapsed_hours as usize);
-        acc.buckets[bucket] = acc.buckets[bucket].saturating_add(tokens);
+        // The terminal sparkline also marks calls without token counts.
+        acc.buckets[bucket] = acc.buckets[bucket].saturating_add(tokens.max(1));
+        acc.hourly_tokens[bucket] = acc.hourly_tokens[bucket].saturating_add(tokens);
         acc.calls += 1;
         acc.tokens = acc.tokens.saturating_add(tokens);
         acc.cost += call.cost_usd;
@@ -871,8 +1052,9 @@ fn build_tool_limit_sections(
         model_acc.latest = latest_timestamp(model_acc.latest, call.timestamp);
     }
 
-    let mut ordered: Vec<(usize, &str, &str, Acc)> = TOOLS
-        .into_iter()
+    let mut ordered: Vec<(usize, &str, &str, Acc)> = LIMIT_SECTION_TOOLS
+        .iter()
+        .copied()
         .enumerate()
         .map(|(idx, (id, label))| (idx, id, label, by_tool.remove(id).unwrap_or_default()))
         .collect();
@@ -897,6 +1079,7 @@ fn build_tool_limit_sections(
             limits: limits_by_tool.remove(id).unwrap_or_default(),
             usage: RecentUsageMetric {
                 buckets: scale_buckets(acc.buckets),
+                hourly_tokens: Some(acc.hourly_tokens),
                 calls: acc.calls,
                 tokens: leak(format_compact(acc.tokens)),
                 cost: leak(currency.format_money(acc.cost)),
@@ -946,8 +1129,9 @@ fn recent_model_rows(
     rows.into_iter()
         .take(3)
         .enumerate()
-        .map(|(idx, (_, acc))| RecentModelMetric {
-            name: leak(acc.display.clone()),
+        .map(|(idx, (canonical_id, acc))| RecentModelMetric {
+            canonical_id: leak(canonical_id),
+            name: leak(acc.display),
             provider: acc.provider,
             calls: acc.calls,
             tokens: leak(format_compact(acc.tokens)),
@@ -1146,17 +1330,55 @@ fn format_plan_type(plan: &str) -> String {
     }
 }
 
-fn build_dashboard(
-    calls: &[&ParsedCall],
-    period: Period,
-    now: DateTime<Local>,
-    sort: SortMode,
-    currency: &CurrencyFormatter,
-) -> DashboardData {
-    if calls.is_empty() {
-        return empty_dashboard(currency);
-    }
+/// Only the aggregates shown on a direct tool page. In particular a tool
+/// selection never needs to classify the archive's prompts or shell activity.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ToolDashboard {
+    pub summary: Summary,
+    pub projects: Vec<ProjectMetric>,
+    pub models: Vec<ModelMetric>,
+    pub sessions: Vec<SessionMetric>,
+}
 
+impl From<DashboardData> for ToolDashboard {
+    fn from(data: DashboardData) -> Self {
+        Self {
+            summary: data.summary,
+            projects: data.projects,
+            models: data.models,
+            sessions: data.sessions,
+        }
+    }
+}
+
+impl Ingested {
+    pub(crate) fn tool_dashboard(
+        &self,
+        period: Period,
+        tool: Tool,
+        sort: SortMode,
+        currency: &CurrencyFormatter,
+    ) -> ToolDashboard {
+        let now = Local::now();
+        let calls: Vec<_> = self
+            .calls
+            .iter()
+            .filter(|c| matches_tool(c, tool) && in_period(c, period, now))
+            .collect();
+        if calls.is_empty() {
+            return empty_dashboard(currency).into();
+        }
+        let labels = project_label_lookup(calls.iter().map(|call| &call.project));
+        ToolDashboard {
+            summary: summarize(&calls, currency),
+            projects: aggregate_projects(&calls, &labels, sort, currency),
+            models: aggregate_models(&calls, sort, currency),
+            sessions: aggregate_sessions(&calls, &labels, sort, currency),
+        }
+    }
+}
+
+fn summarize(calls: &[&ParsedCall], currency: &CurrencyFormatter) -> Summary {
     let total_cost: f64 = calls.iter().map(|c| c.cost_usd).sum();
     let total_input: u64 = calls.iter().map(|c| c.input_tokens).sum();
     let total_output: u64 = calls.iter().map(|c| c.output_tokens).sum();
@@ -1172,7 +1394,7 @@ fn build_dashboard(
 
     let sessions_set: HashSet<String> = calls.iter().filter_map(|c| session_key(c)).collect();
 
-    let summary = Summary {
+    Summary {
         cost: leak(currency.format_money(total_cost)),
         calls: leak(format_int(calls.len() as u64)),
         sessions: leak(format_int(sessions_set.len() as u64)),
@@ -1181,12 +1403,26 @@ fn build_dashboard(
         output: leak(format_compact(total_output)),
         cached: leak(format_compact(total_cache_read)),
         written: leak(format_compact(total_cache_write)),
-    };
+    }
+}
 
+fn build_dashboard(
+    calls: &[&ParsedCall],
+    period: Period,
+    now: DateTime<Local>,
+    sort: SortMode,
+    currency: &CurrencyFormatter,
+) -> DashboardData {
+    if calls.is_empty() {
+        return empty_dashboard(currency);
+    }
+
+    let summary = summarize(calls, currency);
     let project_labels = project_label_lookup(calls.iter().map(|call| &call.project));
 
     let daily = aggregate_daily(calls, sort, currency);
-    let activity_timeline = aggregate_activity_timeline(calls, period, now, currency);
+    let (activity_timeline, activity_weeks) =
+        aggregate_activity_timeline(calls, period, now, currency);
     let projects = aggregate_projects(calls, &project_labels, sort, currency);
     let project_tools = aggregate_project_tools(calls, &project_labels, sort, currency);
     let sessions = aggregate_sessions(calls, &project_labels, sort, currency);
@@ -1201,6 +1437,7 @@ fn build_dashboard(
         summary,
         daily,
         activity_timeline,
+        activity_weeks,
         projects,
         project_tools,
         sessions,
@@ -1220,11 +1457,10 @@ fn aggregate_activity_categories(
     sort: SortMode,
     currency: &CurrencyFormatter,
 ) -> Vec<ActivityMetric> {
+    let mut classifier = crate::categories::Classifier::default();
     let mut buckets: HashMap<crate::categories::TaskCategory, (f64, u64, u64)> = HashMap::new();
     for call in calls {
-        let entry = buckets
-            .entry(crate::categories::classify(call))
-            .or_default();
+        let entry = buckets.entry(classifier.classify(call)).or_default();
         entry.0 += call.cost_usd;
         entry.1 += 1;
         entry.2 += activity_tokens(call);
@@ -1251,6 +1487,7 @@ fn aggregate_activity_categories(
         .fold(0.0_f64, f64::max);
     rows.into_iter()
         .map(|(category, stats)| ActivityMetric {
+            cost_usd: None,
             label: category.label(),
             cost: leak(currency.format_money(stats.0)),
             calls: stats.1,
@@ -1273,7 +1510,7 @@ fn fallback_priced_models(calls: &[&ParsedCall]) -> Vec<&'static str> {
         if call.model.is_empty() || call.model.starts_with('<') {
             continue;
         }
-        if !seen_pairs.insert((call.tool, call.model.clone())) {
+        if !seen_pairs.insert((call.tool, call.model.as_str())) {
             continue;
         }
         if crate::pricing::uses_fallback(call.tool, &call.model, call.timestamp) {
@@ -1303,6 +1540,7 @@ fn empty_dashboard(currency: &CurrencyFormatter) -> DashboardData {
         },
         daily: Vec::new(),
         activity_timeline: Vec::new(),
+        activity_weeks: Vec::new(),
         projects: Vec::new(),
         project_tools: Vec::new(),
         sessions: Vec::new(),
@@ -1406,17 +1644,21 @@ fn aggregate_activity_timeline(
     period: Period,
     now: DateTime<Local>,
     currency: &CurrencyFormatter,
-) -> Vec<ActivityMetric> {
-    match period {
+) -> (Vec<ActivityMetric>, Vec<ActivityMetric>) {
+    if calls.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let hours = match period {
         Period::Today => aggregate_hourly_timeline(calls, 24, true, now, currency),
         Period::Week => aggregate_hourly_timeline(calls, 24 * 7, false, now, currency),
         Period::Month if period.uses_hourly_activity_timeline(now) => {
             aggregate_hourly_timeline(calls, month_to_date_hours(now), false, now, currency)
         }
         Period::ThirtyDays | Period::Month | Period::AllTime => {
-            aggregate_daily_timeline(calls, period, now, currency)
+            return aggregate_daily_timeline(calls, period, now, currency);
         }
-    }
+    };
+    (hours, Vec::new())
 }
 
 fn month_to_date_hours(now: DateTime<Local>) -> i64 {
@@ -1468,6 +1710,7 @@ fn aggregate_hourly_timeline(
         .map(|hour| {
             let acc = by_hour.remove(&hour).unwrap_or_default();
             ActivityMetric {
+                cost_usd: Some(acc.cost),
                 label: leak(format_hour_bucket(hour, hour_only_label)),
                 cost: leak(currency.format_money(acc.cost)),
                 calls: acc.calls,
@@ -1482,7 +1725,7 @@ fn aggregate_daily_timeline(
     period: Period,
     now: DateTime<Local>,
     currency: &CurrencyFormatter,
-) -> Vec<ActivityMetric> {
+) -> (Vec<ActivityMetric>, Vec<ActivityMetric>) {
     #[derive(Default)]
     struct Acc {
         cost: f64,
@@ -1519,11 +1762,26 @@ fn aggregate_daily_timeline(
 
     let max_cost = by_day.values().map(|acc| acc.cost).fold(0.0, f64::max);
 
+    // Sum unrounded amounts before formatting. Split at local Mondays and
+    // retain quiet weeks as well as the two potentially partial edge weeks.
+    let show_weeks = period == Period::AllTime && (today - start).num_days() >= 84;
+    let mut weeks = Vec::new();
+    let mut week_start = start;
+    let mut week = Acc::default();
     let mut result = Vec::new();
     let mut day = start;
     while day <= today {
         let acc = by_day.remove(&day).unwrap_or_default();
+        if show_weeks {
+            week.cost += acc.cost;
+            week.calls += acc.calls;
+            if day.weekday() == chrono::Weekday::Sun || day == today {
+                weeks.push((week_start, day, std::mem::take(&mut week)));
+                week_start = day.succ_opt().unwrap_or(today);
+            }
+        }
         result.push(ActivityMetric {
+            cost_usd: Some(acc.cost),
             label: leak(day.format("%m-%d").to_string()),
             cost: leak(currency.format_money(acc.cost)),
             calls: acc.calls,
@@ -1532,7 +1790,18 @@ fn aggregate_daily_timeline(
         let Some(next) = day.succ_opt() else { break };
         day = next;
     }
-    result
+    let max_week = weeks.iter().map(|(_, _, w)| w.cost).fold(0.0, f64::max);
+    let weekly = weeks
+        .into_iter()
+        .map(|(first, last, w)| ActivityMetric {
+            cost_usd: Some(w.cost),
+            label: leak(format!("{first}/{last}")),
+            cost: leak(currency.format_money(w.cost)),
+            calls: w.calls,
+            value: scale(w.cost, max_week),
+        })
+        .collect();
+    (result, weekly)
 }
 
 fn format_hour_bucket(hour: i64, hour_only: bool) -> String {
@@ -1724,13 +1993,17 @@ fn aggregate_sessions(
         .collect()
 }
 
-fn build_session_options(
-    calls: &[&ParsedCall],
+/// Keep the session list and picker in exactly the same order. Pickers use
+/// a zero-sized accumulator so they skip the per-call chart work entirely.
+fn build_session_rows<'a, 'c, T: Default + 'c>(
+    calls: &[&'a ParsedCall],
     sort: SortMode,
-    currency: &CurrencyFormatter,
-) -> Vec<SessionOption> {
+    currency: &'c CurrencyFormatter,
+    mut record: impl FnMut(&mut T, &'a ParsedCall),
+) -> impl Iterator<Item = (SessionOption, f64, T)> + 'c {
     #[derive(Default)]
-    struct Acc {
+    struct Acc<T> {
+        extra: T,
         cost: f64,
         calls: u64,
         date: Option<NaiveDate>,
@@ -1739,12 +2012,13 @@ fn build_session_options(
         stats: SortStats,
     }
     let labels = project_label_lookup(calls.iter().map(|call| call.project.as_str()));
-    let mut by_session: HashMap<String, Acc> = HashMap::new();
+    let mut by_session: HashMap<String, Acc<T>> = HashMap::new();
     for c in calls {
         let Some(key) = session_key(c) else {
             continue;
         };
         let entry = by_session.entry(key).or_default();
+        record(&mut entry.extra, c);
         entry.cost += c.cost_usd;
         entry.calls += 1;
         entry.stats.add_call(c);
@@ -1760,31 +2034,35 @@ fn build_session_options(
         }
     }
 
-    let mut rows: Vec<(String, Acc)> = by_session.into_iter().collect();
+    let mut rows: Vec<_> = by_session.into_iter().collect();
     rows.sort_by(|a, b| {
         let a_label = project_label(&labels, &a.1.project);
         let b_label = project_label(&labels, &b.1.project);
         compare_labeled_stats(&a.1.stats, &b.1.stats, &a_label, &b_label, sort)
             .then_with(|| b.1.calls.cmp(&a.1.calls))
+            .then_with(|| a.0.cmp(&b.0))
     });
     let max = max_primary_value(rows.iter().map(|row| &row.1.stats), sort);
     let total = rows.len();
 
-    rows.into_iter()
-        .enumerate()
-        .map(|(idx, (key, acc))| SessionOption {
-            key,
-            date: acc
-                .date
-                .map(|d| d.format("%Y-%m-%d").to_string())
-                .unwrap_or_else(|| "-".into()),
-            project: project_label(&labels, &acc.project),
-            tool: tool_short_label(acc.tool),
-            cost: currency.format_money(acc.cost),
-            calls: acc.calls,
-            value: sort_bar_value(&acc.stats, sort, max, idx, total),
-        })
-        .collect()
+    rows.into_iter().enumerate().map(move |(idx, (key, acc))| {
+        (
+            SessionOption {
+                key,
+                date: acc
+                    .date
+                    .map(|d| d.format("%Y-%m-%d").to_string())
+                    .unwrap_or_else(|| "-".into()),
+                project: project_label(&labels, &acc.project),
+                tool: tool_short_label(acc.tool),
+                cost: currency.format_money(acc.cost),
+                calls: acc.calls,
+                value: sort_bar_value(&acc.stats, sort, max, idx, total),
+            },
+            acc.cost,
+            acc.extra,
+        )
+    })
 }
 
 fn build_session_detail(
@@ -2009,24 +2287,35 @@ fn aggregate_models(
     // one row regardless of which tool produced the call or how the raw id
     // was spelled (dated ids, vendor paths, per-tool aliases).
     let mut by_model: HashMap<String, Acc> = HashMap::new();
+    // Price books are effective by UTC day, independent of the local timeline.
+    let mut priced = HashSet::new();
+    let mut resolved = HashMap::new();
     for c in calls {
-        let identity = crate::models::resolve(c.tool, &c.model);
-        let entry = by_model.entry(identity.canonical_id).or_default();
+        let identity = resolved
+            .entry((c.tool, c.model.as_str()))
+            .or_insert_with(|| crate::models::resolve(c.tool, &c.model));
+        let entry = by_model.entry(identity.canonical_id.clone()).or_default();
         if entry.display.is_empty() {
-            entry.display = identity.display;
+            entry.display.clone_from(&identity.display);
             entry.provider = identity.provider.id();
             entry.provider_label = identity.provider.label();
-            entry.family = identity.family;
+            entry.family.clone_from(&identity.family);
         }
         entry.cost += c.cost_usd;
         entry.calls += 1;
         entry.cache_read += c.cache_read_input_tokens;
         entry.input += c.input_tokens + c.cache_read_input_tokens + c.cache_creation_input_tokens;
-        entry.cache_rates.insert(pricing::cache_read_rate_label_for(
+        if priced.insert((
             c.tool,
-            &c.model,
-            c.timestamp,
-        ));
+            c.model.as_str(),
+            c.timestamp.map(|ts| ts.date_naive()),
+        )) {
+            entry.cache_rates.insert(pricing::cache_read_rate_label_for(
+                c.tool,
+                &c.model,
+                c.timestamp,
+            ));
+        }
         entry.stats.add_call(c);
     }
 
@@ -2061,7 +2350,11 @@ fn aggregate_models(
 fn build_model_catalog(
     calls: &[&ParsedCall],
     currency: &CurrencyFormatter,
-) -> Vec<ModelCatalogEntry> {
+    period: Period,
+    now: DateTime<Local>,
+) -> ModelIndex {
+    use crate::graph::flow::{bucket, buckets};
+
     #[derive(Default)]
     struct ToolSplit {
         cost: f64,
@@ -2073,6 +2366,7 @@ fn build_model_catalog(
         provider: &'static str,
         provider_label: &'static str,
         family: String,
+        history: Vec<f64>,
         cost: f64,
         calls: u64,
         tokens: u64,
@@ -2081,15 +2375,27 @@ fn build_model_catalog(
         per_tool: HashMap<&'static str, ToolSplit>,
     }
 
+    let (rate, prefix, decimals) = currency.display_units();
+    let buckets = buckets(period, now, calls);
     let mut by_model: HashMap<String, Acc> = HashMap::new();
+    let mut resolved = HashMap::new();
     for c in calls {
-        let identity = crate::models::resolve(c.tool, &c.model);
-        let entry = by_model.entry(identity.canonical_id).or_default();
+        let identity = resolved
+            .entry((c.tool, c.model.as_str()))
+            .or_insert_with(|| crate::models::resolve(c.tool, &c.model));
+        let entry = by_model.entry(identity.canonical_id.clone()).or_default();
         if entry.display.is_empty() {
-            entry.display = identity.display;
+            entry.history.resize(buckets.len(), 0.0);
+            entry.display.clone_from(&identity.display);
             entry.provider = identity.provider.id();
             entry.provider_label = identity.provider.label();
-            entry.family = identity.family;
+            entry.family.clone_from(&identity.family);
+        }
+        if let Some(i) = c
+            .timestamp
+            .and_then(|ts| bucket(ts.with_timezone(&Local), period, now, buckets.len()))
+        {
+            entry.history[i] += c.cost_usd * rate;
         }
         entry.cost += c.cost_usd;
         entry.calls += 1;
@@ -2110,7 +2416,8 @@ fn build_model_catalog(
     });
     let max_cost = rows.iter().map(|row| row.1.cost).fold(0.0, f64::max);
 
-    rows.into_iter()
+    let rows = rows
+        .into_iter()
         .map(|(canonical, acc)| {
             let mut splits: Vec<(&'static str, ToolSplit)> = acc.per_tool.into_iter().collect();
             splits.sort_by(|a, b| {
@@ -2132,6 +2439,8 @@ fn build_model_catalog(
                 .collect();
             ModelCatalogEntry {
                 canonical_id: leak(canonical),
+                spend: acc.cost * rate,
+                history: acc.history,
                 name: leak(acc.display),
                 provider: acc.provider,
                 provider_label: acc.provider_label,
@@ -2148,7 +2457,13 @@ fn build_model_catalog(
                 per_tool,
             }
         })
-        .collect()
+        .collect();
+    ModelIndex {
+        rows,
+        buckets,
+        prefix,
+        decimals,
+    }
 }
 
 fn build_model_detail(calls: &[&ParsedCall], currency: &CurrencyFormatter) -> ModelPageDetail {
@@ -2219,8 +2534,10 @@ fn build_model_detail(calls: &[&ParsedCall], currency: &CurrencyFormatter) -> Mo
 fn build_analytics(
     calls: &[&ParsedCall],
     currency: &CurrencyFormatter,
-    hourly: bool,
+    period: Period,
+    now: DateTime<Local>,
 ) -> AnalyticsData {
+    let hourly = period == Period::Today;
     #[derive(Default)]
     struct DayAcc {
         total: f64,
@@ -2247,17 +2564,16 @@ fn build_analytics(
         if let Some(ts) = c.timestamp {
             let local = ts.with_timezone(&Local);
             let day_ordinal = i64::from(local.date_naive().num_days_from_ce());
-            let (key, label) = if hourly {
-                (
-                    day_ordinal * 24 + i64::from(local.hour()),
-                    local.format("%Hh").to_string(),
-                )
+            let key = if hourly {
+                day_ordinal * 24 + i64::from(local.hour())
             } else {
-                (day_ordinal * 24, local.format("%m-%d").to_string())
+                day_ordinal * 24
             };
-            let (_, day) = by_bucket
-                .entry(key)
-                .or_insert_with(|| (label, DayAcc::default()));
+            // Formatting a date for every call was especially expensive on All time.
+            let (_, day) = by_bucket.entry(key).or_insert_with(|| {
+                let format = if hourly { "%Hh" } else { "%Y-%m-%d" };
+                (local.format(format).to_string(), DayAcc::default())
+            });
             day.total += c.cost_usd;
             *day.by_tool.entry(c.tool).or_default() += c.cost_usd;
 
@@ -2319,7 +2635,12 @@ fn build_analytics(
             .collect()
     };
 
+    let (activity_timeline, activity_weeks) =
+        aggregate_activity_timeline(calls, period, now, currency);
     AnalyticsData {
+        summary: summarize(calls, currency),
+        activity_timeline,
+        activity_weeks,
         daily_by_tool,
         hour_day,
         provider_share: to_rows(by_provider),
@@ -2554,6 +2875,61 @@ mod tests {
             model: "claude-opus-4-7".into(),
             ..ParsedCall::default()
         }
+    }
+
+    #[test]
+    fn tool_page_matches_full_dashboard_for_active_and_empty_tools() {
+        let now = Utc::now().to_rfc3339();
+        let mut other = mk_call("codex", &now, 2.0);
+        other.model = "gpt-5".into();
+        let data = Ingested {
+            calls: vec![mk_call("claude-code", &now, 4.0), other],
+            limits: Vec::new(),
+        };
+        let currency = CurrencyFormatter::usd();
+        for tool in [Tool::Codex, Tool::ClaudeCode, Tool::Cursor] {
+            for sort in [SortMode::Spend, SortMode::Date, SortMode::Tokens] {
+                let full = data.dashboard(
+                    Period::AllTime,
+                    tool,
+                    &ProjectFilter::All,
+                    &ModelFilter::All,
+                    sort,
+                    &currency,
+                );
+                let focused = data.tool_dashboard(Period::AllTime, tool, sort, &currency);
+                assert_eq!(
+                    serde_json::to_value(focused).unwrap(),
+                    serde_json::to_value(ToolDashboard::from(full)).unwrap(),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn project_page_matches_coach_including_headless_exclusion() {
+        let mut call = mk_call("claude-code", "2026-06-20T16:45:00Z", 0.99);
+        call.user_message = "Update the index".into();
+        call.timestamp_quality = crate::tools::TimestampQuality::Exact;
+        let project = ProjectFilter::Selected {
+            identity: project_identity(&call.project),
+            label: "widgets".into(),
+        };
+        let mut headless = call.clone();
+        headless.interaction_mode = crate::tools::InteractionMode::Headless;
+        headless.session_id = "headless".into();
+        let mut other = call.clone();
+        other.project = "/Users/me/Code/other".into();
+        let data = Ingested {
+            calls: vec![other, headless, call],
+            limits: Vec::new(),
+        };
+        let report = data.coach(Period::AllTime, Tool::All, &project, &Default::default());
+        assert_eq!(report.projects.len(), 1);
+        assert_eq!(
+            serde_json::to_value(data.project_metrics(Period::AllTime, &project)).unwrap(),
+            serde_json::to_value((report.output, report.projects.first())).unwrap(),
+        );
     }
 
     #[test]
@@ -3372,7 +3748,7 @@ mod tests {
 
         assert_eq!(
             tools,
-            vec!["Gemini", "Copilot", "Cursor", "Claude Code", "Codex"]
+            vec!["Gemini", "Copilot", "Grok Build", "Claude Code", "Codex"]
         );
         assert!(data
             .sections
@@ -3389,8 +3765,10 @@ mod tests {
             .find(|section| section.tool == "Claude Code")
             .unwrap();
         assert_eq!(claude.usage.tokens, "200");
+        assert_eq!(claude.usage.hourly_tokens.unwrap()[23], 200);
         assert_eq!(claude.usage.cost, "$2.00");
         assert_eq!(claude.models[0].name, "Test Model");
+        assert_eq!(claude.models[0].canonical_id, "test-model");
         assert_eq!(claude.models[0].calls, 1);
     }
 
@@ -3481,6 +3859,64 @@ mod tests {
         assert_eq!(spend.sessions[0].project, "spend");
         assert_eq!(date.sessions[0].project, "date");
         assert_eq!(tokens.sessions[0].project, "tokens");
+    }
+
+    #[test]
+    fn long_timelines_keep_empty_weeks_and_sum_raw_spend_across_months() {
+        let now = Local.with_ymd_and_hms(2026, 4, 8, 12, 0, 0).unwrap();
+        let calls = [
+            mk_call("codex", "2025-12-31T12:00:00Z", 0.006),
+            mk_call("codex", "2026-01-01T12:00:00Z", 0.006),
+            mk_call("codex", "2026-04-08T12:00:00Z", 2.0),
+        ];
+        let refs = calls.iter().collect::<Vec<_>>();
+        let usd = CurrencyFormatter::usd();
+        let analytics = build_analytics(&refs, &usd, Period::AllTime, now);
+        let weeks = &analytics.activity_weeks;
+        assert_eq!(weeks.first().unwrap().cost, "$0.01");
+        assert_eq!(weeks[0].calls, 2);
+        assert_eq!(weeks[0].cost_usd, Some(0.012));
+        assert_eq!(weeks[1].cost_usd, Some(0.0));
+        assert_eq!(weeks[1].calls, 0);
+        assert_eq!(weeks.last().unwrap().value, 100);
+        assert_eq!(weeks.iter().map(|w| w.calls).sum::<u64>(), 3);
+        let dashboard = build_dashboard(&refs, Period::AllTime, now, SortMode::Spend, &usd);
+        assert_eq!(
+            serde_json::to_value(&dashboard.activity_timeline).unwrap(),
+            serde_json::to_value(&analytics.activity_timeline).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&dashboard.activity_weeks).unwrap(),
+            serde_json::to_value(weeks).unwrap()
+        );
+        assert!(
+            aggregate_activity_timeline(&refs[2..], Period::AllTime, now, &usd)
+                .1
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn undated_calls_count_toward_totals_but_not_chart_intervals() {
+        let now = Local.with_ymd_and_hms(2026, 4, 8, 12, 0, 0).unwrap();
+        let dated = mk_call("codex", "2026-04-07T12:00:00Z", 1.0);
+        let mut undated = dated.clone();
+        undated.timestamp = None;
+        let data = build_analytics(
+            &[&dated, &undated],
+            &CurrencyFormatter::usd(),
+            Period::AllTime,
+            now,
+        );
+        assert_eq!(data.summary.calls, "2");
+        assert_eq!(data.summary.cost, "$2.00");
+        assert_eq!(
+            data.activity_timeline.iter().map(|p| p.calls).sum::<u64>(),
+            1
+        );
+        assert_eq!(data.daily_by_tool.len(), 1);
+        assert_eq!(data.daily_by_tool[0].day.len(), 10);
+        assert_eq!(data.tool_share[0].calls, 2);
     }
 
     #[test]
@@ -3698,7 +4134,7 @@ mod tests {
             &BTreeMap::new(),
         );
 
-        assert_eq!(data.sections[0].tool, "Cursor");
+        assert_eq!(data.sections[0].tool, "Grok Build");
         assert_eq!(data.sections[1].tool, "Codex");
     }
 
@@ -3776,7 +4212,7 @@ mod tests {
         assert_eq!(data.projects[0].name, "widgets");
         assert_eq!(data.projects[0].cost, "$10.00");
         assert_eq!(data.projects[0].sessions, 3);
-        assert!(data.projects[0].tool_mix.contains("Cursor $5.00"));
+        assert!(data.projects[0].tool_mix.contains("Grok Build $5.00"));
         assert!(data.projects[0].tool_mix.contains("Codex $3.00"));
         assert!(data.projects[0].tool_mix.contains("Claude $2.00"));
         assert_eq!(data.project_tools.len(), 3);
@@ -4100,6 +4536,128 @@ mod tests {
     }
 
     #[test]
+    fn model_index_uses_display_units_and_keeps_undated_spend_out_of_the_plot() {
+        let mut first = mk_project_call("codex", "s", "p", 0.002);
+        first.timestamp = Some(Utc::now() - Duration::days(75));
+        let mut recent = mk_project_call("codex", "t", "q", 1.0);
+        recent.timestamp = Some(Utc::now());
+        let mut undated = mk_project_call("codex", "t", "p", 2.0);
+        undated.timestamp = None;
+        let source = Ingested {
+            calls: vec![recent, first, undated],
+            limits: vec![],
+        };
+        let currency = crate::currency::CurrencyTable::embedded()
+            .unwrap()
+            .formatter("GBP");
+        let (rate, prefix, decimals) = currency.display_units();
+        let catalog = source.model_index(Period::AllTime, &currency);
+        assert_eq!((catalog.prefix, catalog.decimals), (prefix, decimals));
+        assert_eq!(catalog.rows.len(), 1);
+        let row = &catalog.rows[0];
+        assert!((row.spend - 3.002 * rate).abs() < 1e-9);
+        assert_eq!(row.calls, 3);
+        assert_eq!(row.history.len(), catalog.buckets.len());
+        assert_eq!(row.history[0], 0.002 * rate);
+        assert_eq!(row.history[1], 0.0);
+        assert_eq!(row.history.last(), Some(&rate));
+        let week = source.model_index(Period::Week, &currency);
+        assert_eq!(week.rows[0].calls, 1);
+        assert_eq!(week.rows[0].history, [0., 0., 0., 0., 0., 0., rate]);
+    }
+
+    #[test]
+    fn session_index_profiles_use_filtered_time_bounds_and_tool_qualified_keys() {
+        let now = Utc::now();
+        let mut recent = mk_project_call("codex", "shared", "notes", 0.001);
+        recent.timestamp = Some(now);
+        let mut early = mk_project_call("codex", "shared", "notes", 3.0);
+        early.timestamp = Some(now - Duration::hours(2));
+        early.model = "other-model".into();
+        let mut missing = mk_project_call("codex", "shared", "notes", 1.0);
+        missing.timestamp = None;
+        let other = mk_project_call("cursor", "shared", "notes", 5.0);
+        let unlinked = mk_project_call("codex", "", "notes", 20.0);
+        let source = Ingested {
+            calls: vec![recent, early, missing, other, unlinked],
+            limits: vec![],
+        };
+        let index = |period, tool| {
+            source.session_index(
+                period,
+                tool,
+                &ProjectFilter::All,
+                &ModelFilter::All,
+                SortMode::Spend,
+                &CurrencyFormatter::usd(),
+            )
+        };
+        let all = index(Period::AllTime, Tool::All);
+        assert_eq!(all.rows.len(), 2);
+        assert_eq!(all.rows[0].session.key, "cursor:shared");
+        assert_eq!(all.rows[0].activity, [1]);
+        let row = &all.rows[1];
+        assert_eq!(row.session.key, "codex:shared");
+        assert_eq!(row.session.calls, 3);
+        assert_eq!(row.models.len(), 2);
+        assert_eq!(row.models[0].1, 2);
+        assert!((row.spend - 4.001).abs() < 1e-9);
+        assert!((row.history.iter().sum::<f64>() - 3.001).abs() < 1e-9);
+        assert_eq!(row.last, Some(now.timestamp_millis()));
+        assert_eq!(row.last.unwrap() - row.first.unwrap(), 7_200_000);
+        assert_eq!(row.activity.len(), 24);
+        assert_eq!(row.activity[0], 1);
+        assert_eq!(row.activity[23], 1);
+        assert_eq!(row.activity.iter().sum::<u64>(), 2);
+        let today = index(Period::Today, Tool::Codex);
+        assert_eq!(today.rows.len(), 1);
+        assert_eq!(today.rows[0].history.len(), 24);
+        assert_eq!(today.rows[0].session.calls, 2);
+    }
+
+    #[test]
+    fn undated_session_rows_match_the_picker_without_inventing_activity() {
+        let mut calls = vec![
+            mk_project_call("codex", "b", "notes", 1.0),
+            mk_project_call("codex", "a", "notes", 1.0),
+        ];
+        for call in &mut calls {
+            call.timestamp = None;
+        }
+        let source = Ingested {
+            calls,
+            limits: vec![],
+        };
+        let currency = CurrencyFormatter::usd();
+        for sort in [SortMode::Spend, SortMode::Tokens, SortMode::Date] {
+            let index = source.session_index(
+                Period::AllTime,
+                Tool::All,
+                &ProjectFilter::All,
+                &ModelFilter::All,
+                sort,
+                &currency,
+            );
+            let picker = source.session_options(
+                Period::AllTime,
+                Tool::All,
+                &ProjectFilter::All,
+                &ModelFilter::All,
+                sort,
+                &currency,
+            );
+            assert_eq!(index.rows.len(), 2);
+            assert!(index.buckets.is_empty());
+            for (row, option) in index.rows.iter().zip(picker) {
+                assert_eq!(row.session.key, option.key);
+                assert!(row.activity.is_empty() && row.history.is_empty());
+                assert!(row.first.is_none() && row.last.is_none());
+                assert_eq!(row.spend, 1.0);
+            }
+        }
+    }
+
+    #[test]
     fn project_index_is_uncapped_and_carries_identities() {
         let calls: Vec<ParsedCall> = (0..12)
             .map(|i| {
@@ -4116,7 +4674,7 @@ mod tests {
             limits: Vec::new(),
         };
 
-        let rows = ingested.project_index(
+        let index = ingested.project_index(
             Period::AllTime,
             Tool::All,
             &ProjectFilter::All,
@@ -4124,6 +4682,7 @@ mod tests {
             &CurrencyFormatter::usd(),
         );
 
+        let rows = index.rows;
         assert_eq!(rows.len(), 12, "index lists every project, uncapped");
         assert_eq!(rows[0].name, "p11");
         assert_eq!(rows[0].cost, "$12.00");
@@ -4136,6 +4695,77 @@ mod tests {
         assert!(rows
             .iter()
             .all(|row| inventory.iter().any(|src| src.identity == row.identity)));
+    }
+
+    #[test]
+    fn project_index_keeps_all_tools_and_the_same_intervals_as_overview() {
+        let mut calls: Vec<_> = ["codex", "cursor", "claude-code", "copilot", "gemini"]
+            .into_iter()
+            .map(|tool| mk_project_call(tool, "s", "test-project", 1.0))
+            .collect();
+        for call in &mut calls {
+            call.timestamp = Some(Utc::now() - Duration::days(70));
+        }
+        calls[0].timestamp = None;
+        calls[1].timestamp = Some(Utc::now());
+        let ingested = Ingested {
+            calls,
+            limits: vec![],
+        };
+        let index = ingested.project_index(
+            Period::AllTime,
+            Tool::All,
+            &ProjectFilter::All,
+            SortMode::Spend,
+            &CurrencyFormatter::usd(),
+        );
+        let row = &index.rows[0];
+        assert_eq!(row.tools.len(), 5);
+        assert_eq!(
+            row.tools.iter().map(|tool| tool.spend).sum::<f64>(),
+            row.spend
+        );
+        assert_eq!(row.spend, 5.0);
+        assert_eq!(row.history.len(), index.buckets.len());
+        assert_eq!(row.history[0], 3.0);
+        assert_eq!(row.history[1], 0.0);
+        assert_eq!(row.history.last(), Some(&1.0));
+        assert_eq!(row.history.iter().sum::<f64>(), 4.0);
+        let week = ingested.project_index(
+            Period::Week,
+            Tool::Cursor,
+            &ProjectFilter::All,
+            SortMode::Spend,
+            &CurrencyFormatter::usd(),
+        );
+        assert_eq!(week.buckets.len(), 7);
+        assert_eq!(week.rows[0].spend, 1.0);
+        assert_eq!(week.rows[0].tools.len(), 1);
+    }
+
+    #[test]
+    fn project_index_assigns_shared_sessions_the_same_index_only_within_a_tool() {
+        let ingested = Ingested {
+            calls: vec![
+                mk_project_call("codex", "s", "first", 4.0),
+                mk_project_call("codex", "s", "second", 3.0),
+                mk_project_call("cursor", "s", "third", 2.0),
+                mk_project_call("cursor", "", "fourth", 1.0),
+            ],
+            limits: Vec::new(),
+        };
+        let index = ingested.project_index(
+            Period::AllTime,
+            Tool::All,
+            &ProjectFilter::All,
+            SortMode::Spend,
+            &CurrencyFormatter::usd(),
+        );
+        let rows = index.rows;
+        assert_eq!(rows[0].session_indices.len(), 1);
+        assert_eq!(rows[0].session_indices, rows[1].session_indices);
+        assert_ne!(rows[0].session_indices, rows[2].session_indices);
+        assert!(rows[3].session_indices.is_empty());
     }
 
     #[test]
@@ -4188,7 +4818,7 @@ mod tests {
         );
 
         assert_eq!(data.project_tools[0].project, "b");
-        assert_eq!(data.project_tools[0].tool, "Cursor");
+        assert_eq!(data.project_tools[0].tool, "Grok Build");
         assert_eq!(data.project_tools[1].project, "a");
         assert_eq!(data.project_tools[1].tool, "Codex");
         assert_eq!(data.project_tools[2].project, "a");

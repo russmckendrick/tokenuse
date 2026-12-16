@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -12,6 +12,13 @@ use serde_json::Value;
 
 const BASE_CURRENCY: &str = "USD";
 const EXCLUDED_NON_FIAT_CODES: [&str; 5] = ["XAG", "XAU", "XDR", "XPD", "XPT"];
+
+#[derive(Debug, Deserialize)]
+struct FrankfurterAsset {
+    iso_code: String,
+    #[serde(rename = "type")]
+    asset_type: String,
+}
 
 #[derive(Debug, Deserialize)]
 struct FrankfurterRate {
@@ -38,16 +45,41 @@ struct SnapshotSource {
 }
 
 pub fn run(output: &Path) -> Result<()> {
-    let rows: Vec<FrankfurterRate> = ureq::get(crate::config::FRANKFURTER_RATES_URL)
+    let assets: Vec<FrankfurterAsset> = ureq::get(crate::config::FRANKFURTER_CURRENCIES_URL)
+        .call()
+        .wrap_err("fetch frankfurter asset catalogue")?
+        .body_mut()
+        .read_json()
+        .wrap_err("parse frankfurter asset catalogue")?;
+    let mut rows: Vec<FrankfurterRate> = ureq::get(crate::config::FRANKFURTER_RATES_URL)
         .call()
         .map_err(|e| eyre!("fetch frankfurter currency rates: {e}"))?
         .body_mut()
         .read_json()
         .map_err(|e| eyre!("parse frankfurter currency json: {e}"))?;
 
+    retain_currency_rates(&mut rows, assets)?;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let snapshot = build_snapshot(rows, generated_at)?;
     write_snapshot(output, &snapshot)
+}
+
+// The rates feed mixes currencies with metals and crypto. Both BTC and AAVE
+// must be filtered before applying the three-letter currency validation.
+fn retain_currency_rates(
+    rows: &mut Vec<FrankfurterRate>,
+    assets: Vec<FrankfurterAsset>,
+) -> Result<()> {
+    let currencies = assets
+        .into_iter()
+        .filter(|asset| asset.asset_type == "currency")
+        .map(|asset| normalize_code(&asset.iso_code))
+        .collect::<Result<BTreeSet<_>>>()?;
+    if !currencies.contains(BASE_CURRENCY) {
+        return Err(eyre!("frankfurter catalogue did not include USD"));
+    }
+    rows.retain(|row| currencies.contains(&row.quote.trim().to_ascii_uppercase()));
+    Ok(())
 }
 
 pub fn download_published_snapshot(output: &Path) -> Result<()> {
@@ -158,6 +190,32 @@ mod tests {
             quote: quote.into(),
             rate,
         }
+    }
+
+    #[test]
+    fn filters_crypto_before_validating_currency_codes_and_dates() {
+        let assets = serde_json::from_str(
+            r#"[
+            {"iso_code":"USD","type":"currency"},
+            {"iso_code":"EUR","type":"currency"},
+            {"iso_code":"BTC","type":"crypto"},
+            {"iso_code":"AAVE","type":"crypto"}
+        ]"#,
+        )
+        .unwrap();
+        let mut rows = vec![
+            row("2026-12-16", "USD", "AAVE", 0.01),
+            row("2026-12-16", "USD", "BTC", 0.001),
+            row("2026-12-15", "USD", "eur", 0.85),
+        ];
+        retain_currency_rates(&mut rows, assets).unwrap();
+        let snapshot = build_snapshot(rows, String::new()).unwrap();
+        assert_eq!(snapshot.date, "2026-12-15");
+        assert_eq!(
+            snapshot.rates,
+            BTreeMap::from([("EUR".into(), 0.85), ("USD".into(), 1.0)])
+        );
+        assert!(retain_currency_rates(&mut vec![], vec![]).is_err());
     }
 
     #[test]

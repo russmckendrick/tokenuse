@@ -14,6 +14,9 @@ pub struct DashboardData {
     pub summary: Summary,
     pub daily: Vec<DailyMetric>,
     pub activity_timeline: Vec<ActivityMetric>,
+    /// Calendar weeks for longer histories. The original daily series stays intact.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub activity_weeks: Vec<ActivityMetric>,
     pub projects: Vec<ProjectMetric>,
     pub project_tools: Vec<ProjectToolMetric>,
     pub sessions: Vec<SessionMetric>,
@@ -74,7 +77,11 @@ pub struct LimitMetric {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecentUsageMetric {
+    /// Normalized activity for compact terminal charts.
     pub buckets: [u64; 24],
+    /// The sample fixture only carries normalized values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hourly_tokens: Option<[u64; 24]>,
     pub calls: u64,
     pub tokens: &'static str,
     pub cost: &'static str,
@@ -83,6 +90,7 @@ pub struct RecentUsageMetric {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecentModelMetric {
+    pub canonical_id: &'static str,
     pub name: &'static str,
     pub provider: &'static str,
     pub calls: u64,
@@ -113,6 +121,10 @@ pub struct DailyMetric {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActivityMetric {
+    /// Unrounded live spend for chart geometry. Sample data and relative
+    /// category rankings use the terminal's scaled value instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
     pub label: &'static str,
     pub cost: &'static str,
     pub calls: u64,
@@ -179,6 +191,8 @@ pub struct CountMetric {
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelCatalogEntry {
     pub canonical_id: &'static str,
+    pub spend: f64,
+    pub history: Vec<f64>,
     pub name: &'static str,
     pub provider: &'static str,
     pub provider_label: &'static str,
@@ -241,6 +255,9 @@ pub struct ModelPageDetail {
 /// Time-explorer aggregates for the desktop Analytics page.
 #[derive(Debug, Clone, Serialize)]
 pub struct AnalyticsData {
+    pub summary: Summary,
+    pub activity_timeline: Vec<ActivityMetric>,
+    pub activity_weeks: Vec<ActivityMetric>,
     pub daily_by_tool: Vec<StackedDayMetric>,
     /// Activity tokens by weekday (Monday = 0) and local hour of day.
     pub hour_day: [[u64; 24]; 7],
@@ -254,6 +271,8 @@ pub struct AnalyticsData {
 /// ids carried here.
 #[derive(Debug, Clone, Serialize)]
 pub struct CoachData {
+    /// Local Mondays corresponding to practice trends, oldest first.
+    pub trend_weeks: Vec<String>,
     pub overall: CoachOverall,
     pub practice_groups: Vec<PracticeGroupScore>,
     pub findings: Vec<CoachFinding>,
@@ -504,6 +523,40 @@ pub struct ProjectToolSplit {
     pub avg_value: f64,
 }
 
+/// One shared time axis and display currency for all matching rows.
+#[derive(Debug, Clone, Serialize)]
+pub struct DatedIndex<T> {
+    pub buckets: Vec<String>,
+    pub prefix: String,
+    pub decimals: u8,
+    pub rows: Vec<T>,
+}
+
+pub type ProjectIndex = DatedIndex<ProjectIndexRow>;
+pub type ModelIndex = DatedIndex<ModelCatalogEntry>;
+pub type SessionIndex = DatedIndex<SessionIndexRow>;
+
+/// The full Sessions page requests these aggregates separately so pickers
+/// and dashboard snapshots never have to carry a timeline for every session.
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionIndexRow {
+    #[serde(flatten)]
+    pub session: SessionOption,
+    pub spend: f64,
+    pub history: Vec<f64>,
+    pub first: Option<i64>,
+    pub last: Option<i64>,
+    pub activity: Vec<u64>,
+    pub models: Vec<(String, u64)>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectSpend {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub spend: f64,
+}
+
 /// One row of the full Projects index page: every project in scope, uncapped,
 /// with the normalized identity retained for the drill-down route.
 #[derive(Debug, Clone, Serialize)]
@@ -517,6 +570,11 @@ pub struct ProjectIndexRow {
     pub last_active: String,
     pub tool_mix: String,
     pub value: u64,
+    /// Unrounded display units, including undated spend in the total only.
+    pub spend: f64,
+    pub history: Vec<f64>,
+    pub tools: Vec<ProjectSpend>,
+    pub session_indices: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -820,7 +878,7 @@ impl From<WireSampleData> for SampleData {
 
 /// Sample-mode catalog rows: wire model rows fold by canonical id exactly
 /// like the live pipeline, so a model used from several tools carries a real
-/// per-tool split (e.g. Sonnet under both Claude Code and Cursor).
+/// per-tool split (e.g. Sonnet under both Claude Code and Grok Build).
 fn sample_catalog(models: &[WireModelMetric]) -> Vec<ModelCatalogEntry> {
     struct Acc {
         identity: crate::models::ModelIdentity,
@@ -896,6 +954,8 @@ fn sample_catalog(models: &[WireModelMetric]) -> Vec<ModelCatalogEntry> {
                 .collect();
             ModelCatalogEntry {
                 canonical_id: leak(acc.identity.canonical_id),
+                spend: acc.cost_units as f64 / 10_000.0,
+                history: Vec::new(),
                 name: leak(acc.identity.display),
                 provider: acc.identity.provider.id(),
                 provider_label: acc.identity.provider.label(),
@@ -1027,7 +1087,18 @@ pub fn analytics_data(
         currency,
     );
 
+    let display = dashboard_data(
+        period,
+        tool,
+        project_filter,
+        &ModelFilter::All,
+        SortMode::Spend,
+        currency,
+    );
     AnalyticsData {
+        summary: display.summary,
+        activity_timeline: display.activity_timeline,
+        activity_weeks: display.activity_weeks,
         daily_by_tool,
         hour_day,
         provider_share,
@@ -1066,7 +1137,9 @@ fn share_rows(
 pub fn model_catalog_data(period: Period, currency: &CurrencyFormatter) -> Vec<ModelCatalogEntry> {
     let mut entries = sample_catalog_for(period).to_vec();
     if !currency.is_usd() {
+        let (rate, _, _) = currency.display_units();
         for entry in &mut entries {
+            entry.spend *= rate;
             entry.cost = convert_money_text(entry.cost, currency, false);
             for split in &mut entry.per_tool {
                 split.cost = convert_money_text(split.cost, currency, false);
@@ -1182,6 +1255,7 @@ impl From<WireDashboardData> for DashboardData {
         Self {
             summary: wire.summary.into(),
             activity_timeline: daily.iter().map(ActivityMetric::from_daily).collect(),
+            activity_weeks: Vec::new(),
             daily,
             projects: wire.projects.into_iter().map(Into::into).collect(),
             project_tools: wire.project_tools.into_iter().map(Into::into).collect(),
@@ -1257,6 +1331,7 @@ impl From<WireRecentUsageMetric> for RecentUsageMetric {
     fn from(wire: WireRecentUsageMetric) -> Self {
         Self {
             buckets: wire.buckets,
+            hourly_tokens: None,
             calls: wire.calls,
             tokens: leak(wire.tokens),
             cost: leak(wire.cost),
@@ -1269,6 +1344,7 @@ impl From<WireRecentModelMetric> for RecentModelMetric {
     fn from(wire: WireRecentModelMetric) -> Self {
         let identity = crate::models::resolve(&wire.tool, &wire.id);
         Self {
+            canonical_id: leak(identity.canonical_id),
             name: leak(identity.display),
             provider: identity.provider.id(),
             calls: wire.calls,
@@ -1308,6 +1384,7 @@ impl From<WireDailyMetric> for DailyMetric {
 impl ActivityMetric {
     fn from_daily(row: &DailyMetric) -> Self {
         Self {
+            cost_usd: None,
             label: row.day,
             cost: row.cost,
             calls: row.calls,
@@ -1443,6 +1520,7 @@ fn sample_activity_timeline(rows: &[DailyMetric], period: Period) -> Vec<Activit
                     (row.value * *weight).div_ceil(100).max(1)
                 };
                 ActivityMetric {
+                    cost_usd: None,
                     label: leak(format!("{} {:02}h", row.day, hour)),
                     cost: row.cost,
                     calls: row.calls.saturating_mul(*weight) / shape_total,
@@ -1479,6 +1557,7 @@ fn sample_by_activity(summary: &Summary) -> Vec<ActivityMetric> {
     WEIGHTS
         .iter()
         .map(|(category, weight)| ActivityMetric {
+            cost_usd: None,
             label: category.label(),
             cost: leak(
                 CurrencyFormatter::usd()
@@ -1633,6 +1712,25 @@ pub fn project_options(
     options
 }
 
+fn money_value(text: &str) -> f64 {
+    text.chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.')
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0.0)
+}
+
+fn tool_key(label: &str) -> &'static str {
+    match label {
+        "Claude" => "claude-code",
+        label if label == crate::app::Tool::Cursor.label() => "cursor",
+        "Codex" => "codex",
+        "Copilot" => "copilot",
+        "Gemini" => "gemini",
+        _ => "",
+    }
+}
+
 /// Sample-mode per-tool split for one project, derived from the sample
 /// dashboard's project/tool rows; numeric magnitudes are recovered from the
 /// formatted money strings, which is fine for demo proportions.
@@ -1641,24 +1739,6 @@ pub fn project_tool_split(
     project: &str,
     currency: &CurrencyFormatter,
 ) -> Vec<ProjectToolSplit> {
-    fn money_value(text: &str) -> f64 {
-        text.chars()
-            .filter(|c| c.is_ascii_digit() || *c == '.')
-            .collect::<String>()
-            .parse()
-            .unwrap_or(0.0)
-    }
-    fn tool_key(label: &str) -> &'static str {
-        match label {
-            "Claude" => "claude-code",
-            "Cursor" => "cursor",
-            "Codex" => "codex",
-            "Copilot" => "copilot",
-            "Gemini" => "gemini",
-            _ => "",
-        }
-    }
-
     let data = dashboard_data(
         period,
         Tool::All,
@@ -1694,7 +1774,7 @@ pub fn project_index(
     tool: Tool,
     sort: SortMode,
     currency: &CurrencyFormatter,
-) -> Vec<ProjectIndexRow> {
+) -> ProjectIndex {
     let data = dashboard_data(
         period,
         tool,
@@ -1703,9 +1783,21 @@ pub fn project_index(
         sort,
         currency,
     );
-    data.projects
+    let (_, prefix, decimals) = currency.display_units();
+    let rows = data
+        .projects
         .iter()
         .map(|project| {
+            let tools = data
+                .project_tools
+                .iter()
+                .filter(|row| row.project == project.name)
+                .map(|row| ProjectSpend {
+                    key: tool_key(row.tool),
+                    label: row.tool,
+                    spend: money_value(row.cost),
+                })
+                .collect();
             let calls = data
                 .project_tools
                 .iter()
@@ -1730,9 +1822,20 @@ pub fn project_index(
                 last_active,
                 tool_mix: project.tool_mix.into(),
                 value: project.value,
+                spend: money_value(project.cost),
+                // Sample sessions do not describe the complete time series.
+                history: Vec::new(),
+                session_indices: Vec::new(),
+                tools,
             }
         })
-        .collect()
+        .collect();
+    ProjectIndex {
+        buckets: Vec::new(),
+        prefix,
+        decimals,
+        rows,
+    }
 }
 
 pub fn session_options(
@@ -2067,7 +2170,7 @@ fn apply_model_filter(data: &mut DashboardData, model_filter: &ModelFilter, peri
     let entry = sample_catalog_for(period)
         .iter()
         .find(|entry| entry.canonical_id == canonical_id.as_str());
-    // The model's tool short labels ("Claude", "Cursor") match the sample
+    // The model's tool short labels ("Claude", "Grok Build") match the sample
     // project_tools rows' tool column.
     let tool_labels: Vec<&'static str> = entry
         .map(|entry| {
@@ -2446,6 +2549,7 @@ fn leak(s: String) -> &'static str {
 /// deterministic demo content without touching real archives.
 pub fn coach_sample(period: Period) -> CoachData {
     CoachData {
+        trend_weeks: Vec::new(),
         // Rules-weighted mean of the group scores below: 2356/27 -> 87.
         overall: CoachOverall {
             score: 87,
@@ -2689,7 +2793,7 @@ pub fn coach_sample(period: Period) -> CoachData {
                 calls: 4812,
                 value: 100,
             }],
-            uncovered_tools: "Cursor",
+            uncovered_tools: crate::app::Tool::Cursor.label(),
         },
         timeline_grid: sample_timeline_grid(period),
         projects: vec![

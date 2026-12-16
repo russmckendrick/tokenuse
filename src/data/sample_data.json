@@ -41,7 +41,7 @@
           "cost": "$5.18",
           "avg_per_session": "$2.59",
           "sessions": 2,
-          "tool_mix": "Codex $4.1  Cursor $1.1",
+          "tool_mix": "Codex $4.1  Grok Build $1.1",
           "value": 59
         }
       ],
@@ -102,7 +102,7 @@
         },
         {
           "project": "northstar/cli",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$1.10",
           "calls": 16,
           "sessions": 1,
@@ -350,7 +350,7 @@
           "cost": "$26.90",
           "avg_per_session": "$3.84",
           "sessions": 7,
-          "tool_mix": "Claude $14  Codex $9.1  Cursor $3.8",
+          "tool_mix": "Claude $14  Codex $9.1  Grok Build $3.8",
           "value": 100
         },
         {
@@ -358,7 +358,7 @@
           "cost": "$18.42",
           "avg_per_session": "$2.30",
           "sessions": 8,
-          "tool_mix": "Codex $11  Claude $4.2  Cursor $3.2",
+          "tool_mix": "Codex $11  Claude $4.2  Grok Build $3.2",
           "value": 68
         },
         {
@@ -366,7 +366,7 @@
           "cost": "$16.66",
           "avg_per_session": "$4.17",
           "sessions": 4,
-          "tool_mix": "Cursor $6.3  Copilot $4.3  Gemini $6.1",
+          "tool_mix": "Grok Build $6.3  Copilot $4.3  Gemini $6.1",
           "value": 62
         },
         {
@@ -425,7 +425,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$6.31",
           "calls": 83,
           "sessions": 2,
@@ -488,7 +488,7 @@
         },
         {
           "project": "acme/atlas-dashboard",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$3.78",
           "calls": 44,
           "sessions": 1,
@@ -778,7 +778,7 @@
           "cost": "$62.40",
           "avg_per_session": "$3.28",
           "sessions": 19,
-          "tool_mix": "Claude $31  Codex $22  Cursor $9.4",
+          "tool_mix": "Claude $31  Codex $22  Grok Build $9.4",
           "value": 100
         },
         {
@@ -786,7 +786,7 @@
           "cost": "$44.82",
           "avg_per_session": "$2.49",
           "sessions": 18,
-          "tool_mix": "Codex $28  Claude $9.6  Cursor $7.2",
+          "tool_mix": "Codex $28  Claude $9.6  Grok Build $7.2",
           "value": 72
         },
         {
@@ -794,7 +794,7 @@
           "cost": "$44.16",
           "avg_per_session": "$5.52",
           "sessions": 8,
-          "tool_mix": "Cursor $17  Copilot $12  Gemini $15",
+          "tool_mix": "Grok Build $17  Copilot $12  Gemini $15",
           "value": 71
         },
         {
@@ -852,7 +852,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$16.82",
           "calls": 246,
           "sessions": 5,
@@ -924,7 +924,7 @@
         },
         {
           "project": "acme/atlas-dashboard",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$9.40",
           "calls": 138,
           "sessions": 3,
@@ -1207,7 +1207,7 @@
           "cost": "$58.06",
           "avg_per_session": "$3.42",
           "sessions": 17,
-          "tool_mix": "Claude $29  Codex $21  Cursor $8.1",
+          "tool_mix": "Claude $29  Codex $21  Grok Build $8.1",
           "value": 100
         },
         {
@@ -1215,7 +1215,7 @@
           "cost": "$41.34",
           "avg_per_session": "$2.43",
           "sessions": 17,
-          "tool_mix": "Codex $26  Claude $8.9  Cursor $6.4",
+          "tool_mix": "Codex $26  Claude $8.9  Grok Build $6.4",
           "value": 71
         },
         {
@@ -1223,7 +1223,7 @@
           "cost": "$39.32",
           "avg_per_session": "$5.62",
           "sessions": 7,
-          "tool_mix": "Cursor $16  Copilot $11  Gemini $12",
+          "tool_mix": "Grok Build $16  Copilot $11  Gemini $12",
           "value": 68
         },
         {
@@ -1281,7 +1281,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$15.82",
           "calls": 230,
           "sessions": 4,
@@ -1630,7 +1630,7 @@
           "cost": "$184.72",
           "avg_per_session": "$4.86",
           "sessions": 38,
-          "tool_mix": "Claude $94  Codex $62  Cursor $29",
+          "tool_mix": "Claude $94  Codex $62  Grok Build $29",
           "value": 100
         },
         {
@@ -1638,7 +1638,7 @@
           "cost": "$136.30",
           "avg_per_session": "$3.32",
           "sessions": 41,
-          "tool_mix": "Codex $86  Claude $29  Cursor $21",
+          "tool_mix": "Codex $86  Claude $29  Grok Build $21",
           "value": 74
         },
         {
@@ -1646,7 +1646,7 @@
           "cost": "$133.00",
           "avg_per_session": "$6.33",
           "sessions": 21,
-          "tool_mix": "Cursor $51  Copilot $34  Gemini $48",
+          "tool_mix": "Grok Build $51  Copilot $34  Gemini $48",
           "value": 72
         },
         {
@@ -1670,7 +1670,7 @@
           "cost": "$58.41",
           "avg_per_session": "$7.30",
           "sessions": 8,
-          "tool_mix": "Copilot $13  Cursor $9.8  Gemini $36",
+          "tool_mix": "Copilot $13  Grok Build $9.8  Gemini $36",
           "value": 32
         },
         {
@@ -1712,7 +1712,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$50.88",
           "calls": 730,
           "sessions": 12,
@@ -1775,7 +1775,7 @@
         },
         {
           "project": "acme/atlas-dashboard",
-          "tool": "Cursor",
+          "tool": "Grok Build",
           "cost": "$28.84",
           "calls": 404,
           "sessions": 6,
@@ -2182,7 +2182,7 @@
         }
       },
       {
-        "tool": "Cursor",
+        "tool": "Grok Build",
         "limits": [],
         "usage": {
           "buckets": [

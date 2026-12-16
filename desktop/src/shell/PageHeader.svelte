@@ -1,36 +1,49 @@
 <script lang="ts">
-  import { ArrowUpDown, Download, FolderGit2, RefreshCw, Wrench } from '@lucide/svelte';
+  import { ArrowUpDown, SlidersHorizontal, FolderGit2, Wrench } from '@lucide/svelte';
   import type { CopyDeck, DesktopSnapshot, PeriodId, SortId, ToolId } from '../types';
 
   export let copy: CopyDeck;
-  export let title: string;
+  export let overview: boolean;
+  export let routeKey: string;
+  let expanded = false;
+  let root: HTMLElement;
+  $: if (routeKey) expanded = false;
+  $: d = snapshot.copy.desktop;
+  $: filtered = (showTool && snapshot.tool !== 'all') || (showProject && snapshot.project.identity);
+  function outside(event: Event) {
+    if (!root?.contains(event.target as Node)) expanded = false;
+  }
   export let snapshot: DesktopSnapshot;
   export let showPeriod = true;
   export let showTool = true;
   export let showSort = true;
   export let showProject = true;
+  export let pendingPeriod: PeriodId | null;
   export let setPeriod: (period: PeriodId) => void;
   export let setTool: (event: Event) => void;
   export let setSort: (event: Event) => void;
   export let openProjectPicker: () => void;
-  export let refresh: () => void;
-  export let openReport: () => void;
-
 </script>
 
-<header class="page-header">
+<svelte:window onpointerdown={outside} onkeydown={(event) => {
+  if (expanded && event.key === 'Escape') { event.preventDefault(); expanded = false; }
+}}/>
+{#if showPeriod || showTool || showProject || showSort}
+<header class="page-header" class:overview bind:this={root}>
   <div class="page-header-row">
     <div class="page-heading-cluster">
-      <h1 class="page-title">{title}</h1>
+
       {#if showPeriod}
         <div class="segmented period-segmented" aria-label={copy.desktop.period_aria}>
           {#each snapshot.periods as period}
             <button
               type="button"
               class:active={snapshot.period === period.value}
+              class:pending={pendingPeriod === period.value}
+              aria-pressed={snapshot.period === period.value} title={period.label}
               onclick={() => setPeriod(period.value)}
             >
-              {period.label}
+              {period.value === 'thirty-days' ? d.days30 : period.value === 'all-time' ? d.all_time : d[period.value]}
             </button>
           {/each}
         </div>
@@ -39,6 +52,13 @@
 
     <div class="page-actions">
       {#if showTool || showProject || showSort}
+        <button class="filters" aria-expanded={expanded} title={d.filters} class:filtered={!!filtered} onclick={() => expanded = !expanded}>
+          <SlidersHorizontal size={14}/>{d.filters}
+        </button>
+        {#if filtered && !overview}
+          <span class="scope">{[showTool && snapshot.tool !== 'all' && snapshot.tools.find(t => t.value === snapshot.tool)?.label, showProject && snapshot.project.identity && snapshot.project.label].filter(Boolean).join(' · ')}</span>
+        {/if}
+        {#if expanded}
         <div class="filter-controls">
           {#if showTool}
             <label class="filter-field" aria-label={copy.desktop.tool_aria}>
@@ -59,7 +79,7 @@
               class="filter-field project-filter"
               type="button"
               aria-label={copy.desktop.project_aria}
-              onclick={openProjectPicker}
+              onclick={() => { expanded=false; openProjectPicker(); }}
             >
               <span class="filter-label" aria-hidden="true">
                 <FolderGit2 size={14} />
@@ -83,16 +103,96 @@
             </label>
           {/if}
         </div>
+        {/if}
       {/if}
-
-      <div class="page-action-buttons" class:with-filters={showTool || showProject || showSort}>
-        <button class="icon-button" type="button" title={copy.actions.refresh_archive} onclick={refresh}>
-          <RefreshCw size={16} />
-        </button>
-        <button class="icon-button" type="button" title={copy.actions.export_current_view} onclick={openReport}>
-          <Download size={16} />
-        </button>
-      </div>
     </div>
   </div>
+  {#if filtered && overview}
+    <span class="scope">{[snapshot.tool !== 'all' && snapshot.tools.find(t => t.value === snapshot.tool)?.label, snapshot.project.identity && snapshot.project.label].filter(Boolean).join(' · ')}</span>
+  {/if}
 </header>
+{/if}
+
+<style>
+  .pending {
+    color: var(--color-primary);
+    box-shadow: inset 0 -2px var(--color-primary);
+  }
+  .page-header {
+    padding: 14px 24px;
+    border: none;
+  }
+  .page-header.overview {
+    position: absolute;
+    top: 10px;
+    right: 2px;
+    background: none;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .page-header-row {
+    gap: 9px;
+    justify-content: flex-start;
+  }
+  .page-heading-cluster {
+    flex: none;
+  }
+  .page-actions {
+    margin: 0;
+    flex: none;
+  }
+  .filters {
+    color: var(--color-muted);
+    font-size: 12px;
+    min-height: 32px;
+    border-color: var(--color-border-soft);
+    border-radius: 5px;
+  }
+  .filtered,
+  .scope {
+    color: var(--color-primary);
+  }
+  .scope {
+    white-space: nowrap;
+    max-width: 290px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+  }
+  .filter-controls {
+    position: absolute;
+    top: calc(100% - 8px);
+    left: 310px;
+    background: var(--color-neutral);
+    border: 1px solid var(--color-border);
+    z-index: 2;
+    box-shadow: var(--elevation-popover);
+    display: grid;
+    gap: 9px;
+    padding: 13px;
+    min-width: 260px;
+  }
+  .overview .filter-controls {
+    right: 24px;
+    left: auto;
+  }
+  .filter-field {
+    display: flex;
+    justify-content: space-between;
+    min-height: 37px;
+  }
+  .filter-field select {
+    max-width: 165px;
+    width: auto;
+    text-align: right;
+  }
+  .filter-label-text {
+    display: inline;
+  }
+  .filter-label :global(svg) {
+    display: none;
+  }
+  .filter-field:focus-within {
+    border-color: var(--color-primary);
+  }
+</style>

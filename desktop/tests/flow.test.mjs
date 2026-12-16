@@ -1,0 +1,114 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bands,
+  matrixGrid,
+  matrixLevel,
+  invocationBase,
+  kinds,
+  percent,
+  select,
+  sessions,
+  sum,
+  timeline
+} from '../src/lib/flowData.ts';
+
+const flow = {
+  buckets: ['Monday', 'Tuesday'],
+  entities: [...kinds, 'project', 'core_tool'].map((kind, i) => ({ kind, id: String(i), label: String(i) })),
+  rows: [
+    { ids: [0, 1, 2, 3, 3, 4], bucket: 0, session: 'tool:one', calls: 2, spend: 9, tokens: 90, last: 11 },
+    { ids: [0, 1, 2, 6], bucket: 1, session: 'tool:one', calls: 1, spend: 1, tokens: 4, last: 12 },
+    { ids: [5, 1, 2], bucket: null, session: 'tool:two', calls: 2, spend: 4, tokens: 8, last: 0 }
+  ]
+};
+
+test('Trace, Matrix and drill-down agree in either axis order', () => {
+  for (const left of kinds) {
+    for (const right of kinds.filter((k) => k !== left)) {
+      for (const row of bands(flow, left, 'spend')) {
+        for (const col of bands(flow, right, 'spend')) {
+          const a = row.index,
+            b = col.index;
+          const drill = sum(select(flow, [a, b]));
+          assert.deepEqual(sum(select(flow, [b], row.rows)), drill);
+          assert.deepEqual(sum(select(flow, [a], col.rows)), drill);
+          const branch = bands(flow, right, 'spend', [a]).find((item) => item.index === b);
+          assert.deepEqual(branch?.stats ?? sum([]), drill);
+          assert.ok(drill.calls <= invocationBase(flow, [a, b], sum(flow.rows).calls));
+        }
+      }
+    }
+  }
+});
+
+test('matrix totals and dated contours agree with drill-downs for every metric and axis order', () => {
+  for (const metric of ['spend', 'calls', 'tokens']) {
+    for (const left of kinds) {
+      for (const right of kinds.filter((k) => k !== left)) {
+        const rows = bands(flow, left, metric);
+        const { grid, cellTotals, max } = matrixGrid(flow, rows, right, metric);
+        let peak = 0;
+        for (const row of rows) {
+          let total = 0;
+          for (const col of bands(flow, right, metric)) {
+            const matching = select(flow, [row.index, col.index]);
+            const cell = grid.get(row.index).get(col.index);
+            assert.equal(!!cell, matching.length > 0);
+            if (!cell) continue;
+            assert.equal(cell.value, sum(matching)[metric]);
+            assert.deepEqual(
+              flow.buckets.map((_, i) => cell.history.get(i) ?? 0),
+              timeline(flow, matching).map((stats) => stats[metric])
+            );
+            total += cell.value;
+            peak = Math.max(peak, cell.value);
+          }
+          assert.equal(cellTotals.get(row.index) ?? 0, total);
+        }
+        assert.equal(max, peak);
+      }
+    }
+  }
+});
+
+test('matrix colours distinguish small nonzero totals and are independent of units', () => {
+  assert.equal(matrixLevel(0, 0), 0);
+  assert.equal(matrixLevel(0, 50), 0);
+  assert.equal(matrixLevel(50, 50), 1);
+  assert.equal(matrixLevel(1, 10), matrixLevel(100, 1000));
+  const levels = [0, 0.03, 90, 360, 1000, 1800, 8000].map((v) => matrixLevel(v, 8000));
+  assert.ok(levels.every((v, i) => !i || v > levels[i - 1]));
+});
+
+test('repeat invocations split spend and tokens without duplicating a session', () => {
+  const core = sum(select(flow, [3]));
+  const server = sum(select(flow, [4]));
+  assert.deepEqual(core, { calls: 4, spend: 6, tokens: 60, last: 11 });
+  assert.equal(core.spend + server.spend, 9);
+  assert.equal(core.tokens + server.tokens, 90);
+  assert.equal(invocationBase(flow, [3], 5), 5);
+  assert.equal(invocationBase(flow, [3, 4], 5), 4);
+  assert.deepEqual(sessions(select(flow, [0])), [
+    ['tool:one', { calls: 3, spend: 10, tokens: 94, last: 12 }]
+  ]);
+});
+
+test('undated usage contributes to the total and stays off the time axis', () => {
+  assert.equal(sum(flow.rows).spend, 14);
+  assert.deepEqual(
+    timeline(flow, flow.rows).map((day) => day.spend),
+    [9, 1]
+  );
+  assert.deepEqual(
+    sessions(flow.rows).map(([key]) => key),
+    ['tool:one', 'tool:two']
+  );
+});
+
+test('labels distinguish tiny and zero contributions from a full share', () => {
+  assert.equal(percent(0, 10000), '0%');
+  assert.equal(percent(1, 10000), '<0.1%');
+  assert.equal(percent(9999, 10000), '>99.9%');
+  assert.equal(percent(10000, 10000), '100%');
+});

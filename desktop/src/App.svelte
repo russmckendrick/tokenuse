@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { fly } from 'svelte/transition';
-  import { Channel } from '@tauri-apps/api/core';
+  import { Channel, isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { confirm, open as openDialog } from '@tauri-apps/plugin-dialog';
   import { Download, FolderOpen, Search, X } from '@lucide/svelte';
@@ -11,9 +11,14 @@
   import { resolveShortcut } from './lib/shortcuts';
   import { fadeIn, pageTransition, reveal } from './motion';
   import PageHeader from './shell/PageHeader.svelte';
+  import Toolbar from './shell/Toolbar.svelte';
+  import Jump from './shell/Jump.svelte';
+  import FlowPage from './routes/FlowPage.svelte';
+  import SessionsPage from './routes/SessionsPage.svelte';
   import Sidebar from './shell/Sidebar.svelte';
   import StatusBar from './shell/StatusBar.svelte';
   import TrayPopover from './TrayPopover.svelte';
+  import QueryStatus from './components/QueryStatus.svelte';
   import CoachPage from './routes/CoachPage.svelte';
   import ModelsPage from './routes/ModelsPage.svelte';
   import ScrollbackPage from './routes/ScrollbackPage.svelte';
@@ -21,7 +26,6 @@
   import ProjectsPage from './routes/ProjectsPage.svelte';
   import ToolsPage from './routes/ToolsPage.svelte';
   import AnalyticsPage from './routes/AnalyticsPage.svelte';
-  import GraphPage from './routes/GraphPage.svelte';
   import ConfigView from './views/ConfigView.svelte';
   import ProjectPage from './routes/ProjectPage.svelte';
   import ModelPage from './routes/ModelPage.svelte';
@@ -34,7 +38,6 @@
     PeriodId,
     ProjectOption,
     ReportFormatId,
-    SessionDetail,
     SessionDetailView,
     SessionOption,
     ShortcutHint,
@@ -42,7 +45,7 @@
     ToolId
   } from './types';
 
-  type ModalKind = 'project' | 'session' | 'currency' | 'report' | 'subscription_cookie' | null;
+  type ModalKind = 'jump' | 'shortcuts' | 'quick' | 'project' | 'session' | 'currency' | 'report' | 'subscription_cookie' | null;
   type SubscriptionProvider = 'claude' | 'codex';
   type DesktopUpdateUiState = {
     checking: boolean;
@@ -53,6 +56,24 @@
     downloaded: number;
     total: number | null;
   };
+
+  let graphAttempt = 0;
+  const THEME = 'tokenuse.theme';
+  let light = localStorage.getItem(THEME) === 'light';
+  $: {
+    const theme = light ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    if (isTauri()) void getCurrentWindow().setTheme(theme).catch(() => {});
+  }
+
+  function toggleTheme() {
+    light = !light;
+    localStorage.setItem(THEME, light ? 'light' : 'dark');
+  }
+
+  function syncTheme(event: StorageEvent) {
+    if (event.key === THEME) light = event.newValue === 'light';
+  }
 
   const SIDEBAR_COLLAPSED_KEY = 'tokenuse.sidebar.collapsed';
 
@@ -77,7 +98,9 @@
   let codexExtraCookies = '';
   let cookieBusy = false;
   let cookieError: string | null = null;
-  let callDetail: SessionDetail | null = null;
+  let coachPage: CoachPage | undefined;
+  let scrollbackPage: ScrollbackPage | undefined;
+  let sessionView: SessionView | undefined;
   let sessionDetail: SessionDetailView | null = null;
   let query = '';
   let reportFormat: ReportFormatId = 'html';
@@ -107,6 +130,11 @@
   }
 
   onMount(() => {
+    window.addEventListener('storage', syncTheme);
+    return () => window.removeEventListener('storage', syncTheme);
+  });
+
+  onMount(() => {
     if (isTrayPopover) return;
 
     sidebarCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
@@ -129,42 +157,96 @@
     await commit(() => api.snapshot());
   }
 
+  let polling = false;
+  let revision = 0;
   async function loadSilent() {
+    if (polling || busy || !snapshot || document.hidden) return;
+    polling = true;
+    const current = snapshot;
+    const token = revision;
     try {
-      const previousStatus = snapshot?.status ?? null;
-      const next = await api.snapshot();
-      snapshot = next;
-      if (next.status && next.status !== previousStatus) {
-        showStatusToast(next.status, next.status_tone);
+      const update = await api.poll();
+      if (current !== snapshot || token !== revision || busy) return;
+      if (update.data_generation !== current.data_generation) {
+        const next = await api.snapshot();
+        if (current !== snapshot || token !== revision || busy) return;
+        snapshot = next;
+      } else if (update.status !== current.status || update.status_tone !== current.status_tone ||
+          update.mcp_http.running !== current.mcp_http.running || update.mcp_http.last_error !== current.mcp_http.last_error) {
+        snapshot = { ...current, ...update };
+      } else return;
+      if (snapshot.status && snapshot.status !== current.status) {
+        showStatusToast(snapshot.status, snapshot.status_tone);
       }
     } catch {
-      // Keep the last good render during transient backend errors.
+      // A failed poll leaves the last known snapshot in place.
+    } finally {
+      polling = false;
     }
   }
 
   async function commit(action: () => Promise<DesktopSnapshot>) {
+    const token = ++revision;
     busy = true;
     error = null;
     try {
       const next = await action();
+      if (token !== revision) return;
       snapshot = next;
       if (next.status) showStatusToast(next.status, next.status_tone);
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      if (token === revision) error = err instanceof Error ? err.message : String(err);
     } finally {
-      busy = false;
+      if (token === revision) busy = false;
     }
+  }
+
+  type Visit = {route: Route; scroll: number; height: number};
+  let past: Visit[] = [];
+  let future: Visit[] = [];
+
+  function here(): Visit {
+    return { route: { ...router.route }, scroll: pageScrollEl?.scrollTop ?? 0, height: pageScrollEl?.scrollHeight ?? 0 };
   }
 
   function navigate(next: Route) {
     cancelScrollRestore();
-    // Jumping to a plain route (sidebar, tabs, nav keys) ends any drill-in
-    // trail; drill targets and the session sub-route keep it alive.
-    if (!next.model && !next.project && next.page !== 'session') {
-      drillReturns = [];
+    if (JSON.stringify(next) !== JSON.stringify(router.route)) {
+      past = [...past.slice(-79), here()];
+      future = [];
     }
     router.go(next);
+    pageScrollEl?.scrollTo({ top: 0 });
   }
+
+  async function travel(forward = false) {
+    const stack = forward ? future : past;
+    const dest = stack.at(-1);
+    if (!dest) return;
+    const current = here();
+    if (dest.route.sessionKey) {
+      try {
+        const detail = await api.getSessionDetail(dest.route.sessionKey);
+        if (stack !== (forward ? future : past)) return;
+        sessionDetail = detail;
+      } catch (err) {
+        error = String(err);
+        return;
+      }
+    } else sessionDetail = null;
+    if (forward) {
+      past = [...past, current];
+      future = future.slice(0, -1);
+    } else {
+      future = [...future, current];
+      past = past.slice(0, -1);
+    }
+    router.go(dest.route);
+    await tick();
+    restorePageScroll(dest.scroll, dest.height);
+  }
+
+  $: origin = past.at(-1)?.route ?? null;
 
   function toggleSidebar() {
     sidebarCollapsed = !sidebarCollapsed;
@@ -179,24 +261,26 @@
   // is on screen.
   function pageControls(route: Route): PageControls {
     const page = route.page;
+    const flow = page === 'graph' || page === 'trace' || page === 'matrix';
+    if (page === 'sessions') return {period:true, tool:true, sort:true, project:true};
     return {
       period:
         page !== 'config' &&
         page !== 'session' &&
         page !== 'scrollback' &&
         (page !== 'tools' || route.tool !== undefined),
-      tool: page === 'overview' || page === 'analytics' || page === 'graph' || page === 'coach',
+      tool: page === 'overview' || page === 'analytics' || flow || page === 'coach',
       sort:
         page !== 'config' &&
         page !== 'session' &&
-        page !== 'graph' &&
+        !flow &&
         page !== 'coach' &&
         page !== 'scrollback' &&
         (page !== 'models' || route.model !== undefined),
       project:
         page === 'overview' ||
         page === 'analytics' ||
-        page === 'graph' ||
+        flow ||
         page === 'coach' ||
         (page === 'projects' && !route.project)
     };
@@ -211,7 +295,11 @@
       case 'analytics':
         return nav.analytics;
       case 'graph':
-        return nav.graph;
+        return currentSnapshot.copy.desktop.open_3d;
+      case 'trace':
+      case 'matrix':
+      case 'sessions':
+        return currentSnapshot.copy.desktop[route.page];
       case 'coach':
         return nav.coach;
       case 'tools': {
@@ -224,11 +312,11 @@
       case 'models':
         return route.model?.label ?? nav.models;
       case 'scrollback':
-        return nav.scrollback;
+        return currentSnapshot.copy.desktop.scrollback;
       case 'projects':
         return route.project?.label ?? nav.projects;
       case 'config':
-        return nav.config;
+        return currentSnapshot.copy.desktop.config;
       case 'session':
         return nav.session;
     }
@@ -246,11 +334,9 @@
     if (kind === 'report') {
       reportFormat = snapshot?.report_formats[0]?.value ?? 'html';
       reportPeriod = snapshot?.period ?? 'week';
-      reportProjects = snapshot?.report_projects ?? [];
-      const currentProject = snapshot?.project.identity ?? '';
-      reportProjectIdentity = reportProjects.some((project) => project.identity === currentProject)
-        ? currentProject
-        : '';
+      reportProjects = [];
+      reportProjectIdentity = snapshot?.project.identity ?? '';
+      void selectReportPeriod(reportPeriod);
       reportRedacted = false;
     }
   }
@@ -371,27 +457,6 @@
     query = '';
   }
 
-  function openCallDetail(call: SessionDetail) {
-    modal = null;
-    query = '';
-    callDetail = call;
-  }
-
-  function closeCallDetail() {
-    callDetail = null;
-  }
-
-  function handleCallRowKey(event: KeyboardEvent, call: SessionDetail) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openCallDetail(call);
-    }
-  }
-
-  /** Where the session view returns to on close: the page it was opened from. */
-  let sessionReturn: Route = { page: 'analytics' };
-  let sessionReturnScroll = 0;
-  let sessionReturnHeight = 0;
   let pageScrollEl: HTMLElement | null = null;
   let scrollRestoreObserver: ResizeObserver | null = null;
 
@@ -424,31 +489,25 @@
   }
 
   async function openSession(key: string) {
+    const from = router.route;
+    const token = ++revision;
     busy = true;
     error = null;
     try {
-      sessionDetail = await api.getSessionDetail(key);
-      if (router.route.page !== 'session') {
-        sessionReturn = { ...router.route };
-        sessionReturnScroll = pageScrollEl?.scrollTop ?? 0;
-        sessionReturnHeight = pageScrollEl?.scrollHeight ?? 0;
-      }
+      const detail = await api.getSessionDetail(key);
+      if (token !== revision || router.route !== from) return;
+      sessionDetail = detail;
       navigate({ page: 'session', sessionKey: key });
       await tick();
       pageScrollEl?.scrollTo({ top: 0 });
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      if (token === revision && router.route === from) error = err instanceof Error ? err.message : String(err);
     } finally {
-      busy = false;
+      if (token === revision) busy = false;
     }
   }
 
-  async function closeSession() {
-    sessionDetail = null;
-    navigate(sessionReturn);
-    await tick();
-    restorePageScroll(sessionReturnScroll, sessionReturnHeight);
-  }
+  function closeSession() { void travel(); }
 
   /** Open a project's page from a ranked-table row, which only carries the
    * display label; resolve the identity via the snapshot's project options. */
@@ -471,52 +530,9 @@
     await openDrill({ page: 'models', model: { id, label } });
   }
 
-  /** Drill-in navigation (model and project detail pages): remember where we
-   * came from — route plus scroll — so the back chip and Esc return there.
-   * Plain `navigate` to a non-drill route clears the trail; sessions keep
-   * their own single-slot return and leave the trail intact. */
-  type DrillReturn = { route: Route; scroll: number; height: number };
-  let drillReturns: DrillReturn[] = [];
+  function openDrill(target: Route) { navigate(target); }
+  function popDrill() { void travel(); }
 
-  function sameDrillTarget(a: Route, b: Route): boolean {
-    return (
-      a.page === b.page &&
-      a.model?.id === b.model?.id &&
-      a.project?.identity === b.project?.identity
-    );
-  }
-
-  async function openDrill(target: Route) {
-    if (!sameDrillTarget(router.route, target)) {
-      drillReturns = [
-        ...drillReturns,
-        {
-          route: { ...router.route },
-          scroll: pageScrollEl?.scrollTop ?? 0,
-          height: pageScrollEl?.scrollHeight ?? 0
-        }
-      ];
-    }
-    navigate(target);
-    await tick();
-    pageScrollEl?.scrollTo({ top: 0 });
-  }
-
-  async function popDrill() {
-    const prev = drillReturns[drillReturns.length - 1];
-    drillReturns = drillReturns.slice(0, -1);
-    if (!prev) {
-      // No recorded origin (shouldn't happen in practice): fall back to the
-      // drill-in's own index page.
-      navigate({ page: router.route.page });
-      return;
-    }
-    navigate(prev.route);
-    await tick();
-    restorePageScroll(prev.scroll, prev.height);
-  }
-
-  $: drillBackTarget = drillReturns[drillReturns.length - 1]?.route ?? null;
   // Called from the template (not a `$:` statement) so the `router.route`
   // read stays reactive; see the pageTitle() note above.
   function drillBackLabel(route: Route, target: Route | null, currentSnapshot: DesktopSnapshot | null): string {
@@ -529,8 +545,7 @@
   function clientNavTarget(event: KeyboardEvent): Route | null {
     if (event.ctrlKey || event.altKey || event.metaKey) return null;
     if (event.key === 'Tab') {
-      router.cycle(event.shiftKey ? -1 : 1);
-      return router.route;
+      return router.cycle(event.shiftKey ? -1 : 1);
     }
     switch (event.key) {
       case 'o':
@@ -551,6 +566,12 @@
   }
 
   function handleKey(event: KeyboardEvent) {
+    if (event.defaultPrevented) return;
+    if (!modal && snapshot && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      openModal('jump');
+      return;
+    }
     const target = event.target as HTMLElement | null;
     if (
       (target?.tagName === 'INPUT' || target?.tagName === 'SELECT' || target?.tagName === 'TEXTAREA') &&
@@ -564,20 +585,30 @@
 
     if (action?.kind === 'escape') {
       event.preventDefault();
-      if (callDetail) closeCallDetail();
-      else if (modal) closeModal();
-      else if (router.route.page === 'session') closeSession();
+      if (modal) closeModal();
+      else if (router.route.page === 'session') {
+        if (!sessionView?.dismiss()) closeSession();
+      }
+      else if (scrollbackPage?.dismiss() || coachPage?.dismiss()) return;
       else if (router.route.model || router.route.project) void popDrill();
       return;
     }
 
-    if (modal || callDetail) return;
+    if (modal) return;
+    if (event.key === '?') {
+      event.preventDefault();
+      openModal('shortcuts');
+      return;
+    }
 
     if (router.route.page !== 'session') {
       const targetRoute = clientNavTarget(event);
       if (targetRoute) {
         event.preventDefault();
-        navigate(targetRoute);
+        if (targetRoute.page === 'scrollback') {
+          if (!scrollbackPage) navigate(targetRoute);
+          void tick().then(() => scrollbackPage?.focus());
+        } else navigate(targetRoute);
         return;
       }
     }
@@ -643,8 +674,19 @@
     void commit(() => api.setSort(value));
   }
 
-  function setPeriod(period: PeriodId) {
-    void commit(() => api.setPeriod(period));
+  let pendingPeriod: PeriodId | null = null;
+  async function setPeriod(period: PeriodId) {
+    if (pendingPeriod) {
+      pendingPeriod = period;
+      return;
+    }
+    if (period === snapshot?.period) return;
+    pendingPeriod = period;
+    while (pendingPeriod) {
+      const requested: PeriodId = pendingPeriod;
+      await commit(() => api.setPeriod(requested));
+      if (pendingPeriod === requested) pendingPeriod = null;
+    }
   }
 
   function setOpenAtLoginFromEvent(event: Event) {
@@ -732,8 +774,11 @@
 
   async function selectReportPeriod(period: PeriodId) {
     reportPeriod = period;
+    reportProjects = [];
     try {
-      reportProjects = await api.reportProjects(period);
+      const projects = await api.reportProjects(period);
+      if (reportPeriod !== period || modal !== 'report') return;
+      reportProjects = projects;
       if (!reportProjects.some((project) => project.identity === reportProjectIdentity)) {
         reportProjectIdentity = '';
       }
@@ -751,7 +796,7 @@
     const normalized = tool.toLowerCase();
     if (normalized.includes('codex')) return 'orange';
     if (normalized.includes('claude')) return 'magenta';
-    if (normalized.includes('cursor')) return 'blue';
+    if (tool === snapshot?.copy.tools.cursor || normalized.includes('cursor')) return 'blue';
     if (normalized.includes('copilot')) return 'green';
     if (normalized.includes('gemini')) return 'cyan';
     return ['cyan', 'yellow', 'magenta', 'green'][index % 4];
@@ -1069,69 +1114,82 @@
   <TrayPopover />
 {:else if snapshot}
   <div class="app-shell" class:is-busy={busy} class:sidebar-collapsed={sidebarCollapsed}>
-    <Sidebar
-      copy={snapshot.copy}
-      route={router.route}
-      tools={snapshot.tools}
-      usageOrder={snapshot.usage.sections
-        .slice()
-        .sort((left, right) => right.usage.calls - left.usage.calls || left.tool.localeCompare(right.tool))
-        .map((section) => section.tool)}
-      collapsed={sidebarCollapsed}
-      {navigate}
-      toggleCollapsed={toggleSidebar}
-    />
+    <Toolbar copy={snapshot.copy} title={pageTitle(router.route, snapshot)} route={router.route}
+      {light} {toggleTheme} collapsed={sidebarCollapsed} {toggleSidebar}
+      canBack={past.length > 0} canForward={future.length > 0}
+      back={() => travel()} forward={() => travel(true)} jump={() => openModal('jump')}
+      refresh={() => commit(() => api.refreshArchive())} openReport={() => openModal('report')} />
+    <Sidebar {snapshot} route={router.route} collapsed={sidebarCollapsed} {navigate} />
 
     <div class="content">
       <PageHeader
         copy={snapshot.copy}
-        title={pageTitle(router.route, snapshot)}
+        overview={router.route.page === 'overview'}
+        routeKey={router.route.page}
         {snapshot}
         showPeriod={pageControls(router.route).period}
         showTool={pageControls(router.route).tool}
-        showSort={pageControls(router.route).sort}
+        showSort={pageControls(router.route).sort && (router.route.page !== 'tools' || !!router.route.tool)}
         showProject={pageControls(router.route).project}
+        {pendingPeriod}
         {setPeriod}
         setTool={setToolFromEvent}
         setSort={setSortFromEvent}
         openProjectPicker={() => openModal('project')}
-        refresh={() => commit(() => api.refreshArchive())}
-        openReport={() => openModal('report')}
       />
 
+      {#if busy}<div class="progress" role="status" aria-label={snapshot.copy.desktop.loading_label}></div>{/if}
       <main
         class="page-scroll"
+        class:overview={router.route.page === 'overview'}
+        class:list-route={(router.route.page === 'tools' && !router.route.tool) ||
+          router.route.page === 'scrollback' || router.route.page === 'session' || router.route.page === 'sessions' ||
+          (router.route.page === 'projects' && !router.route.project) ||
+          (router.route.page === 'models' && !router.route.model)}
         class:graph-route={router.route.page === 'graph'}
         bind:this={pageScrollEl}
       >
         {#key `${router.route.page}:${router.route.tool ?? ''}:${router.route.project?.identity ?? ''}:${router.route.model?.id ?? ''}`}
           <div class="route-view" use:pageTransition>
             {#if router.route.page === 'overview'}
-              <OverviewPage {snapshot} {openProject} openModel={openModelPage} />
+              <OverviewPage {snapshot} {light} {openProjectPage} {openModelPage} {navigate} {openSession} />
+            {:else if router.route.page === 'trace' || router.route.page === 'matrix'}
+              <FlowPage {snapshot} matrix={router.route.page === 'matrix'} {openSession} {openProjectPage} {openModelPage} {navigate} />
+            {:else if router.route.page === 'sessions'}
+              <SessionsPage {snapshot} {openSession} />
             {:else if router.route.page === 'analytics'}
               <AnalyticsPage {snapshot} openSessionPicker={() => openModal('session')} {openSession} {openProject} openModel={openModelPage} />
             {:else if router.route.page === 'graph'}
-              <GraphPage
+              {#key graphAttempt}
+              {#await import('./routes/GraphPage.svelte')}
+                <div class="loading">{snapshot.copy.graph.loading}</div>
+              {:then graph}
+              <svelte:component this={graph.default}
+                {light}
                 {snapshot}
                 {openProjectPage}
                 {openModelPage}
                 openToolPage={(tool) => navigate({ page: 'tools', tool })}
               />
+              {:catch}
+                <QueryStatus copy={snapshot.copy} error={snapshot.copy.graph.load_error} retry={() => graphAttempt++}/>
+              {/await}
+              {/key}
             {:else if router.route.page === 'coach'}
-              <CoachPage {snapshot} {openSession} />
+              <CoachPage bind:this={coachPage} {snapshot} {openSession} {openProject} />
             {:else if router.route.page === 'scrollback'}
-              <ScrollbackPage {snapshot} {openSession} />
+              <ScrollbackPage bind:this={scrollbackPage} {snapshot} {openSession} />
             {:else if router.route.page === 'tools'}
-              <ToolsPage {snapshot} tool={router.route.tool} {usageTone} {navigate} {openSession} {openProject} openModel={openModelPage} />
+              <ToolsPage {snapshot} setSort={setSortFromEvent} tool={router.route.tool} {usageTone} {navigate} {openSession} {openProject} openModel={openModelPage} />
             {:else if router.route.page === 'models'}
               {#if router.route.model}
-                <ModelPage {snapshot} model={router.route.model} {openSession} {openProject} backLabel={drillBackLabel(router.route, drillBackTarget, snapshot)} goBack={popDrill} />
+                <ModelPage {snapshot} model={router.route.model} {openSession} {openProject} backLabel={drillBackLabel(router.route, origin, snapshot)} goBack={popDrill} />
               {:else}
-                <ModelsPage {snapshot} {openModelPage} />
+                <ModelsPage {snapshot} {openModelPage} {setPeriod} />
               {/if}
             {:else if router.route.page === 'projects'}
               {#if router.route.project}
-                <ProjectPage {snapshot} project={router.route.project} {openSession} openModel={openModelPage} backLabel={drillBackLabel(router.route, drillBackTarget, snapshot)} goBack={popDrill} />
+                <ProjectPage {snapshot} project={router.route.project} {openSession} openModel={openModelPage} backLabel={drillBackLabel(router.route, origin, snapshot)} goBack={popDrill} />
               {:else}
                 <ProjectsPage {snapshot} {openProjectPage} />
               {/if}
@@ -1155,24 +1213,25 @@
               <SessionView
                 {snapshot}
                 session={sessionDetail}
-                backLabel={pageTitle(sessionReturn, snapshot)}
+                backLabel={pageTitle(origin ?? {page:'sessions'}, snapshot)}
                 {closeSession}
-                {openCallDetail}
-                {handleCallRowKey}
+                bind:this={sessionView}
               />
             {/if}
           </div>
         {/key}
       </main>
 
+    </div>
       <StatusBar
+        shortcuts={() => openModal('shortcuts')}
+        quick={() => openModal('quick')}
         copy={snapshot.copy}
         source={snapshot.source}
         currency={snapshot.currency}
         hints={statusHints(router.route)}
         sortLabel={activeSortLabel()}
       />
-    </div>
 
     {#if toastMessage}
       <div
@@ -1195,11 +1254,14 @@
   {#if modal}
     <div class="scrim" role="presentation" use:fadeIn>
       <button class="backdrop" type="button" aria-label={snapshot.copy.actions.close_dialog} onclick={closeModal}></button>
+      {#if modal === 'quick'}
+        <div class="quick-dialog" role="dialog" aria-modal="true" tabindex="-1"><TrayPopover dismiss={closeModal} /></div>
+      {:else}
       <section class="modal" role="dialog" aria-modal="true" tabindex="-1" use:reveal={{ y: 8 }}>
         <div class="modal-head">
           <div class="modal-title">
             {#if modal !== 'report'}<Search size={16} />{/if}
-            {modal === 'report'
+            {modal === 'shortcuts' || modal === 'jump' ? snapshot.copy.desktop[modal] : modal === 'report'
               ? snapshot.copy.reports.modal_title
               : modal === 'subscription_cookie'
                 ? (cookieProvider === 'codex'
@@ -1210,7 +1272,20 @@
           <button class="icon-button" type="button" title={snapshot.copy.actions.close} onclick={closeModal}><X size={16} /></button>
         </div>
 
-        {#if modal === 'project'}
+        {#if modal === 'jump'}
+          <Jump {snapshot} {navigate} {openModelPage} {openProjectPage} {openModal} {closeModal} {toggleTheme} {light}/>
+        {:else if modal === 'shortcuts'}
+          <div class="shortcuts">
+            {#each [...(snapshot.copy.keymap.footers.desktop ?? []).map(h => [h.keys,h.label]),
+              ['o',snapshot.copy.nav.overview],['d',snapshot.copy.nav.analytics],['h',snapshot.copy.nav.coach],
+              ['u',snapshot.copy.nav.tools],['/',snapshot.copy.desktop.scrollback],['c',snapshot.copy.desktop.config],
+              [snapshot.copy.desktop.jump_key,snapshot.copy.desktop.jump],['?',snapshot.copy.desktop.shortcuts],
+              [snapshot.copy.desktop.shortcut_tab,snapshot.copy.desktop.cycle],[snapshot.copy.desktop.shortcut_escape,snapshot.copy.desktop.dismiss],
+              [snapshot.copy.desktop.shortcut_demo,snapshot.copy.desktop.source]] as [keys, label]}
+              <span><kbd>{keys}</kbd>{label}</span>
+            {/each}
+          </div>
+        {:else if modal === 'project'}
           <input bind:value={query} placeholder={snapshot.copy.desktop.filter_projects} />
           <div class="picker-list">
             {#each filteredProjects() as project}
@@ -1385,55 +1460,18 @@
               </button>
             {/each}
           </div>
-          <button class="primary-command" type="button" onclick={runReport}><Download size={16} /> {snapshot.copy.actions.export}</button>
+          <button class="primary-command" type="button" disabled={!reportProjects.length || busy} onclick={runReport}><Download size={16} /> {snapshot.copy.actions.export}</button>
         {/if}
       </section>
+      {/if}
     </div>
   {/if}
 
-  {#if callDetail}
-    <div class="scrim" role="presentation" use:fadeIn>
-      <button class="backdrop" type="button" aria-label={snapshot.copy.actions.close_call_detail} onclick={closeCallDetail}></button>
-      <section class="modal detail-modal" role="dialog" aria-modal="true" tabindex="-1" use:reveal={{ y: 8 }}>
-        <div class="modal-head">
-          <div class="modal-title">{snapshot.copy.session.call_detail}</div>
-          <button class="icon-button" type="button" title={snapshot.copy.actions.close} onclick={closeCallDetail}><X size={16} /></button>
-        </div>
-
-        <div class="detail-grid">
-          <div><span>{snapshot.copy.tables.time}</span><strong>{callDetail.timestamp}</strong></div>
-          <div><span>{snapshot.copy.tables.model}</span><strong>{callDetail.model}</strong></div>
-          <div><span>{snapshot.copy.tables.cost}</span><strong class="money" title={callDetail.cost_exact}>{callDetail.cost}</strong></div>
-          <div><span>{snapshot.copy.tables.tools}</span><strong>{callDetail.tools}</strong></div>
-          <div><span>{snapshot.copy.session.interaction_mode}</span><strong>{callDetail.interaction_mode}</strong></div>
-          <div><span>{snapshot.copy.session.token_quality}</span><strong>{callDetail.token_quality}</strong></div>
-          <div><span>{snapshot.copy.session.timestamp_quality}</span><strong>{callDetail.timestamp_quality}</strong></div>
-          <div><span>{snapshot.copy.metrics.input}</span><strong>{count(callDetail.input_tokens)}</strong></div>
-          <div><span>{snapshot.copy.metrics.output}</span><strong>{count(callDetail.output_tokens)}</strong></div>
-          <div><span>{snapshot.copy.metrics.cache_read}</span><strong>{count(callDetail.cache_read)}</strong></div>
-          <div><span>{snapshot.copy.metrics.cache_write}</span><strong>{count(callDetail.cache_write)}</strong></div>
-          <div><span>{snapshot.copy.metrics.cache_read_price}</span><strong>{callDetail.cache_read_rate}</strong></div>
-          <div><span>{snapshot.copy.metrics.cache_write_price}</span><strong>{callDetail.cache_write_rate}</strong></div>
-          <div><span>{snapshot.copy.session.reasoning}</span><strong>{count(callDetail.reasoning_tokens)}</strong></div>
-          <div><span>{snapshot.copy.session.web_search}</span><strong>{count(callDetail.web_search_requests)}</strong></div>
-        </div>
-
-        {#if callDetail.bash_commands.length}
-          <section class="detail-block">
-            <h3>{snapshot.copy.session.bash}</h3>
-            <pre>{callDetail.bash_commands.join('\n')}</pre>
-          </section>
-        {/if}
-
-        <section class="detail-block">
-          <h3>{snapshot.copy.tables.prompt}</h3>
-          <pre>{callDetail.prompt_full || callDetail.prompt || '-'}</pre>
-        </section>
-      </section>
-    </div>
-  {/if}
 {:else if error}
   <div class="loading startup-error" role="alert">{error}</div>
 {:else}
-  <div class="loading" aria-busy="true" use:reveal></div>
+  <div class="loading" role="status" aria-busy="true" use:reveal>
+    <div class="startup-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="progress"></div>
+  </div>
 {/if}

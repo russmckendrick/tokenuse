@@ -15,6 +15,7 @@ pub const DEFAULT_CURRENCY: &str = "USD";
 pub const CURRENCY_RATES_URL: &str =
     "https://raw.githubusercontent.com/russmckendrick/tokenuse/refs/heads/main/costs/exchange-rates.json";
 pub const FRANKFURTER_RATES_URL: &str = "https://api.frankfurter.dev/v2/rates?base=USD";
+pub const FRANKFURTER_CURRENCIES_URL: &str = "https://api.frankfurter.dev/v2/currencies";
 
 pub const DEFAULT_MCP_HTTP_PORT: u16 = 20151;
 

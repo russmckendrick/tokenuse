@@ -71,12 +71,41 @@ struct EventMsg {
     /// `user_message` / `agent_message` text.
     #[serde(default)]
     message: Option<String>,
+    #[serde(default)]
+    item: Option<Value>,
     /// `patch_apply_end` outcome.
     #[serde(default)]
     success: Option<bool>,
     /// `patch_apply_end` per-file changes keyed by absolute path.
     #[serde(default)]
     changes: Option<Value>,
+}
+
+impl EventMsg {
+    // Only explicit conversation items belong in search. Raw response items
+    // can also contain injected context, developer instructions and images.
+    fn unpack_message(&mut self) -> Option<()> {
+        let item = self.item.take()?;
+        self.kind = match item.get("type")?.as_str()? {
+            "UserMessage" => "user_message",
+            "AgentMessage" => "agent_message",
+            _ => return None,
+        }
+        .into();
+        let mut message = String::new();
+        for part in item.get("content")?.as_array()? {
+            if matches!(part["type"].as_str(), Some("text" | "Text")) {
+                if let Some(text) = part["text"].as_str() {
+                    message.push_str(text);
+                }
+            }
+        }
+        if message.trim().is_empty() {
+            return None;
+        }
+        self.message = Some(message);
+        Some(())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -246,6 +275,7 @@ pub fn parse_session(
     let mut pending_edited: Vec<String> = Vec::new();
     let mut pending_response_chars: Option<u64> = None;
     let mut pending_response_text = String::new();
+    let mut last_agent_part = None;
     let mut last_user_text = String::new();
     let mut last_user_full = String::new();
     let mut last_user_chars: Option<u64> = None;
@@ -289,11 +319,16 @@ pub fn parse_session(
             }
             "event_msg" => {
                 let model_hint = extract_model(&payload);
-                let Ok(event) = serde_json::from_value::<EventMsg>(payload) else {
+                let Ok(mut event) = serde_json::from_value::<EventMsg>(payload) else {
                     continue;
                 };
+                let completed = event.kind == "item_completed";
+                if completed && event.unpack_message().is_none() {
+                    continue;
+                }
                 match event.kind.as_str() {
                     "user_message" => {
+                        last_agent_part = None;
                         let text = event.message.as_deref().map(str::trim).unwrap_or("");
                         if !text.is_empty() {
                             last_user_chars = Some(text.chars().count() as u64);
@@ -308,12 +343,21 @@ pub fn parse_session(
                     // excluded from response_chars.
                     "agent_message" => {
                         if let Some(message) = event.message.as_deref() {
+                            // Some rollouts emit both representations of the same message.
+                            if let Some((was_completed, start)) = last_agent_part.take() {
+                                if was_completed != completed
+                                    && &pending_response_text[start..] == message
+                                {
+                                    continue;
+                                }
+                            }
                             *pending_response_chars.get_or_insert(0) +=
                                 message.chars().count() as u64;
                             pending_code_blocks.extend(jsonl::extract_code_fences(message));
                             if !pending_response_text.is_empty() {
                                 pending_response_text.push('\n');
                             }
+                            last_agent_part = Some((completed, pending_response_text.len()));
                             pending_response_text.push_str(message);
                         }
                         continue;
@@ -334,7 +378,7 @@ pub fn parse_session(
                         }
                         continue;
                     }
-                    "token_count" => {}
+                    "token_count" => last_agent_part = None,
                     _ => continue,
                 }
                 if let Some(model) = model_hint {
@@ -1100,6 +1144,31 @@ mod tests {
             call.transcript_assistant.as_deref(),
             Some("Fixing:\n```rust\nassert!(ok);\n```"),
             "agent_reasoning text stays out of the transcript"
+        );
+    }
+
+    #[test]
+    fn completed_items_capture_only_conversation_text_once() {
+        let f = write_session(&[
+            META_OK,
+            TURN_GPT5,
+            r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"injected context"}]}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"find "},{"type":"local_image","text":"ignore"},{"type":"text","text":"bugs"}]}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","content":[{"type":"Text","text":"hidden"}]}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","content":[{"type":"Text","text":"command"}]}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Checking"}]}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"agent_message","message":"Checking"}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Done"}]}}}"#,
+            TOKEN_FIRST,
+        ]);
+        let calls =
+            parse_session(&source_for(f.path().to_path_buf()), &mut HashSet::new()).unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].user_message, "find bugs");
+        assert_eq!(calls[0].transcript_user.as_deref(), Some("find bugs"));
+        assert_eq!(
+            calls[0].transcript_assistant.as_deref(),
+            Some("Checking\nDone")
         );
     }
 

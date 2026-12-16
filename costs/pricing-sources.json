@@ -8,15 +8,57 @@
     "overrides_url": "https://raw.githubusercontent.com/russmckendrick/tokenuse/refs/heads/main/costs/pricing-overrides.json"
   },
   "aliases": {
-    "gpt-5.6": "gpt-5.6-sol-history",
-    "gpt-5.6-sol": "gpt-5.6-sol-history"
+    "gpt-5.6": "gpt-5.6-sol-history-promo",
+    "gpt-5.6-sol": "gpt-5.6-sol-history-promo",
+    "claude-fable-5.2": "claude-fable-5-2",
+    "claude-mythos-5.2": "claude-mythos-5-2",
+    "claude-haiku-5.5": "claude-haiku-5-5",
+    "claude-sonnet-5.5": "claude-sonnet-5-5",
+    "grok-4-7": "grok-4.7",
+    "muse-wonder": "muse-wonder-1.0",
+    "deepseek-v4.1-flash": "deepseek-flash",
+    "deepseek-v4.1-flash-1214": "deepseek-flash",
+    "deepseek-v4-1-flash-1214": "deepseek-flash",
+    "deepseek-v4-pro-0813": "deepseek-v4-pro"
   },
   "tool_aliases": {
     "cursor": {
       "gpt-5.6-sol": "gpt-5.6-sol-history",
       "gpt-5.6-sol-fast": "gpt-5.6-sol-fast-history",
       "gpt-5.6-sol-fast-long": "gpt-5.6-sol-fast-long-history",
-      "gpt-5.6-sol-long": "gpt-5.6-sol-long-history"
+      "gpt-5.6-sol-long": "gpt-5.6-sol-long-history",
+      "claude-fable-5.2": "claude-fable-5-2",
+      "claude-haiku-5.5": "claude-haiku-5-5",
+      "claude-sonnet-5.5": "claude-sonnet-5-5",
+      "claude-opus-5.5": "claude-opus-5-5",
+      "grok-4-7": "grok-4.7",
+      "glm-5-3": "glm-5.3",
+      "deepseek-v4-1-flash-1017": "deepseek-v4.1-flash-1017",
+      "muse-ember-1-1": "muse-ember-1.1",
+      "muse-spark-1-3": "muse-spark-1.3"
+    },
+    "copilot": {
+      "gpt-6.1 sol": "gpt-6.1-sol",
+      "gpt-6.1 terra": "gpt-6.1-terra",
+      "gpt-6.2 astra": "gpt-6.2-astra",
+      "gpt-6.2 sol": "gpt-6.2-sol",
+      "gpt-6.3 astra": "gpt-6.3-astra",
+      "gemini 4 carbon": "gemini-4-carbon",
+      "gemini 4 hydrogen": "gemini-4-hydrogen",
+      "gemini 4 neon": "gemini-4-neon",
+      "grok 4.7": "grok-4.7",
+      "kimi k3.1 pro": "kimi-k3.1-pro",
+      "mai code 2": "mai-code-2",
+      "mai code 2 flash": "mai-code-2-flash",
+      "claude fable 5.2": "claude-fable-5-2",
+      "claude sonnet 5.5": "claude-sonnet-5-5",
+      "claude haiku 5.5": "claude-haiku-5-5",
+      "claude-fable-5.2": "claude-fable-5-2",
+      "claude-haiku-5.5": "claude-haiku-5-5",
+      "claude-sonnet-5.5": "claude-sonnet-5-5",
+      "claude-opus-5.5": "claude-opus-5-5",
+      "grok-4-7": "grok-4.7",
+      "kimi-k3-1-pro": "kimi-k3.1-pro"
     }
   },
   "sources": [
@@ -41,13 +83,23 @@
           "gpt-5",
           "gpt-6",
           "gpt-4o",
+          "gpt-4.1",
+          "o4-mini",
+          "glm-5",
+          "glm-4.7",
+          "glm-4.6",
+          "kimi-k",
+          "deepseek-v4",
+          "mai-code-",
+          "muse-",
           "o1",
           "o3",
           "gemini-",
           "grok-"
         ],
         "canonical_exact": [
-          "codex-mini-latest"
+          "codex-mini-latest",
+          "deepseek-flash"
         ]
       },
       "fields": {
@@ -82,6 +134,18 @@
           "web_search": 0.01
         },
         "rows": [
+          {
+            "match": "Claude Fable 5.2",
+            "model": "claude-fable-5-2",
+            "effective_from": "2026-11-09",
+            "set": { "fast_multiplier": 2 }
+          },
+          {
+            "match": "Claude Mythos 5.2",
+            "model": "claude-mythos-5-2",
+            "effective_from": "2026-11-09",
+            "set": { "fast_multiplier": 2 }
+          },
           {
             "match": "Claude Fable 5.1",
             "model": "claude-fable-5-1",
@@ -160,13 +224,7 @@
             "model": "claude-haiku-5-5",
             "note": "Haiku 5.5 is priced by prompt length; the first matching row is the standard tier for prompts up to 100,000 tokens. Calls whose prompt exceeds 100,000 tokens pay 5x and are under-estimated until a long-context tier lands."
           },
-          { "match": "Claude Haiku 4.5", "model": "claude-haiku-4-5" },
-          {
-            "match": "Claude Haiku 3.5",
-            "model": "claude-haiku-3-5",
-            "effective_from": "2024-12-03",
-            "note": "Anthropic's historical Haiku 3.5 row corrects incomplete and higher LiteLLM rates for archived Claude Code usage."
-          }
+          { "match": "Claude Haiku 4.5", "model": "claude-haiku-4-5" }
         ]
       }
     },
@@ -326,95 +384,87 @@
       }
     },
     {
-      "id": "openai-gpt-6-astra-pricing",
-      "name": "OpenAI GPT-6 Astra model pricing",
-      "url": "https://developers.openai.com/api/docs/models/gpt-6-astra.md",
+      "id": "openai-standard-pricing",
+      "name": "OpenAI Standard pricing",
+      "url": "https://developers.openai.com/api/docs/pricing.md",
       "kind": "markdown-table",
       "output": "overrides",
-      "effective_from": "2026-09-03",
-      "table_heading": "Text tokens",
+      "table_heading": "Standard pricing data",
       "extract": {
-        "mode": "label-rows",
+        "mode": "model-rows",
         "scope": "global",
-        "model": "gpt-6-astra",
-        "columns": { "label": "Metric", "price": "Price" },
-        "labels": {
-          "input": "Input",
-          "cache_write": "Cache writes",
-          "cache_read": "Cached input",
-          "output": "Output"
-        },
+        "columns": { "model": "Model", "input": "Short context input", "cache_write": "Short context 30m write", "cache_read": "Short context cached input", "output": "Short context output" },
+        "required_fields": ["input", "cache_read", "cache_write", "output"],
         "defaults": { "web_search": 0.01 },
-        "note": "Default-tier GPT-6 Astra rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call."
+        "rows": [
+          { "model": "gpt-6-astra", "effective_from": "2026-09-03" },
+          { "model": "gpt-6-sol", "effective_from": "2026-09-22" },
+          { "model": "gpt-6-luna", "effective_from": "2026-09-22" },
+          { "model": "gpt-6.1-sol", "effective_from": "2026-09-29" },
+          { "model": "gpt-6.1-terra", "effective_from": "2026-10-26" },
+          { "model": "gpt-6.2-astra", "effective_from": "2026-11-17" },
+          { "model": "gpt-6.2-sol", "effective_from": "2026-11-17" },
+          { "model": "gpt-6.3-astra", "effective_from": "2026-12-11" },
+          { "model": "gpt-5.6-sol", "effective_from": "2026-11-30" }
+        ]
       }
     },
     {
-      "id": "openai-gpt-6-sol-pricing",
-      "name": "OpenAI GPT-6 Sol model pricing",
-      "url": "https://developers.openai.com/api/docs/models/gpt-6-sol.md",
+      "id": "openai-fast-pricing",
+      "name": "OpenAI Fast pricing",
+      "url": "https://developers.openai.com/api/docs/pricing.md",
       "kind": "markdown-table",
       "output": "overrides",
-      "effective_from": "2026-09-22",
-      "table_heading": "Text tokens",
+      "table_heading": "Fast pricing data",
       "extract": {
-        "mode": "label-rows",
+        "mode": "model-rows",
         "scope": "global",
-        "model": "gpt-6-sol",
-        "columns": { "label": "Metric", "price": "Price" },
-        "labels": {
-          "input": "Input",
-          "cache_write": "Cache writes",
-          "cache_read": "Cached input",
-          "output": "Output"
-        },
+        "columns": { "model": "Model", "input": "Short context input", "cache_write": "Short context 30m write", "cache_read": "Short context cached input", "output": "Short context output" },
+        "required_fields": ["input", "cache_read", "cache_write", "output"],
         "defaults": { "web_search": 0.01 },
-        "note": "Default-tier GPT-6 Sol rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call."
+        "rows": [
+          { "match": "gpt-6-astra", "model": "gpt-6-astra-fast" },
+          { "match": "gpt-6-sol", "model": "gpt-6-sol-fast" },
+          { "match": "gpt-6-luna", "model": "gpt-6-luna-fast" },
+          { "match": "gpt-6.1-sol", "model": "gpt-6.1-sol-fast" },
+          { "match": "gpt-6.1-terra", "model": "gpt-6.1-terra-fast" },
+          { "match": "gpt-6.2-astra", "model": "gpt-6.2-astra-fast" },
+          { "match": "gpt-6.2-sol", "model": "gpt-6.2-sol-fast" },
+          { "match": "gpt-6.3-astra", "model": "gpt-6.3-astra-fast" }
+        ]
       }
     },
     {
-      "id": "openai-gpt-6-luna-pricing",
-      "name": "OpenAI GPT-6 Luna model pricing",
-      "url": "https://developers.openai.com/api/docs/models/gpt-6-luna.md",
+      "id": "openai-ultrafast-pricing",
+      "name": "OpenAI Ultrafast pricing",
+      "url": "https://developers.openai.com/api/docs/pricing.md",
       "kind": "markdown-table",
       "output": "overrides",
-      "effective_from": "2026-09-22",
-      "table_heading": "Text tokens",
+      "table_heading": "Ultrafast pricing data",
       "extract": {
-        "mode": "label-rows",
-        "scope": "global",
-        "model": "gpt-6-luna",
-        "columns": { "label": "Metric", "price": "Price" },
-        "labels": {
-          "input": "Input",
-          "cache_write": "Cache writes",
-          "cache_read": "Cached input",
-          "output": "Output"
+        "mode": "model-rows",
+        "price_changes": {
+          "gpt-6.2-astra-ultrafast": {
+            "effective_from": "2027-03-01",
+            "before": { "input": 0.000024, "cache_read": 0.0000012, "output": 0.00012, "cache_write": 0.00003 },
+            "after": { "input": 0.000048, "cache_read": 0.0000024, "output": 0.00024, "cache_write": 0.00006 }
+          },
+          "gpt-6.2-sol-ultrafast": {
+            "effective_from": "2027-03-01",
+            "before": { "input": 0.000006, "cache_read": 0.0000003, "output": 0.00003, "cache_write": 0.0000075 },
+            "after": { "input": 0.000012, "cache_read": 0.0000006, "output": 0.00006, "cache_write": 0.000015 }
+          }
         },
-        "defaults": { "web_search": 0.01 },
-        "note": "Default-tier GPT-6 Luna rates. Requests above 272K input tokens use OpenAI's long-context rates, which tokenuse does not yet select per call."
-      }
-    },
-    {
-      "id": "openai-gpt-5-6-sol-pricing",
-      "name": "OpenAI GPT-5.6 Sol model pricing",
-      "url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol.md",
-      "kind": "markdown-table",
-      "output": "overrides",
-      "effective_from": "2026-08-21",
-      "table_heading": "Text tokens",
-      "extract": {
-        "mode": "label-rows",
         "scope": "global",
-        "model": "gpt-5.6-sol",
-        "columns": { "label": "Metric", "price": "Price" },
-        "labels": {
-          "input": "Input",
-          "cache_read": "Cached input",
-          "output": "Output"
-        },
-        "set": { "cache_write": 0.000005 },
+        "columns": { "model": "Model", "input": "Short context input", "cache_write": "Short context 30m write", "cache_read": "Short context cached input", "output": "Short context output" },
+        "required_fields": ["input", "cache_read", "cache_write", "output"],
         "defaults": { "web_search": 0.01 },
-        "note": "Promotional Sol rates available at least through November 21, 2026; cache writes are 1.25x input. Long-context rates are not yet selected per call."
+        "rows": [
+          { "match": "gpt-6-astra", "model": "gpt-6-astra-ultrafast" },
+          { "match": "gpt-6.1-sol", "model": "gpt-6.1-sol-ultrafast" },
+          { "match": "gpt-6.2-astra", "model": "gpt-6.2-astra-ultrafast" },
+          { "match": "gpt-6.2-sol", "model": "gpt-6.2-sol-ultrafast" }
+        ]
       }
     },
     {
@@ -426,7 +476,16 @@
       "extract": {
         "mode": "pinned",
         "scope": "global",
+        "defaults": { "web_search": 0.01 },
         "rows": [
+          {
+            "match": "GPT-5.6 Sol",
+            "model": "gpt-5.6-sol-history-promo",
+            "effective_from": "2026-08-21",
+            "effective_to": "2026-11-30",
+            "set": { "input": 0.000004, "cache_write": 0.000005, "cache_read": 0.0000004, "output": 0.00002 },
+            "note": "OpenAI's temporary Sol price from August 21 through November 29, 2026. Copilot and Grok Build keep their own published schedules."
+          },
           {
             "match": "GPT-5.6 Sol",
             "model": "gpt-5.6-sol-history",
@@ -482,11 +541,246 @@
       }
     },
     {
-      "id": "gemini-pricing",
+      "id": "gemini-4-carbon-pricing",
       "name": "Gemini API pricing",
-      "url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
       "kind": "html-table",
-      "output": "reference"
+      "output": "overrides",
+      "table_heading": "## Gemini 4 Carbon {#gemini-4-carbon}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-4-carbon": {
+            "effective_from": "2027-01-12",
+            "before": { "cache_write": 0 },
+            "after": { "cache_write": 0.000005 }
+          }
+        },
+        "scope": "global",
+        "model": "gemini-4-carbon",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "gemini-4-argon-routing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "effective_from": "2026-12-15",
+      "table_heading": "## Gemini 4 Carbon {#gemini-4-carbon}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-4-argon": {
+            "effective_from": "2027-01-12",
+            "before": { "cache_write": 0 },
+            "after": { "cache_write": 0.000005 }
+          }
+        },
+        "scope": "global",
+        "model": "gemini-4-argon",
+        "note": "Google routes Gemini 4 Argon requests to Carbon at Carbon rates from December 15, 2026.",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "gemini-4-hydrogen-pricing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "table_heading": "## Gemini 4 Hydrogen {#gemini-4-hydrogen}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-4-hydrogen": {
+            "effective_from": "2027-01-12",
+            "before": { "cache_write": 0 },
+            "after": { "cache_write": 0.000001875 }
+          }
+        },
+        "scope": "global",
+        "model": "gemini-4-hydrogen",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "gemini-4-neon-pricing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "table_heading": "## Gemini 4 Neon {#gemini-4-neon}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-4-neon": {
+            "effective_from": "2027-01-12",
+            "before": { "cache_write": 0 },
+            "after": { "cache_write": 0.00000375 }
+          }
+        },
+        "scope": "global",
+        "model": "gemini-4-neon",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "gemini-3-8-flash-pricing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "table_heading": "## Gemini 3.8 Flash {#gemini-3.8-flash}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-3.8-flash": {
+            "effective_from": "2027-01-01",
+            "before": { "input": 0.00000075, "cache_read": 0.000000075, "output": 0.00000375 },
+            "after": { "input": 0.0000015, "cache_read": 0.00000015, "output": 0.0000075 }
+          }
+        },
+        "scope": "global",
+        "model": "gemini-3.8-flash",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "gemini-3-6-flash-pricing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "table_heading": "## Gemini 3.6 Flash {#gemini-3.6-flash}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-3.6-flash": {
+            "effective_from": "2027-01-01",
+            "before": { "input": 0.00000075, "cache_read": 0.000000075, "output": 0.00000375 },
+            "after": { "input": 0.0000015, "cache_read": 0.00000015, "output": 0.0000075 }
+          }
+        },
+        "scope": "global",
+        "model": "gemini-3.6-flash",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "gemini-3-5-flash-lite-pricing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "table_heading": "## Gemini 3.5 Flash-Lite {#gemini-3.5-flash-lite}",
+      "extract": {
+        "mode": "label-rows",
+        "scope": "global",
+        "model": "gemini-3.5-flash-lite",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 }
+      }
+    },
+    {
+      "id": "grok-pricing",
+      "name": "Grok text API pricing",
+      "url": "https://docs.grok.com/developers/models.md",
+      "kind": "markdown-table",
+      "output": "overrides",
+      "table_heading": "Text API Pricing",
+      "extract": {
+        "mode": "model-rows",
+        "scope": "global",
+        "columns": { "model": "Model", "input": "Input / 1M tokens", "cache_read": "Cached input / 1M tokens", "output": "Output / 1M tokens" },
+        "required_fields": ["input", "cache_read", "output"],
+        "defaults": { "web_search": 0.01 },
+        "rows": [
+          { "match": "grok-4.7 (< 200k prompt tokens)", "model": "grok-4.7" },
+          { "match": "grok-4.6 (< 200k prompt tokens)", "model": "grok-4.6" },
+          { "match": "grok-4.5 (< 200k prompt tokens)", "model": "grok-4.5" },
+          { "match": "grok-4.3 (< 200k prompt tokens)", "model": "grok-4.3" }
+        ]
+      }
+    },
+    {
+      "id": "gemini-2-5-pro-routing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "effective_from": "2026-12-01",
+      "table_heading": "## Gemini 3.8 Flash {#gemini-3.8-flash}",
+      "extract": {
+        "mode": "label-rows",
+        "price_changes": {
+          "gemini-2.5-pro": {
+            "effective_from": "2027-01-01",
+            "before": { "input": 0.00000075, "cache_read": 0.000000075, "output": 0.00000375 },
+            "after": { "input": 0.0000015, "cache_read": 0.00000015, "output": 0.0000075 }
+          }
+        },
+        "scope": "tool",
+        "tool": "gemini",
+        "model": "gemini-2.5-pro",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 },
+        "note": "Google routes gemini-2.5-pro to gemini-3.8-flash from December 1, 2026."
+      }
+    },
+    {
+      "id": "gemini-2-5-flash-routing",
+      "name": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing.md",
+      "kind": "html-table",
+      "output": "overrides",
+      "effective_from": "2026-12-01",
+      "table_heading": "## Gemini 3.5 Flash-Lite {#gemini-3.5-flash-lite}",
+      "extract": {
+        "mode": "label-rows",
+        "scope": "tool",
+        "tool": "gemini",
+        "model": "gemini-2.5-flash",
+        "columns": { "label": "Feature", "price": "Paid Tier, per 1M tokens in USD" },
+        "labels": { "input": "Input price", "cache_read": "Context caching price", "output": "Output price (including thinking tokens)" },
+        "defaults": { "web_search": 0.01 },
+        "note": "Google routes gemini-2.5-flash to gemini-3.5-flash-lite from December 1, 2026."
+      }
+    },
+    {
+      "id": "gemini-4-introductory-pricing",
+      "name": "Gemini API release notes",
+      "url": "https://aistudio.google.com/docs/changelog.md",
+      "kind": "text",
+      "output": "overrides",
+      "effective_to": "2026-12-01",
+      "extract": {
+        "mode": "pinned",
+        "scope": "tool",
+        "tool": "gemini",
+        "defaults": { "web_search": 0.01 },
+        "set": { "input": 0.000002, "cache_read": 0.0000001, "output": 0.00001 },
+        "note": "Google's introductory Carbon and Argon prices ended on November 30, 2026.",
+        "rows": [
+          { "model": "gemini-4-argon" },
+          { "model": "gemini-4-carbon", "effective_from": "2026-11-10" }
+        ]
+      }
     },
     {
       "id": "gemini-1-5-flash-historical-pricing",
@@ -510,9 +804,35 @@
       }
     },
     {
+      "id": "glm-pricing",
+      "name": "Z.ai model pricing",
+      "url": "https://docs.z.ai/guides/overview/pricing.md",
+      "kind": "markdown-table",
+      "output": "overrides",
+      "extract": {
+        "mode": "model-rows",
+        "scope": "global",
+        "columns": { "model": "Model", "input": "Input", "cache_read": "Cached Input", "output": "Output" },
+        "required_fields": ["input", "cache_read", "output"],
+        "defaults": { "web_search": 0.01 },
+        "rows": [
+          { "model": "glm-5.4" },
+          { "model": "glm-5.3" },
+          { "model": "glm-5.3-flash" },
+          { "model": "glm-5.3-flashx" },
+          { "model": "glm-5.3-flashx-legal" },
+          { "model": "glm-5.2" },
+          { "model": "glm-5.1" },
+          { "model": "glm-5" },
+          { "model": "glm-4.7" },
+          { "model": "glm-4.6" }
+        ]
+      }
+    },
+    {
       "id": "cursor-pricing",
-      "name": "Cursor pricing",
-      "url": "https://cursor.com/docs/models-and-pricing.md",
+      "name": "Grok Build legacy Auto pricing",
+      "url": "https://docs.grok.com/build/agents-window/models-and-pricing.md",
       "kind": "markdown-table",
       "output": "overrides",
       "extract": {
@@ -534,62 +854,36 @@
     },
     {
       "id": "cursor-model-pricing",
-      "name": "Cursor models and pricing",
-      "url": "https://cursor.com/docs/models-and-pricing.md",
-      "kind": "markdown-table",
+      "name": "Grok Build included models",
+      "url": "https://docs.grok.com/build/agents-window/models-and-pricing.md",
+      "kind": "markdown-list",
       "output": "overrides",
-      "table_heading": "Cursor Models",
+      "table_heading": "Included models",
       "extract": {
         "mode": "model-rows",
         "scope": "tool",
         "tool": "cursor",
-        "columns": {
-          "model": "Model",
-          "input": "Input",
-          "cache_write": "Cache write",
-          "cache_read": "Cache read",
-          "output": "Output"
-        },
+        "columns": { "model": "Model", "input": "Input", "cache_write": "Cache write", "cache_read": "Cache read", "output": "Output" },
         "required_fields": ["input", "cache_read", "output"],
-        "defaults": {
-          "web_search": 0.01
-        },
-        "note": "Live Cursor Models table rates.",
+        "defaults": { "web_search": 0.01 },
         "rows": [
-          {
-            "match": "Composer 2.5",
-            "model": "composer-2.5"
-          },
-          {
-            "match": "Composer 2.5 (Fast)",
-            "model": "composer-2.5-fast",
-            "note": "Cursor publishes Fast as a distinct first-party rate row."
-          },
-          {
-            "match": "Grok 4.6",
-            "model": "grok-4.6"
-          },
-          {
-            "match": "Grok 4.6 (Fast)",
-            "model": "grok-4.6-fast",
-            "note": "Cursor publishes Fast as a distinct first-party rate row."
-          },
-          {
-            "match": "Grok 4.5",
-            "model": "grok-4.5"
-          },
-          {
-            "match": "Grok 4.5 (Fast)",
-            "model": "grok-4.5-fast",
-            "note": "Cursor publishes Fast as a distinct first-party rate row."
-          }
+          { "match": "Composer 2.5", "model": "composer-2.5" },
+          { "match": "Composer 2.5 (Fast)", "model": "composer-2.5-fast" },
+          { "match": "Grok 4.5", "model": "grok-4.5" },
+          { "match": "Grok 4.5 (Fast)", "model": "grok-4.5-fast" },
+          { "match": "Grok 4.6", "model": "grok-4.6" },
+          { "match": "Grok 4.6 (Fast)", "model": "grok-4.6-fast" },
+          { "match": "Grok 4.7", "model": "grok-4.7" },
+          { "match": "Grok 4.7 (Fast)", "model": "grok-4.7-fast" },
+          { "match": "Grok 4.7 500k", "model": "grok-4.7-500k" },
+          { "match": "Grok 4.7 500k (Fast)", "model": "grok-4.7-500k-fast" }
         ]
       }
     },
     {
       "id": "cursor-retired-model-pricing",
-      "name": "Cursor retired model pricing",
-      "url": "https://cursor.com/docs/models-and-pricing.md",
+      "name": "Grok Build retired model pricing",
+      "url": "https://docs.grok.com/build/agents-window/models-and-pricing.md",
       "kind": "markdown-table",
       "output": "overrides",
       "extract": {
@@ -623,222 +917,85 @@
     },
     {
       "id": "cursor-third-party-pricing",
-      "name": "Cursor third-party model pricing",
-      "url": "https://cursor.com/docs/models-and-pricing.md",
-      "kind": "markdown-table",
+      "name": "Grok Build third-party models",
+      "url": "https://docs.grok.com/build/agents-window/models-and-pricing.md",
+      "kind": "markdown-list",
       "output": "overrides",
       "table_heading": "Model pricing",
       "extract": {
         "mode": "model-rows",
         "scope": "tool",
         "tool": "cursor",
-        "columns": {
-          "model": "Model",
-          "input": "Input",
-          "cache_write": "Cache write",
-          "cache_read": "Cache read",
-          "output": "Output"
-        },
+        "columns": { "model": "Model", "input": "Input", "cache_write": "Cache write", "cache_read": "Cache read", "output": "Output" },
         "required_fields": ["input", "cache_read", "output"],
-        "defaults": {
-          "web_search": 0.01
-        },
-        "note": "Cursor's listed third-party rate. Plan-specific Cursor Token Rate, regional, and legacy Max uplifts are not applied because local artifacts do not identify the plan.",
+        "defaults": { "web_search": 0.01 },
         "rows": [
-          { "match": "Claude Fable 5.1", "model": "claude-fable-5-1" },
-          { "match": "Gemini 3.8 Flash", "model": "gemini-3.8-flash" },
-          { "match": "GLM 5.2", "model": "glm-5.2" },
-          { "match": "GPT-5 Fast", "model": "gpt-5-fast", "note": "Cursor publishes GPT-5 Fast as a distinct 2x rate row." },
-          { "match": "GPT-5.4", "model": "gpt-5.4" },
-          { "match": "GPT-5.5", "model": "gpt-5.5" },
-          { "match": "GPT-5.6 Luna", "model": "gpt-5.6-luna" },
-          { "match": "GPT-5.6 Sol", "model": "gpt-5.6-sol", "effective_from": "2026-08-21" },
-          { "match": "GPT-5.6 Terra", "model": "gpt-5.6-terra" },
-          { "match": "Claude Sonnet 5", "model": "claude-sonnet-5" },
+          { "match": "Claude Fable 5.2", "model": "claude-fable-5-2" },
+          { "match": "Claude Sonnet 5.5", "model": "claude-sonnet-5-5" },
+          { "match": "Claude Haiku 5.5", "model": "claude-haiku-5-5" },
           { "match": "Claude Opus 5.5", "model": "claude-opus-5-5" },
-          { "match": "Claude Opus 5", "model": "claude-opus-5" },
+          { "match": "Gemini 3.1 Pro", "model": "gemini-3.1-pro" },
+          { "match": "Gemini 3.8 Flash", "model": "gemini-3.8-flash" },
+          { "match": "Gemini 4 Argon", "model": "gemini-4-argon" },
+          { "match": "Gemini 4 Carbon", "model": "gemini-4-carbon" },
+          { "match": "Gemini 4 Hydrogen", "model": "gemini-4-hydrogen" },
+          { "match": "Gemini 4 Neon", "model": "gemini-4-neon" },
+          { "match": "GPT-6 Astra", "model": "gpt-6-astra" },
+          { "match": "GPT-6 Sol", "model": "gpt-6-sol" },
+          { "match": "GPT-6 Luna", "model": "gpt-6-luna" },
+          { "match": "GPT-6.1 Sol", "model": "gpt-6.1-sol" },
+          { "match": "GPT-6.1 Terra", "model": "gpt-6.1-terra" },
+          { "match": "GPT-6.2 Astra", "model": "gpt-6.2-astra" },
+          { "match": "GPT-6.2 Sol", "model": "gpt-6.2-sol" },
+          { "match": "GPT-6.3 Astra", "model": "gpt-6.3-astra" },
+          { "match": "Muse Ember 1.1", "model": "muse-ember-1.1" },
+          { "match": "Muse Wonder", "model": "muse-wonder" }
+        ]
+      }
+    },
+    {
+      "id": "cursor-older-model-pricing",
+      "name": "Grok Build older models",
+      "url": "https://docs.grok.com/build/agents-window/models-and-pricing.md",
+      "kind": "markdown-list",
+      "output": "overrides",
+      "table_heading": "Older models",
+      "extract": {
+        "mode": "model-rows",
+        "scope": "tool",
+        "tool": "cursor",
+        "columns": { "model": "Model", "input": "Input", "cache_write": "Cache write", "cache_read": "Cache read", "output": "Output" },
+        "required_fields": ["input", "cache_read", "output"],
+        "defaults": { "web_search": 0.01 },
+        "rows": [
+          { "match": "Claude 4 Sonnet", "model": "claude-sonnet-4" },
+          { "match": "Claude 4.5 Haiku", "model": "claude-haiku-4-5" },
+          { "match": "Claude 4.5 Opus", "model": "claude-opus-4-5" },
+          { "match": "Claude 4.5 Sonnet", "model": "claude-sonnet-4-5" },
+          { "match": "Claude 4.6 Opus", "model": "claude-opus-4-6" },
+          { "match": "Claude 4.6 Sonnet", "model": "claude-sonnet-4-6" },
+          { "match": "Claude 4.7 Opus", "model": "claude-opus-4-7" },
+          { "match": "Claude 4 Sonnet 1M", "model": "claude-sonnet-4-1m" },
+          { "match": "Claude Opus 4.7 (fast mode)", "model": "claude-opus-4-7-fast" },
+          { "match": "Claude Fable 5.1", "model": "claude-fable-5-1" },
           { "match": "Claude Opus 4.8", "model": "claude-opus-4-8" },
+          { "match": "Claude Fable 5", "model": "claude-fable-5" },
+          { "match": "Claude Opus 5", "model": "claude-opus-5" },
+          { "match": "Claude Sonnet 5", "model": "claude-sonnet-5" },
+          { "match": "DeepSeek V4.1 Flash 1017", "model": "deepseek-v4.1-flash-1017" },
+          { "match": "Gemini 2.5 Flash", "model": "gemini-2.5-flash" },
+          { "match": "Gemini 3 Flash", "model": "gemini-3-flash" },
+          { "match": "Gemini 3 Pro", "model": "gemini-3-pro" },
+          { "match": "Gemini 3.5 Flash", "model": "gemini-3.5-flash" },
+          { "match": "Gemini 3.5 Flash Lite", "model": "gemini-3.5-flash-lite" },
           { "match": "Gemini 3.6 Flash", "model": "gemini-3.6-flash" },
           { "match": "Gemini 3.7 Flash", "model": "gemini-3.7-flash" },
+          { "match": "GLM 5.2", "model": "glm-5.2" },
+          { "match": "GLM 5.3", "model": "glm-5.3" },
+          { "match": "GLM 5.3 Flash", "model": "glm-5.3-flash" },
           { "match": "Kimi K2.7 Code", "model": "kimi-k2.7-code" },
-          { "match": "Kimi K3", "model": "kimi-k3" }
-        ]
-      }
-    },
-    {
-      "id": "cursor-gpt-5-4-fast-pricing",
-      "name": "Cursor GPT-5.4 model pricing",
-      "url": "https://cursor.com/docs/models/gpt-5-4",
-      "kind": "html-table",
-      "output": "overrides",
-      "extract": {
-        "mode": "model-rows",
-        "scope": "tool",
-        "tool": "cursor",
-        "columns": { "model": "Name", "input": "Input", "cache_read": "Cache Read", "output": "Output" },
-        "required_fields": ["input", "cache_read", "output"],
-        "defaults": { "web_search": 0.01 },
-        "rows": [
-          {
-            "match": "GPT-5.4",
-            "model": "gpt-5.4-fast",
-            "token_multipliers": { "input": 2, "cache_read": 2, "output": 2 },
-            "note": "Cursor's GPT-5.4 model page publishes gpt-5.4-fast at 2x the standard token rates. The fixed web-search charge is not multiplied."
-          },
-          {
-            "match": "GPT-5.4",
-            "model": "gpt-5.4-long",
-            "token_multipliers": { "input": 2, "cache_read": 2, "output": 1.5 },
-            "note": "Cursor's GPT-5.4 model page publishes 2x input/cache-read and 1.5x output rates above 272K input tokens."
-          },
-          {
-            "match": "GPT-5.4",
-            "model": "gpt-5.4-fast-long",
-            "token_multipliers": { "input": 4, "cache_read": 4, "output": 3 },
-            "note": "Cursor's GPT-5.4 Fast long-context row combines the published 2x Fast tier with 2x input/cache-read and 1.5x output above 272K. The fixed web-search charge is not multiplied."
-          }
-        ]
-      }
-    },
-    {
-      "id": "cursor-gpt-5-5-fast-pricing",
-      "name": "Cursor GPT-5.5 model pricing",
-      "url": "https://cursor.com/docs/models/gpt-5-5",
-      "kind": "html-table",
-      "output": "overrides",
-      "extract": {
-        "mode": "model-rows",
-        "scope": "tool",
-        "tool": "cursor",
-        "columns": { "model": "Name", "input": "Input", "cache_read": "Cache Read", "output": "Output" },
-        "required_fields": ["input", "cache_read", "output"],
-        "defaults": { "web_search": 0.01 },
-        "rows": [
-          {
-            "match": "GPT-5.5 (Fast Mode)",
-            "model": "gpt-5.5-fast",
-            "note": "Cursor's GPT-5.5 model page publishes gpt-5.5-fast at $12.50 input, $1.25 cache read, and $75 output per MTok. The fixed web-search charge is not multiplied."
-          }
-        ]
-      }
-    },
-    {
-      "id": "cursor-gpt-5-6-luna-fast-pricing",
-      "name": "Cursor GPT-5.6 Luna model pricing",
-      "url": "https://cursor.com/docs/models/gpt-5-6-luna",
-      "kind": "html-table",
-      "output": "overrides",
-      "extract": {
-        "mode": "model-rows",
-        "scope": "tool",
-        "tool": "cursor",
-        "columns": { "model": "Name", "input": "Input", "cache_write": "Cache Write", "cache_read": "Cache Read", "output": "Output" },
-        "required_fields": ["input", "cache_write", "cache_read", "output"],
-        "defaults": { "web_search": 0.01 },
-        "rows": [
-          {
-            "match": "GPT-5.6 Luna (Fast Mode)",
-            "model": "gpt-5.6-luna-fast",
-            "note": "Cursor's GPT-5.6 Luna model page publishes gpt-5.6-luna-fast at 2x the standard token rates. The fixed web-search charge is not multiplied."
-          },
-          {
-            "match": "GPT-5.6 Luna (Long Context (>272k))",
-            "model": "gpt-5.6-luna-long",
-            "note": "Cursor's explicit GPT-5.6 Luna long-context row applies above 272K input tokens."
-          },
-          {
-            "match": "GPT-5.6 Luna (Fast Mode, Long Context (>272k))",
-            "model": "gpt-5.6-luna-fast-long",
-            "note": "Cursor's explicit GPT-5.6 Luna Fast long-context row applies above 272K input tokens. The fixed web-search charge is not multiplied."
-          }
-        ]
-      }
-    },
-    {
-      "id": "cursor-gpt-5-6-sol-fast-pricing",
-      "name": "Cursor GPT-5.6 Sol model pricing",
-      "url": "https://cursor.com/docs/models/gpt-5-6-sol",
-      "kind": "html-table",
-      "output": "overrides",
-      "extract": {
-        "mode": "model-rows",
-        "scope": "tool",
-        "tool": "cursor",
-        "columns": { "model": "Name", "input": "Input", "cache_write": "Cache Write", "cache_read": "Cache Read", "output": "Output" },
-        "required_fields": ["input", "cache_write", "cache_read", "output"],
-        "defaults": { "web_search": 0.01 },
-        "rows": [
-          {
-            "match": "GPT-5.6 Sol (Long Context (>272k))",
-            "model": "gpt-5.6-sol-long-history",
-            "effective_to": "2026-08-21",
-            "set": { "input": 0.00001, "cache_write": 0.0000125, "cache_read": 0.000001, "output": 0.000045 },
-            "note": "Pre-promotion GPT-5.6 Sol long-context rates retain the documented 2x input/cache and 1.5x output relationship to the historical standard schedule."
-          },
-          {
-            "match": "GPT-5.6 Sol (Long Context (>272k))",
-            "model": "gpt-5.6-sol-long",
-            "effective_from": "2026-08-21",
-            "note": "Cursor's explicit GPT-5.6 Sol long-context row applies above 272K input tokens."
-          },
-          {
-            "match": "GPT-5.6 Sol (Fast Mode)",
-            "model": "gpt-5.6-sol-fast-history",
-            "effective_to": "2026-08-21",
-            "set": { "input": 0.00001, "cache_write": 0.0000125, "cache_read": 0.000001, "output": 0.00006 },
-            "note": "Pre-promotion GPT-5.6 Sol Fast rates retain the documented 2x relationship to the historical $5/$6.25/$0.50/$30 standard schedule. The synthetic -history target keeps current Fast variants on the live row after this window."
-          },
-          {
-            "match": "GPT-5.6 Sol (Fast Mode)",
-            "model": "gpt-5.6-sol-fast",
-            "effective_from": "2026-08-21",
-            "note": "Cursor's GPT-5.6 Sol model page publishes gpt-5.6-sol-fast at 2x the current standard token rates. The fixed web-search charge is not multiplied."
-          },
-          {
-            "match": "GPT-5.6 Sol (Fast Mode, Long Context (>272k))",
-            "model": "gpt-5.6-sol-fast-long-history",
-            "effective_to": "2026-08-21",
-            "set": { "input": 0.00002, "cache_write": 0.000025, "cache_read": 0.000002, "output": 0.00009 },
-            "note": "Pre-promotion GPT-5.6 Sol Fast long-context rates combine the documented 2x Fast and long-context relationships with the historical standard schedule."
-          },
-          {
-            "match": "GPT-5.6 Sol (Fast Mode, Long Context (>272k))",
-            "model": "gpt-5.6-sol-fast-long",
-            "effective_from": "2026-08-21",
-            "note": "Cursor's explicit GPT-5.6 Sol Fast long-context row applies above 272K input tokens. The fixed web-search charge is not multiplied."
-          }
-        ]
-      }
-    },
-    {
-      "id": "cursor-gpt-5-6-terra-fast-pricing",
-      "name": "Cursor GPT-5.6 Terra model pricing",
-      "url": "https://cursor.com/docs/models/gpt-5-6-terra",
-      "kind": "html-table",
-      "output": "overrides",
-      "extract": {
-        "mode": "model-rows",
-        "scope": "tool",
-        "tool": "cursor",
-        "columns": { "model": "Name", "input": "Input", "cache_write": "Cache Write", "cache_read": "Cache Read", "output": "Output" },
-        "required_fields": ["input", "cache_write", "cache_read", "output"],
-        "defaults": { "web_search": 0.01 },
-        "rows": [
-          {
-            "match": "GPT-5.6 Terra (Fast Mode)",
-            "model": "gpt-5.6-terra-fast",
-            "note": "Cursor's GPT-5.6 Terra model page publishes gpt-5.6-terra-fast at 2x the standard token rates. The fixed web-search charge is not multiplied."
-          },
-          {
-            "match": "GPT-5.6 Terra (Long Context (>272k))",
-            "model": "gpt-5.6-terra-long",
-            "note": "Cursor's explicit GPT-5.6 Terra long-context row applies above 272K input tokens."
-          },
-          {
-            "match": "GPT-5.6 Terra (Fast Mode, Long Context (>272k))",
-            "model": "gpt-5.6-terra-fast-long",
-            "note": "Cursor's explicit GPT-5.6 Terra Fast long-context row applies above 272K input tokens. The fixed web-search charge is not multiplied."
-          }
+          { "match": "Kimi K3", "model": "kimi-k3" },
+          { "match": "Muse Spark 1.3", "model": "muse-spark-1.3" }
         ]
       }
     },
@@ -851,66 +1008,56 @@
       "effective_from": "2026-06-01",
       "extract": {
         "mode": "model-rows",
+        "price_changes": {
+          "mai-code-2": {
+            "effective_from": "2027-05-17",
+            "before": { "input": 0.0000005, "cache_read": 0.000000025, "output": 0.0000025 },
+            "after": { "input": 0.000001, "cache_read": 0.00000005, "output": 0.000005 }
+          },
+          "mai-code-2-flash": {
+            "effective_from": "2027-05-17",
+            "before": { "input": 0.00000005, "cache_read": 0.000000005, "output": 0.00000025 },
+            "after": { "input": 0.0000001, "cache_read": 0.00000001, "output": 0.0000005 }
+          }
+        },
         "scope": "tool",
         "tool": "copilot",
-        "columns": {
-          "model": "Model",
-          "input": "Input",
-          "cache_read": "Cached input",
-          "cache_write": "Cache write",
-          "output": "Output"
-        },
+        "match_if_present": { "Tier": "Default" },
+        "columns": { "model": "Model", "input": "Input", "cache_read": "Cached input", "cache_write": "Cache write", "output": "Output" },
         "required_fields": ["input", "cache_read", "output"],
         "rows": [
-          { "match": "GPT-4.1", "model": "gpt-4.1" },
-          { "match": "GPT-5 mini", "model": "gpt-5-mini" },
-          { "match": "GPT-5.2", "model": "gpt-5.2" },
-          { "match": "GPT-5.2-Codex", "model": "gpt-5.2-codex" },
+          { "match": "Claude Fable 5.1", "model": "claude-fable-5-1", "effective_from": "2026-09-01" },
+          { "match": "Claude Fable 5.2", "model": "claude-fable-5-2" },
+          { "match": "Claude Haiku 4.5", "model": "claude-haiku-4-5" },
+          { "match": "Claude Haiku 5.5", "model": "claude-haiku-5-5" },
+          { "match": "Claude Opus 4.8", "model": "claude-opus-4-8" },
+          { "match": "Claude Opus 5.5", "model": "claude-opus-5-5", "effective_from": "2026-09-22" },
+          { "match": "Claude Sonnet 4", "model": "claude-sonnet-4" },
+          { "match": "Claude Sonnet 4.6", "model": "claude-sonnet-4-6" },
+          { "match": "Claude Sonnet 5", "model": "claude-sonnet-5" },
+          { "match": "Claude Sonnet 5.5", "model": "claude-sonnet-5-5" },
+          { "match": "Gemini 4 Carbon", "model": "gemini-4-carbon" },
+          { "match": "Gemini 4 Hydrogen", "model": "gemini-4-hydrogen" },
+          { "match": "Gemini 4 Neon", "model": "gemini-4-neon" },
           { "match": "GPT-5.3-Codex", "model": "gpt-5.3-codex" },
-          { "match": "GPT-5.4", "model": "gpt-5.4" },
-          { "match": "GPT-5.4 mini", "model": "gpt-5.4-mini" },
           { "match": "GPT-5.4 nano", "model": "gpt-5.4-nano" },
-          { "match": "GPT-5.5", "model": "gpt-5.5" },
           { "match": "GPT-5.6 Luna", "model": "gpt-5.6-luna" },
           { "match": "GPT-5.6 Sol", "model": "gpt-5.6-sol", "effective_from": "2026-08-21" },
-          { "match": "GPT-5.6 Terra", "model": "gpt-5.6-terra" },
           { "match": "GPT-6 Astra", "model": "gpt-6-astra", "effective_from": "2026-09-04" },
-          { "match": "GPT-6 Sol", "model": "gpt-6-sol", "effective_from": "2026-09-22" },
           { "match": "GPT-6 Luna", "model": "gpt-6-luna", "effective_from": "2026-09-22" },
-          { "match": "Claude Haiku 4.5", "model": "claude-haiku-4-5" },
-          { "match": "Claude Sonnet 4", "model": "claude-sonnet-4" },
-          { "match": "Claude Sonnet 4.5", "model": "claude-sonnet-4-5" },
-          { "match": "Claude Sonnet 4.6", "model": "claude-sonnet-4-6" },
-          { "match": "Claude Opus 4.5", "model": "claude-opus-4-5" },
-          { "match": "Claude Opus 4.6", "model": "claude-opus-4-6" },
-          { "match": "Claude Opus 4.7", "model": "claude-opus-4-7" },
-          { "match": "Claude Opus 4.8", "model": "claude-opus-4-8" },
-          {
-            "match": "Claude Opus 4.8 (fast mode)",
-            "model": "claude-opus-4-8-fast",
-            "note": "Copilot lists fast mode as its own billable model row."
-          },
-          { "match": "Claude Opus 5", "model": "claude-opus-5" },
-          { "match": "Claude Opus 5.5", "model": "claude-opus-5-5", "effective_from": "2026-09-22" },
-          { "match": "Claude Sonnet 5", "model": "claude-sonnet-5" },
-          { "match": "Claude Fable 5.1", "model": "claude-fable-5-1", "effective_from": "2026-09-01" },
-          { "match": "Claude Fable 5", "model": "claude-fable-5" },
-          { "match": "Gemini 2.5 Pro", "model": "gemini-2.5-pro" },
-          { "match": "Gemini 3 Flash", "model": "gemini-3-flash" },
-          { "match": "Gemini 3.1 Pro", "model": "gemini-3.1-pro" },
-          { "match": "Gemini 3.5 Flash", "model": "gemini-3.5-flash" },
-          { "match": "Gemini 3.6 Flash", "model": "gemini-3.6-flash" },
-          { "match": "Gemini 3.7 Flash", "model": "gemini-3.7-flash" },
-          { "match": "Gemini 3.8 Flash", "model": "gemini-3.8-flash", "effective_from": "2026-09-03" },
+          { "match": "GPT-6 Sol", "model": "gpt-6-sol", "effective_from": "2026-09-22" },
+          { "match": "GPT-6.1 Sol", "model": "gpt-6.1-sol" },
+          { "match": "GPT-6.1 Terra", "model": "gpt-6.1-terra" },
+          { "match": "GPT-6.2 Astra", "model": "gpt-6.2-astra" },
+          { "match": "GPT-6.2 Sol", "model": "gpt-6.2-sol" },
+          { "match": "GPT-6.3 Astra", "model": "gpt-6.3-astra" },
           { "match": "Grok 4.5", "model": "grok-4.5" },
-          { "match": "Grok 4.6", "model": "grok-4.6" },
-          { "match": "Grok Code Fast 1", "model": "grok-code-fast-1" },
-          { "match": "MAI-Code-1-Flash", "model": "mai-code-1-flash" },
-          { "match": "MAI-Code-1.1-Flash", "model": "mai-code-1.1-flash" },
-          { "match": "Kimi K2.7 Code", "model": "kimi-k2.7-code" },
+          { "match": "Grok 4.7", "model": "grok-4.7" },
           { "match": "Kimi K3", "model": "kimi-k3" },
-          { "match": "Raptor mini", "model": "raptor-mini" },
-          { "match": "Goldeneye", "model": "goldeneye" }
+          { "match": "Kimi K3.1 Pro", "model": "kimi-k3.1-pro" },
+          { "match": "MAI-Code-1.1-Flash", "model": "mai-code-1.1-flash" },
+          { "match": "MAI Code 2", "model": "mai-code-2" },
+          { "match": "MAI Code 2 Flash", "model": "mai-code-2-flash" }
         ]
       }
     }

@@ -1,0 +1,279 @@
+/* Analysis pages share the same underlined views, small local switches,
+   compact totals and an inline, independently scrollable inspector. */
+.analysis-tabs,
+.analysis-switch,
+.analysis-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.analysis-tabs {
+  gap: clamp(18px, 2.25vw, 34px);
+  border-bottom: 1px solid var(--color-border-soft);
+  margin: -14px 0 20px;
+}
+.analysis-tabs button,
+.analysis-switch button,
+.analysis-link {
+  border: 0;
+  background: none;
+  min-height: 0;
+  padding: 0;
+  color: var(--color-muted);
+  font-weight: 510;
+  white-space: nowrap;
+}
+.analysis-tabs button {
+  height: 42px;
+  border-radius: 0;
+  gap: 8px;
+  padding-inline: 2px;
+}
+.analysis-tabs button[aria-selected="true"],
+.analysis-tabs button[aria-pressed="true"] {
+  color: var(--color-on-surface);
+  box-shadow: inset 0 -2px var(--color-primary);
+}
+.analysis-tabs button[aria-selected="true"] svg,
+.analysis-tabs button[aria-pressed="true"] svg {
+  color: var(--color-primary);
+}
+.analysis-tabs button:hover,
+.analysis-switch button:hover,
+.analysis-link:hover {
+  color: var(--color-primary);
+}
+.analysis-switch {
+  width: fit-content;
+  gap: 1px;
+  border: 1px solid var(--color-border-soft);
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.analysis-switch button {
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  border-radius: var(--radius-sm);
+}
+.analysis-switch button[aria-pressed="true"],
+.analysis-switch button[aria-selected="true"] {
+  color: var(--color-primary);
+  background: var(--color-neutral-hover);
+}
+.analysis-head {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  min-height: 28px;
+}
+.analysis-head h2,
+.analysis-head h3 {
+  margin: 0;
+  letter-spacing: -0.025em;
+  font-weight: 570;
+  font-size: 16px;
+}
+.analysis-head small,
+.analysis-label {
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.analysis-link {
+  color: var(--color-on-surface);
+  font-size: 12px;
+  gap: 5px;
+  padding: 5px 1px;
+}
+.analysis-stats {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 0 0 18px;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+.analysis-stats > div {
+  flex: 1;
+  min-width: 0;
+  padding-inline: clamp(10px, 1.5vw, 26px);
+  display: grid;
+  gap: 5px;
+  align-content: center;
+}
+.analysis-stats > div + div {
+  border-left: 1px solid var(--color-border-soft);
+}
+.analysis-stats > div:first-child {
+  padding-left: 0;
+  flex: 1.2;
+}
+.analysis-stats > div:last-child {
+  padding-right: 0;
+}
+.analysis-stats > div > span,
+.analysis-stats > div > small {
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.analysis-stats > div > strong {
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 1.6vw, 24px);
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+}
+.analysis-stats > div:first-child > strong {
+  color: var(--color-primary);
+}
+.analysis-stats > div > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.analysis-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(348px, 1fr);
+  border-block: 1px solid var(--color-border-soft);
+  min-width: 0;
+}
+.analysis-split > * {
+  min-width: 0;
+}
+.analysis-detail {
+  border-left: 1px solid var(--color-border);
+  padding: 20px clamp(16px, 1.7vw, 30px);
+  background: var(--color-neutral);
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.analysis-detail h3 {
+  font-size: 19px;
+  font-weight: 570;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.analysis-row {
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  border-bottom: 1px solid var(--color-border-row);
+  border-radius: 0;
+  justify-content: start;
+  background: none;
+  text-align: left;
+}
+.analysis-row:hover {
+  background: var(--color-neutral-hover);
+}
+.analysis-row[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  box-shadow: inset 2px 0 var(--color-primary);
+}
+.analysis-row:last-child {
+  border-bottom-color: transparent;
+}
+.analysis-label {
+  display: block;
+  margin-bottom: 5px;
+}
+.analysis-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  background: var(--mark, var(--color-primary));
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.analysis-axis {
+  position: relative;
+  height: 20px;
+  color: var(--color-muted);
+  font: 10px var(--font-ui);
+}
+.analysis-axis span {
+  position: absolute;
+  white-space: nowrap;
+  top: 6px;
+  transform: translateX(-50%);
+}
+.analysis-axis span:first-child {
+  transform: none;
+}
+.analysis-axis span:last-child:not(:first-child) {
+  transform: translateX(-100%);
+}
+.analysis-placeholder {
+  padding: 30px 0;
+  color: var(--color-muted);
+}
+.analytics-table {
+  max-height: var(--list-panel-max-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.analytics-table :is(th, td) {
+  height: 39px;
+  padding-inline: 12px;
+}
+.analytics-table th {
+  background: var(--color-neutral);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.analytics-table .click-row:hover {
+  background-color: var(--color-neutral-hover);
+}
+.analysis-plot {
+  position: relative;
+  min-width: 0;
+}
+.analysis-plot svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.analysis-plot .guide {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.analysis-plot .curve {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.analysis-plot .crosshair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--color-muted-2);
+  pointer-events: none;
+}
+.analysis-plot .marker {
+  position: absolute;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--mark);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--mark) 23%, transparent);
+  border: 2px solid var(--color-surface);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+@media (max-width: 1150px) {
+  .analysis-tabs {
+    gap: 16px;
+  }
+  .analysis-switch button {
+    padding-inline: 7px;
+  }
+}

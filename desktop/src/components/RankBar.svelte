@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { range, scaleLinear, scaleQuantize } from 'd3';
+  import { range, scaleLinear } from 'd3';
 
   export let value = 0;
   export let ariaLabel = 'relative rank';
@@ -7,10 +7,9 @@
 
   const segmentCount = 12;
   const gap = 1;
-  const colorScale = scaleQuantize<string>()
-    .domain([0, 100])
-    .range(['#62a6ff', '#7ebcff', '#f5cf6c', '#ffd60a', '#ff9c48', '#ff5f6d']);
-  const opacityScale = scaleLinear().domain([0, segmentCount - 1]).range([0.78, 1]);
+  const opacityScale = scaleLinear()
+    .domain([0, segmentCount - 1])
+    .range([0.58, 1]);
 
   $: clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
   $: width = compact ? 68 : 84;
@@ -20,8 +19,7 @@
   $: markerX = Math.max(1, Math.min(width - 1, (clamped / 100) * width));
   $: cells = range(segmentCount).map((index) => {
     const active = index < filled;
-    const magnitude = ((index + 1) / segmentCount) * 100;
-    const activeColor = colorScale(magnitude);
+    const activeColor = 'var(--color-secondary)';
 
     return {
       index,
@@ -66,13 +64,13 @@
   .rank-bar {
     display: inline-block;
     width: 84px;
-    height: 12px;
+    height: 9px;
     vertical-align: middle;
   }
 
   .rank-bar.compact {
     width: 68px;
-    height: 10px;
+    height: 7px;
   }
 
   svg {

@@ -17,7 +17,10 @@
   aria-label={`${ariaLabel}: ${Math.round(clamped)}/100`}
   style={`width:${size}px;height:${size}px`}
 >
-  <svg viewBox="0 0 44 44" aria-hidden="true">
+  <svg viewBox="0 0 52 52" aria-hidden="true">
+    <g transform="translate(4 4)">
+    <circle class="dial" cx="22" cy="22" r="23.4" pathLength="100" stroke-dasharray=".42 1.58"/>
+    <circle class="inner" cx="22" cy="22" r="16" pathLength="100" stroke-dasharray={`${clamped} 100`}/>
     <circle class="gauge-track" cx="22" cy="22" r="19" pathLength="100"></circle>
     <circle
       class="gauge-progress"
@@ -27,6 +30,10 @@
       pathLength="100"
       stroke-dasharray={`${clamped} ${100 - clamped}`}
     ></circle>
+    {#if clamped}
+      <circle class="pin" cx="41" cy="22" r="1.75" transform={`rotate(${clamped*3.6} 22 22)`}/>
+    {/if}
+    </g>
   </svg>
   <span class="gauge-center">
     <strong class="mono gauge-grade">{label}</strong>
@@ -55,25 +62,28 @@
     stroke-width: 3;
   }
 
+  .dial {
+    stroke: var(--color-muted-2);
+    stroke-width: 2.6;
+  }
+  .inner {
+    stroke: currentColor;
+    stroke-width: 1.2;
+    opacity: 0.48;
+  }
+  .pin {
+    fill: var(--color-on-surface);
+    stroke: var(--color-surface);
+    stroke-width: 0.9;
+  }
   .gauge-track {
     stroke: var(--color-bar-empty);
   }
 
   .gauge-progress {
+    stroke: currentColor;
     stroke-linecap: round;
     transition: stroke-dasharray var(--motion-slow) var(--ease-standard);
-  }
-
-  .radial-gauge.good .gauge-progress {
-    stroke: var(--color-tertiary);
-  }
-
-  .radial-gauge.warn .gauge-progress {
-    stroke: var(--color-warning);
-  }
-
-  .radial-gauge.bad .gauge-progress {
-    stroke: var(--color-error);
   }
 
   .gauge-center {
@@ -92,15 +102,15 @@
     line-height: 1;
   }
 
-  .radial-gauge.good .gauge-grade {
+  .radial-gauge.good {
     color: var(--color-tertiary);
   }
 
-  .radial-gauge.warn .gauge-grade {
+  .radial-gauge.warn {
     color: var(--color-warning);
   }
 
-  .radial-gauge.bad .gauge-grade {
+  .radial-gauge.bad {
     color: var(--color-error);
   }
 

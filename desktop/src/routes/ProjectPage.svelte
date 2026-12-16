@@ -1,12 +1,15 @@
 <script lang="ts">
   import { ArrowLeft } from '@lucide/svelte';
   import { api } from '../api';
+  import QueryStatus from '../components/QueryStatus.svelte';
+  let loadError = '';
   import Donut from '../charts/Donut.svelte';
   import ActivityPulse from '../components/ActivityPulse.svelte';
   import ActivityCategoryTable from '../components/tables/ActivityCategoryTable.svelte';
   import CountTable from '../components/tables/CountTable.svelte';
   import ModelTable from '../components/tables/ModelTable.svelte';
-  import { count, rankLabel, rankPercent } from '../format';
+  import { count } from '../format';
+  import SessionHistory from '../components/SessionHistory.svelte';
   import ProviderIcon from '../icons/ProviderIcon.svelte';
   import { countUp, staggeredReveal } from '../motion';
   import Panel from '../Panel.svelte';
@@ -25,11 +28,8 @@
   export let backLabel: string;
   export let goBack: () => void;
 
-  const SESSION_PAGE_SIZE = 60;
-
   let data: ProjectPageData | null = null;
   let pageKey = '';
-  let visibleSessions = SESSION_PAGE_SIZE;
 
   $: {
     const key = [
@@ -46,36 +46,16 @@
   }
 
   async function loadPage() {
+    const key = pageKey;
+    loadError = '';
+    data = null;
     try {
       const next = await api.getProjectPage(project.identity);
-      if (next.identity === project.identity) {
+      if (key === pageKey && next.identity === project.identity) {
         data = next;
-        visibleSessions = SESSION_PAGE_SIZE;
       }
-    } catch {
-      // Keep the previous render on transient errors.
-    }
-  }
-
-  $: sessions = data?.sessions ?? [];
-  $: shownSessions = sessions.slice(0, visibleSessions);
-
-  /** Sentinel row action: grow the rendered session window as it scrolls
-   * into view, so long histories never render in one go. */
-  function loadMoreSentinel(node: HTMLElement) {
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        visibleSessions += SESSION_PAGE_SIZE;
-      }
-    });
-    observer.observe(node);
-    return { destroy: () => observer.disconnect() };
-  }
-
-  function handleSessionRowKey(event: KeyboardEvent, key: string) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openSession(key);
+    } catch (error) {
+      if (key === pageKey) loadError = String(error);
     }
   }
 
@@ -170,48 +150,15 @@
       </div>
     </section>
 
-    <Panel title={snapshot.copy.panels.activity_pulse} tone="blue">
-      <ActivityPulse points={data.dashboard.activity_timeline} copy={snapshot.copy} />
-    </Panel>
+    <ActivityPulse series={data.dashboard} copy={snapshot.copy} />
 
     <section class="duo-grid">
       <Panel title={snapshot.copy.metrics.sessions} tone="red" scrollable>
-        <table class="data-table session-table">
-          <thead>
-            <tr>
-              <th>{snapshot.copy.tables.date}</th>
-              <th>{snapshot.copy.tables.tool}</th>
-              <th>{snapshot.copy.tables.cost}</th>
-              <th>{snapshot.copy.tables.calls}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each shownSessions as session (session.key)}
-              <tr
-                class="rank-row click-row"
-                style:--rank-fill={`${rankPercent(session.value)}%`}
-                title={rankLabel(snapshot.copy.timeline.relative_rank, session.value)}
-                tabindex="0"
-                onclick={() => openSession(session.key)}
-                onkeydown={(event) => handleSessionRowKey(event, session.key)}
-              >
-                <td>{session.date}</td>
-                <td class="muted-cell">{session.tool}</td>
-                <td class="money">{session.cost}</td>
-                <td>{count(session.calls)}</td>
-              </tr>
-            {:else}
-              <tr><td colspan="4" class="empty-cell">{snapshot.copy.empty.no_sessions}</td></tr>
-            {/each}
-            {#if visibleSessions < sessions.length}
-              <tr use:loadMoreSentinel><td colspan="4" class="empty-cell">{count(sessions.length - visibleSessions)}+</td></tr>
-            {/if}
-          </tbody>
-        </table>
+        <SessionHistory rows={data.sessions} copy={snapshot.copy} {openSession} scope={pageKey} column="tool"/>
       </Panel>
 
       <Panel title={snapshot.copy.coach.output.title} tone="magenta" scrollable>
-        <CountTable rows={data.output.by_language} copy={snapshot.copy} />
+        <CountTable rows={data.output.by_language} copy={snapshot.copy} valueLabel={snapshot.copy.coach.timeline.ai_loc} />
         {#if data.activity?.hot_files.length}
           <div class="project-hot-files">
             <small>{snapshot.copy.coach.timeline.hot_files}</small>
@@ -311,6 +258,8 @@
       </table>
     </Panel>
   </section>
+{:else}
+  <QueryStatus copy={snapshot.copy} error={loadError} retry={loadPage}/>
 {/if}
 
 <style>
@@ -319,7 +268,7 @@
   }
 
   .project-kpis {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.3fr) repeat(5, minmax(0, 1fr));
   }
 
   .split-switch {

@@ -27,6 +27,8 @@ flowchart TD
     C -->|originator contains codex| D[stream remaining entries]
     D --> E[turn_context updates current model]
     D --> F[response_item buffers tools and bash]
+    D --> J2[event_msg user_message, agent_message or completed message item]
+    J2 --> G
     D --> G[event_msg token_count]
     D --> I[event_msg rate_limits]
     E --> G
@@ -117,13 +119,13 @@ Token usage and optional rate-limit metadata are deserialized independently. A m
 | `cache_creation_input_tokens` | always `0` (OpenAI doesn't expose cache writes) |
 | `reasoning_tokens` | `usage.reasoning_output_tokens` |
 | `model` | most recent model hint from `turn_context`, `token_count.info`, or payload metadata; `"gpt-5"` if none has appeared yet |
-| `speed` | always `Speed::Standard` (Codex has no fast/standard split) |
+| `speed` | always `Speed::Standard`. The parser does not infer a service tier from session settings. |
 
 Model breakdown labels preserve the complete GPT identifier. For example, `gpt-5.6-sol` is displayed as `GPT-5.6 Sol`, and `gpt-5.3-codex-spark` as `GPT-5.3 Codex Spark`. Each suffix segment is title-cased instead of matching a broad prefix, so new GPT variants do not collapse into a generic `GPT-5` label.
 
 **Critical quirk:** OpenAI reports cached tokens **inside** `input_tokens`. The parser subtracts `cached_input_tokens` before pricing or the cache read would be double-billed.
 
-Current bundled OpenAI/Codex cache-read rates are not uniformly 50%: the newly reviewed GPT-5.6 and GPT-6 Astra/Sol/Luna rows, plus current rows such as `gpt-5.3-codex` and `gpt-5.4`, use 10%, while exact older variants can differ, `codex-mini-latest` uses 25%, and rows such as `gpt-4o` can still use 50%. GPT-5.6 and GPT-6 also carry the documented 1.25x cache-write rate. GPT-6 Astra's bundled row is the default tier; requests above 272K input tokens use higher long-context rates that `tokenuse` cannot yet select per call. Archive schemas v9 and v10 repair existing Astra, Sol, and Luna rows only when the stored cost exactly proves the old fallback formula was used. The internal `codex-auto-review` id remains visibly fallback-priced because OpenAI does not publish the reviewer's routed model or token rate; it is not guessed as Astra or Sol. See [Pricing and cache rates](../pricing.md).
+GPT-6.1 Sol and Terra, GPT-6.2 Astra and Sol, and GPT-6.3 Astra charge 5% of input for cache reads. GPT-5.6 and the original GPT-6 models charge 10%. The books use the 30-minute cache-write price of 1.25× input. The default estimate uses the short-context tier. An explicit Fast or Ultrafast model id can select a separate row. Archive versions 9, 10 and 12 correct stored costs only when the old fallback formula and the model's launch date match. The internal `codex-auto-review` id remains visibly fallback-priced because OpenAI does not publish the reviewer's routed model or token rate; it is not guessed as Astra or Sol. See [Pricing and cache rates](../pricing.md).
 
 **Reasoning tokens** are folded into `output_tokens` and priced at the output rate, matching the bundled snapshot schema (which has no separate reasoning rate). They are also preserved in `reasoning_tokens` for future per-rate breakouts.
 
@@ -165,9 +167,9 @@ flowchart LR
 
 ## Coach signals (archive v4 enrichment)
 
-Rollouts launched by `codex exec` (`session_meta.payload.originator == "codex_exec"` or `payload.source == "exec"`) are tagged `interaction_mode = headless`, and the Coach drops them: scripted runs are not interactive practice. `payload.source` is read untyped because newer builds write objects there. The `codex-v8-headless` fingerprint forces existing rollouts back through the parser so archived rows pick up the tag.
+The parser tags rollouts launched by `codex exec` (`session_meta.payload.originator == "codex_exec"` or `payload.source == "exec"`) with `interaction_mode = headless`. Coach excludes these scripted runs from interactive practice. The parser reads `payload.source` as an untyped value because newer builds write objects there.
 
-The parser also consumes four `event_msg` inner types that never produce a `ParsedCall` themselves but enrich the next emitted call (or, for aborts, the previous one):
+These `event_msg` records enrich the next emitted call, except for aborts which mark the previous call. The parser also handles [completed message items](#transcript-capture-archive-v7) from newer rollouts.
 
 ```jsonc
 { "type": "event_msg", "payload": { "type": "user_message", "message": "please fix the tests\n" } }
@@ -179,20 +181,22 @@ The parser also consumes four `event_msg` inner types that never produce a `Pars
 
 | `ParsedCall` field | Source | Notes |
 | --- | --- | --- |
-| `user_message` / `prompt_chars` | `user_message.message` (trimmed) | Truncated to 500 chars for display; `prompt_chars` keeps the full length. Codex session details now show prompts |
-| `response_chars` | sum of `agent_message.message` lengths since the last emitted call | `agent_reasoning` text is deliberately excluded, mirroring Claude thinking blocks; `None` for rounds with no agent message |
-| `elapsed_ms` | `token_count` timestamp − `user_message` timestamp | Dropped when non-positive or ≥ 2 h |
+| `user_message` / `prompt_chars` | `user_message.message` or completed `UserMessage` text (trimmed) | Truncated to 500 chars for display; `prompt_chars` keeps the full length. Codex session details now show prompts |
+| `response_chars` | Total length of `agent_message` and completed `AgentMessage` text since the last emitted call | Excludes reasoning. Rounds without an agent message yield `None` |
+| `elapsed_ms` | `token_count` timestamp minus the latest user message timestamp in either format | Dropped when non-positive or ≥ 2 h |
 | `is_canceled` | `turn_aborted` | Marks the last **emitted** call of the rollout; an abort before any usage was recorded is lost |
-| `code_blocks` | ``` fences in `agent_message` text **plus** added lines (`+`, excluding `+++` headers) of each successful `patch_apply_end` unified diff | Language from fence tag or file extension; merged per call by language; capped at 32 |
+| `code_blocks` | Fenced code in assistant messages from either format and added lines (`+`, excluding `+++` headers) in successful `patch_apply_end` diffs | Language comes from the fence tag or file extension. Blocks are merged by language per call and capped at 32 |
 | `edited_files` | `patch_apply_end.changes` keys, only when `success` | Deduped, capped at 64. Failed patches record nothing |
 
 `apply_patch` function-call arguments are **not** parsed for file paths — `patch_apply_end` carries the authoritative applied result, including files the patch actually touched. Rollouts old enough to lack these events simply leave the enrichment fields `NULL`/empty.
 
-The adapter's fingerprint prefix is `codex-v7-transcripts`; bumping it forces archived rollouts back through the parser after an extraction change. Version 6 re-keyed every call onto lineage-addressed dedup keys (see [Deduplication and forked sessions](#deduplication-and-forked-sessions)) and retires the legacy path-based rows via supersession; version 7 adds transcript capture.
+The adapter's source fingerprint is `codex-v9-completed-messages`. Version 6 introduced [lineage-based deduplication](#deduplication-and-forked-sessions), version 7 captured transcripts, version 8 identified headless sessions and version 9 added completed message items. The next archive sync reprocesses available rollout files. It keeps the existing usage keys and fills missing searchable text. Deleted source files cannot be reconstructed.
 
 ## Transcript capture (archive v7)
 
-Each emitted call also stores its full turn text for Scrollback search: the latest `user_message` text untruncated (unlike the 500-char display field) and the accumulated `agent_message` text since the last emitted call. `agent_reasoning` text stays excluded, mirroring `response_chars` and Claude thinking blocks. The text rides the two archive-only `ParsedCall` fields (`transcript_user` / `transcript_assistant`) into the archive's `transcripts` table during sync and is never loaded back into memory. When the v6 re-keying retires a legacy path-based row, that row's transcript entry is deleted in the same transaction. The `codex-v7-transcripts` fingerprint bump forces the one-time re-parse that backfills full text into existing archives.
+Legacy rollouts provide `event_msg` events named `user_message` and `agent_message`. Newer rollouts use `event_msg` with `payload.type = "item_completed"`. The parser recognises `item.type` values `UserMessage` and `AgentMessage` and reads the `text` or `Text` parts of `item.content` in order. Adjacent copies of the same assistant message in the two formats count once. Reasoning, tool output, images and injected context in raw response items stay outside transcript search.
+
+Each emitted call carries the latest full user message and the assistant messages accumulated since the previous call in `transcript_user` and `transcript_assistant`. Sync writes those fields to `transcripts`. The dashboard loads only the shortened prompt for call details. Full-text queries read excerpts directly from the archive.
 
 ## Known limitations
 

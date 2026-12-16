@@ -1,16 +1,37 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, MutexGuard, OnceLock,
+};
 
 use serde::Serialize;
 use tauri::{Manager, Runtime, State};
 use thiserror::Error;
 use tokenuse::app::App;
 
-pub(crate) type SharedState = Arc<Mutex<DesktopState>>;
+pub(crate) type SharedState = Arc<DesktopState>;
 pub(crate) type CommandResult<T> = Result<T, CommandError>;
 
+#[derive(Default)]
 pub(crate) struct DesktopState {
-    pub(crate) app: App,
-    pub(crate) quitting: bool,
+    // Only blocking workers wait for startup. Close and quit must always be
+    // possible, even before the archive is available or while a query runs.
+    pub(crate) app: OnceLock<Result<Mutex<App>, String>>,
+    quitting: AtomicBool,
+}
+
+impl DesktopState {
+    pub(crate) fn lock_app(&self) -> CommandResult<MutexGuard<'_, App>> {
+        self.app
+            .wait()
+            .as_ref()
+            .map_err(|e| CommandError::Tokenuse(e.clone()))?
+            .lock()
+            .map_err(|_| CommandError::StatePoisoned)
+    }
+
+    pub(crate) fn quitting(&self) -> bool {
+        self.quitting.load(Ordering::Relaxed)
+    }
 }
 
 #[derive(Debug, Error)]
@@ -41,9 +62,9 @@ where
 {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut state = state.lock().map_err(|_| CommandError::StatePoisoned)?;
-        state.app.poll_reload();
-        f(&mut state.app)
+        let mut app = state.lock_app()?;
+        app.poll_reload();
+        tokenuse::ingest::with_project_roots(|| f(&mut app))
     })
     .await
     .map_err(|e| CommandError::Join(e.to_string()))?
@@ -64,9 +85,7 @@ pub(crate) fn unknown(kind: &'static str, value: &str) -> CommandError {
 
 pub(crate) fn mark_quitting<R: Runtime>(app_handle: &tauri::AppHandle<R>) {
     let state = app_handle.state::<SharedState>();
-    if let Ok(mut state) = state.inner().lock() {
-        state.quitting = true;
-    }
+    state.quitting.store(true, Ordering::Relaxed);
     // Join the listener's threads before exit instead of aborting them
     // mid-request; the process teardown would close the socket anyway.
     crate::mcp_http::stop();
@@ -74,9 +93,5 @@ pub(crate) fn mark_quitting<R: Runtime>(app_handle: &tauri::AppHandle<R>) {
 
 pub(crate) fn is_quitting<R: Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
     let state = app_handle.state::<SharedState>();
-    state
-        .inner()
-        .lock()
-        .map(|state| state.quitting)
-        .unwrap_or(true)
+    state.quitting()
 }

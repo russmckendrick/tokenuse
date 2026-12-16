@@ -65,24 +65,56 @@ fn setup_desktop_runtime<R: Runtime>(
     state: SharedState,
 ) -> tauri::Result<()> {
     setup_tray(app)?;
-    apply_saved_desktop_settings(app.handle(), &state);
-    start_mcp_http_if_enabled(&state);
-    spawn_background_monitor(app.handle().clone(), state);
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let result = tauri::async_runtime::spawn_blocking(|| {
+            let startup = runtime::load_startup().map_err(|e| e.to_string())?;
+            Ok(App::with_runtime(
+                startup.source,
+                startup.status,
+                startup.settings,
+                startup.paths,
+                startup.currency_table,
+                startup.initial_refresh_delay,
+                startup.refresh_source,
+            ))
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+        let mut backend = match result {
+            Ok(backend) => backend,
+            Err(error) => {
+                let _ = state.app.set(Err(error));
+                return;
+            }
+        };
+        let main = handle.clone();
+        let ready = state.clone();
+        // Apply native window preferences on the UI thread before answering
+        // the first snapshot. Never expose an interim sample dashboard.
+        if let Err(error) = handle.run_on_main_thread(move || {
+            if ready.quitting() {
+                let _ = ready.app.set(Err(copy::copy().actions.quit_app.clone()));
+                return;
+            }
+            apply_saved_desktop_settings(&main, &mut backend);
+            start_mcp_http_if_enabled(&mut backend);
+            let _ = ready.app.set(Ok(Mutex::new(backend)));
+            spawn_background_monitor(main, ready);
+        }) {
+            let _ = state.app.set(Err(error.to_string()));
+        }
+    });
     Ok(())
 }
 
-fn start_mcp_http_if_enabled(state: &SharedState) {
-    let mcp = match state.lock() {
-        Ok(state) => state.app.settings.mcp.clone(),
-        Err(_) => return,
-    };
+fn start_mcp_http_if_enabled(app: &mut App) {
+    let mcp = &app.settings.mcp;
     if !mcp.http_enabled {
         return;
     }
     if let Err(e) = mcp_http::start(mcp.http_port) {
-        if let Ok(mut state) = state.lock() {
-            state.app.status = Some(AppStatus::new(e.to_string(), StatusTone::Warning));
-        }
+        app.status = Some(AppStatus::new(e.to_string(), StatusTone::Warning));
     }
 }
 
@@ -316,12 +348,8 @@ fn clamp(value: f64, min: f64, max: f64) -> f64 {
     }
 }
 
-fn apply_saved_desktop_settings<R: Runtime>(app_handle: &AppHandle<R>, state: &SharedState) {
-    let settings = match state.lock() {
-        Ok(state) => state.app.settings.desktop.clone(),
-        Err(_) => return,
-    };
-
+fn apply_saved_desktop_settings<R: Runtime>(app_handle: &AppHandle<R>, app: &mut App) {
+    let settings = &app.settings.desktop;
     let mut notices = Vec::new();
     if let Err(e) = sync_open_at_login(app_handle, settings.open_at_login) {
         notices.push(e.to_string());
@@ -331,9 +359,7 @@ fn apply_saved_desktop_settings<R: Runtime>(app_handle: &AppHandle<R>, state: &S
     }
 
     if !notices.is_empty() {
-        if let Ok(mut state) = state.lock() {
-            state.app.status = Some(AppStatus::new(notices.join(" · "), StatusTone::Warning));
-        }
+        app.status = Some(AppStatus::new(notices.join(" · "), StatusTone::Warning));
     }
 }
 
@@ -396,15 +422,14 @@ fn spawn_background_monitor<R: Runtime>(app_handle: AppHandle<R>, state: SharedS
         std::thread::sleep(Duration::from_secs(3));
 
         let alerts = {
-            let mut state = match state.lock() {
-                Ok(state) => state,
-                Err(_) => return,
-            };
-            if state.quitting {
+            if state.quitting() {
                 return;
             }
-            state.app.poll_reload();
-            state.app.take_background_alerts()
+            let Ok(mut app) = state.lock_app() else {
+                return;
+            };
+            app.poll_reload();
+            app.take_background_alerts()
         };
 
         for alert in alerts {
@@ -486,6 +511,7 @@ mod tests {
             Period::Today,
             Tool::All,
             &ProjectFilter::All,
+            &tokenuse::app::ModelFilter::All,
             SortMode::Spend,
         );
         let snapshot = tray_snapshot(&app);
@@ -502,20 +528,7 @@ mod tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = color_eyre::install();
-    let startup = runtime::load_startup().expect("load tokenuse startup data");
-    let app = App::with_runtime(
-        startup.source,
-        startup.status,
-        startup.settings,
-        startup.paths,
-        startup.currency_table,
-        startup.initial_refresh_delay,
-        startup.refresh_source,
-    );
-    let shared_state = Arc::new(Mutex::new(DesktopState {
-        app,
-        quitting: false,
-    }));
+    let shared_state = Arc::new(DesktopState::default());
     let monitor_state = shared_state.clone();
 
     tauri::Builder::default()
@@ -568,6 +581,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
+            commands::poll_state,
+            commands::get_dashboard,
             commands::get_tray_snapshot,
             commands::open_main_window,
             commands::hide_tray_popover,
@@ -580,9 +595,11 @@ pub fn run() {
             commands::get_model_catalog,
             commands::get_tool_page,
             commands::get_project_index,
+            commands::get_session_index,
             commands::get_project_page,
             commands::get_model_page,
             commands::get_analytics,
+            commands::get_flow,
             commands::get_graph,
             commands::get_coach,
             commands::get_coach_timeline,
@@ -611,6 +628,7 @@ pub fn run() {
             commands::set_codex_session_cookie,
             commands::clear_codex_session_cookie,
             commands::get_doctor,
+            commands::get_transcript_index,
             commands::search_transcripts,
             commands::set_report_dir,
             commands::report_projects,

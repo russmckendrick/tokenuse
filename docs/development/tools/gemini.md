@@ -72,7 +72,7 @@ One `ParsedCall` is emitted for each Gemini/model message with both `tokens` and
 | `model` | message `model` |
 | `timestamp` | message `timestamp`, falling back to session `startTime` |
 
-Gemini reports cached tokens inside the input total, so the parser subtracts cached input before pricing while still preserving the cache-read bucket. Current bundled Gemini 2.5 Pro pricing uses a 10% cache-read rate for prompts up to 200k tokens. See [Pricing and cache rates](../pricing.md).
+Gemini reports cached tokens inside the input total, so the parser subtracts cached input before pricing while still preserving the cache-read bucket. Gemini 4 Carbon, Hydrogen and Neon read cached tokens at 5% of input. From December 1, 2026, Google routes Gemini 2.5 Pro to 3.8 Flash and Gemini 2.5 Flash to 3.5 Flash-Lite. From December 15, [Argon requests route to Carbon](https://aistudio.google.com/docs/changelog.md) at Carbon rates. The Gemini tool scope applies these rates by call date. See [Pricing and cache rates](../pricing.md).
 
 ## Tools / bash extraction
 

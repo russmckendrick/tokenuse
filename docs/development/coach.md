@@ -24,15 +24,15 @@ tokens' parsers emit one `ParsedCall` per assistant API round; the reference eva
 
 User think-time between turns is `think_gap_ms` (next turn start − next turn latency − current turn end), used by flow scoring and speed-accept.
 
-`src/coach/signals.rs` gates rule denominators per tool so "no signal" never reads as "clean" (or as a finding). Claude Code and Codex support cancellation, file references, cache reads, and conversational sessions. Cursor supports file references and conversational sessions, but remains outside cache-read and cancellation denominators. The per-tool signal matrices live in `docs/development/tools/<name>.md`.
+`src/coach/signals.rs` gates rule denominators per tool so "no signal" never reads as "clean" (or as a finding). Claude Code and Codex support cancellation, file references, cache reads, and conversational sessions. Grok Build supports file references and conversational sessions, but remains outside cache-read and cancellation denominators. The per-tool signal matrices live in `docs/development/tools/<name>.md`.
 
-Archive v5 adds interaction, token, and timestamp provenance. Coach accepts only `timestamp_quality == exact` for timing-sensitive analysis: flow, think gaps, slow response, pace, late-night/weekend work, speed-accept, activity blocks/calendar, weekly score buckets, and language-over-time. Cursor store/tracking/transcript session or file timestamps remain available to normal period attribution and call listings, but never create artificial Coach timing. Pre-v5 non-Cursor timestamped rows migrate as exact.
+Archive v5 adds interaction, token, and timestamp provenance. Coach accepts only `timestamp_quality == exact` for timing-sensitive analysis: flow, think gaps, slow response, pace, late-night/weekend work, speed-accept, activity blocks/calendar, weekly score buckets, and language-over-time. Grok Build store/tracking/transcript session or file timestamps remain available to normal period attribution and call listings, but never create artificial Coach timing. Pre-v5 non-Grok Build timestamped rows migrate as exact.
 
 ## Practice scores (`src/coach/score.rs`)
 
 - Severity penalties: high = 12, medium = 7, low = 3, applied once per **triggered** rule — occurrence counts do not move the score.
 - `score = max(0, round(100 · (1 − penalty / (rules_in_group × 12))))` per group.
-- Weekly series: calls bucketed by local ISO week, the full rule set re-run per bucket. WoW compares the last two weekly scores; MoM compares the mean of the last 4 weeks against weeks 5–8 back. Fewer buckets → "–". The trailing 12 weekly scores per group ship in the payload as `trend` for the report-card sparklines.
+- Weekly trends use up to 12 active local ISO weeks, oldest first. Only these weeks need separate rule runs. The overall score still uses all selected calls. The desktop matches each group's `trend` to the Mondays in `trend_weeks`. WoW compares the final two scores and MoM compares the mean of the latest four against weeks five through eight. Unavailable comparisons display “–”.
 - Composite grade: `composite_score` is the rules-weighted mean of the group scores — `round(Σ(score·rules_in_group) / 28)` — so a group carries the share of the overall grade its rules hold in the catalog. `grade_id` maps any 0–100 score to a letter id: A+ ≥ 97, A ≥ 90, B+ ≥ 85, B ≥ 80, C ≥ 70, D ≥ 60, else F (copy maps ids to letters via `coach.report.grade_labels`). The composite plus its grade ship as `CoachData.overall`; each group also carries its own `grade_id`.
 
 ## Rule catalog (28 rules, `src/coach/rules/`)
@@ -76,7 +76,7 @@ Groups: prompt-quality 8, session-hygiene 10, code-review 5, tool-mastery 5. Use
 - **runaway-agent-loops** raises the per-turn tool threshold from 15 to 40: tokens' turns aggregate full agentic CLI loops where 15+ tool calls is routine.
 - **slow-responses** raises the latency threshold from 30s to 5 minutes for the same reason — a turn spans the whole agentic run, and 300s matches the flow score's slowest latency band.
 - **mcp-tool-bloat** implements the documented semantics (distinct tools per session); the reference's DSL referenced a nonexistent field and could never fire.
-- **premium-waste** merges the reference's `premium-waste` and `premium-for-lookup-questions`, and derives "premium" from tokens' own tool-aware pricing lookup (output rate ≥ $10/M tokens) instead of a hardcoded model-tier table. Cursor therefore uses Cursor-scoped first-party prices rather than the global fallback.
+- **premium-waste** merges the reference's `premium-waste` and `premium-for-lookup-questions`, and derives "premium" from tokens' own tool-aware pricing lookup (output rate ≥ $10/M tokens) instead of a hardcoded model-tier table. Grok Build therefore uses tool-specific first-party prices rather than the global fallback.
 - **model-overreliance** groups by the shared canonical model identity. Thinking, effort, and Fast suffixes do not count as separate model diversity; the displayed winning model still uses the registry label.
 - **verbose-prompt-no-compression** drops the "compression skill installed" exemption (no installed-skills signal) and matches filler words on the stored 500-char prompt prefix.
 - Regex patterns are reimplemented as word-boundary phrase matching in `src/coach/text.rs` (no regex dependency); semantics match, including quirks such as `\btest\b` not matching "tests".

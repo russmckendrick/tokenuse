@@ -705,8 +705,10 @@
     const rankedAnchors = [...sceneNodes]
       .filter((node) => anchor(node.kind))
       .sort((left, right) => right.value - left.value || left.label.localeCompare(right.label));
+    const ranks=new Map<string,number>();
     for (const node of rankedAnchors) {
-      const sameKindRank = rankedAnchors.filter((candidate) => candidate.kind === node.kind).indexOf(node);
+      const sameKindRank=ranks.get(node.kind)??0;
+      ranks.set(node.kind,sameKindRank+1);
       const limit = node.kind === 'tool' ? 5 : sceneNodes.length > 32 ? 5 : 7;
       if (sameKindRank < limit) persistentLabelIds.add(node.id);
     }
@@ -830,6 +832,10 @@
     if (!graph || !sceneNodes.length) return;
     const focusId = selectedId ?? hoveredId;
     const neighborhood = focusedNeighborhood();
+    // Keep all connected geometry, but reserve text for the strongest neighbours.
+    const labelIds = neighborhood.size>10
+      ? new Set(sceneNodes.filter(n=>neighborhood.has(n.id)).sort((a,b)=>b.value-a.value).slice(0,9).map(n=>n.id))
+      : neighborhood;
     for (const node of sceneNodes) {
       const visual = nodeVisuals.get(node.id);
       if (!visual) continue;
@@ -841,7 +847,7 @@
       visual.bodyMaterial.emissiveIntensity = selected ? 0.48 : hovered ? 0.32 : anchor(node.kind) ? 0.18 : 0.08;
       visual.halo.visible = selected || hovered;
       visual.haloMaterial.opacity = selected ? 0.82 : hovered ? 0.56 : 0;
-      visual.label.visible = focusId ? related : persistentLabelIds.has(node.id);
+      visual.label.visible = focusId ? selected || hovered || labelIds.has(node.id) : persistentLabelIds.has(node.id);
       visual.labelMaterial.opacity = related ? 1 : 0.12;
       if (visual.iconMaterial) visual.iconMaterial.opacity = related ? 0.96 : 0.12;
     }

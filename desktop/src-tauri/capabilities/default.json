@@ -4,6 +4,7 @@
   "windows": ["main", "tray-popover"],
   "permissions": [
     "core:default",
+    "core:window:allow-set-theme",
     "dialog:default",
     "notification:default",
     "autostart:allow-enable",

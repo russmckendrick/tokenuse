@@ -148,6 +148,18 @@ impl CurrencyFormatter {
         &self.code
     }
 
+    pub(crate) fn display_units(&self) -> (f64, String, u8) {
+        (
+            self.rate,
+            self.with_prefix(""),
+            if zero_decimal_currency(&self.code) {
+                0
+            } else {
+                2
+            },
+        )
+    }
+
     pub fn is_usd(&self) -> bool {
         self.code == config::DEFAULT_CURRENCY
     }

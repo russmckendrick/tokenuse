@@ -4,21 +4,25 @@ import type {
   CoachData,
   CoachTimelineDay,
   DesktopSnapshot,
+  DashboardData,
   DesktopUpdateDownloadEvent,
   DesktopUpdateMetadata,
   DoctorReport,
+  Flow,
   GraphData,
   GraphMetricId,
-  ModelCatalogEntry,
+  ModelIndex,
   ModelPageData,
   PeriodId,
-  ProjectIndexRow,
+  ProjectIndex,
   ProjectOption,
   ProjectPageData,
   ReportFormatId,
   ReportResponse,
   ScrollbackResults,
+  TranscriptBucket,
   SessionDetailView,
+  SessionIndex,
   SortId,
   ToolPageData,
   TraySnapshot,
@@ -26,6 +30,8 @@ import type {
 } from './types';
 
 export const api = {
+  poll: () => invoke<Pick<DesktopSnapshot,'status'|'status_tone'|'data_generation'|'mcp_http'>>('poll_state'),
+  dashboard: () => invoke<DashboardData>('get_dashboard'),
   snapshot: () => invoke<DesktopSnapshot>('get_snapshot'),
   traySnapshot: () => invoke<TraySnapshot>('get_tray_snapshot'),
   openMainWindow: () => invoke<void>('open_main_window'),
@@ -38,12 +44,14 @@ export const api = {
   setPlanPrice: (tool: string, price: number | null) =>
     invoke<DesktopSnapshot>('set_plan_price', { tool, price }),
   getModelCatalog: (period: PeriodId) =>
-    invoke<ModelCatalogEntry[]>('get_model_catalog', { period }),
+    invoke<ModelIndex>('get_model_catalog', { period }),
   getToolPage: (tool: ToolId) => invoke<ToolPageData>('get_tool_page', { tool }),
-  getProjectIndex: () => invoke<ProjectIndexRow[]>('get_project_index'),
+  getProjectIndex: () => invoke<ProjectIndex>('get_project_index'),
+  getSessionIndex: () => invoke<SessionIndex | null>('get_session_index'),
   getProjectPage: (identity: string) => invoke<ProjectPageData>('get_project_page', { identity }),
   getModelPage: (canonicalId: string) => invoke<ModelPageData>('get_model_page', { canonicalId }),
   getAnalytics: (period: PeriodId) => invoke<AnalyticsData>('get_analytics', { period }),
+  getFlow: () => invoke<Flow>('get_flow'),
   getGraph: (metric: GraphMetricId) => invoke<GraphData>('get_graph', { metric }),
   getCoach: (period: PeriodId) => invoke<CoachData>('get_coach', { period }),
   setCoachPromptIgnored: (promptKey: string, ignored: boolean, period: PeriodId) =>
@@ -54,6 +62,7 @@ export const api = {
     invoke<CoachTimelineDay | null>('get_coach_timeline', { day }),
   getSessionDetail: (key: string) =>
     invoke<SessionDetailView | null>('get_session_detail', { key }),
+  getTranscriptIndex: () => invoke<TranscriptBucket[]>('get_transcript_index'),
   searchTranscripts: (args: {
     query: string;
     project?: string | null;

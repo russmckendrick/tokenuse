@@ -10,8 +10,6 @@
   export let tone = 'cyan';
   export let copy: CopyDeck;
 
-  $: buckets = section.usage.buckets;
-  $: hasUsage = section.usage.calls > 0 || buckets.some((bucket) => bucket > 0);
   $: modelRows = section.models.slice(0, 3);
 
   function count(value: number) {
@@ -41,7 +39,7 @@
   <div class="usage-console" use:staggeredReveal={{ selector: '.console-pulse, .console-stats div, .console-row', y: 3, stagger: 0.012 }}>
     <div class="console-head">
       <div class="console-pulse">
-        <UsageActivityChart {buckets} active={hasUsage} {tone} ariaLabel={`${section.tool} ${copy.tray.hours_24} ${copy.timeline.pulse}`} />
+        <UsageActivityChart {copy} usage={section.usage} {tone} ariaLabel={`${section.tool} ${copy.tray.hours_24} ${copy.timeline.pulse}`} />
       </div>
 
       <div class="console-stats">
@@ -136,7 +134,7 @@
   }
 
   .console-pulse {
-    min-height: 64px;
+    min-height: 130px;
     min-width: 0;
   }
 
@@ -148,8 +146,8 @@
 
   .console-stats div {
     min-width: 0;
-    border: 1px solid var(--color-border-row);
-    padding: 6px 7px;
+    border-left: 1px solid var(--color-border-row);
+    padding: 6px 14px;
     display: grid;
     align-content: center;
     gap: 1px;

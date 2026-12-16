@@ -1,127 +1,202 @@
 <script lang="ts">
-  import { arc, pie } from 'd3';
+  import { arc, pie, type PieArcDatum } from 'd3';
+  import { browseRows } from '../lib/chartMath';
+  import { count } from '../format';
   import type { ShareMetric } from '../types';
   import { providerColor, seriesColor, toolColor } from './colors';
-
-  export let rows: ShareMetric[] = [];
-  export let centerLabel = '';
-  export let colorBy: 'provider' | 'tool' | 'series' = 'series';
-  export let ariaLabel = '';
-  export let emptyLabel = '';
-
-  const SIZE = 132;
-  const RADIUS = SIZE / 2;
-
-  function color(row: ShareMetric, index: number): string {
-    if (colorBy === 'provider') return providerColor(row.key);
-    if (colorBy === 'tool') return toolColor(row.key, index);
-    return seriesColor(index);
-  }
-
-  $: slices = pie<ShareMetric>()
-    .value((row) => Math.max(0, row.share))
-    .sort(null)(rows.filter((row) => row.share > 0));
-  $: shape = arc<d3.PieArcDatum<ShareMetric>>()
-    .innerRadius(RADIUS - 16)
-    .outerRadius(RADIUS - 2)
-    .cornerRadius(3)
+  let {
+    rows,
+    centerLabel = '',
+    colorBy = 'series',
+    ariaLabel = '',
+    emptyLabel = '',
+    callsLabel = ''
+  }: {
+    rows: ShareMetric[];
+    centerLabel?: string;
+    colorBy?: 'provider' | 'tool' | 'series';
+    ariaLabel?: string;
+    emptyLabel?: string;
+    callsLabel?: string;
+  } = $props();
+  let pinned = $state(''),
+    preview = $state('');
+  const focus = $derived(
+    rows.find((r) => r.key === (preview || pinned)) ?? rows.find((r) => r.share > 0) ?? rows[0]
+  );
+  const parts = $derived(
+    pie<ShareMetric>()
+      .value((r) => Math.max(0, r.share))
+      .sort(null)(rows)
+      .filter((s) => s.value > 0)
+  );
+  const uid = $props.id();
+  const shape = arc<PieArcDatum<ShareMetric>>()
+    .innerRadius(75)
+    .outerRadius(94)
+    .cornerRadius(2.5)
     .padAngle(0.012);
+  function color(r: ShareMetric, i: number) {
+    return colorBy === 'provider'
+      ? providerColor(r.key)
+      : colorBy === 'tool'
+        ? toolColor(r.key, i)
+        : seriesColor(i);
+  }
+  function pct(r: ShareMetric) {
+    return (r.share / 10).toLocaleString(undefined, { maximumFractionDigits: 1 }) + '%';
+  }
 </script>
-
-<div class="donut" role="img" aria-label={ariaLabel}>
-  {#if slices.length}
-    <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE}>
-    <g transform={`translate(${RADIUS} ${RADIUS})`}>
-      {#each slices as slice}
-        <path d={shape(slice) ?? ''} fill={color(slice.data, slice.index)} />
-      {/each}
-    </g>
-    <text x={RADIUS} y={RADIUS + 4} text-anchor="middle" class="center-label">{centerLabel}</text>
-    </svg>
-
-    <div class="legend">
-      {#each rows as row, index}
-        <div class="legend-row">
-          <i style={`background:${color(row, index)}`} aria-hidden="true"></i>
-          <span class="legend-label">{row.label}</span>
-          <span class="mono legend-cost">{row.cost}</span>
-          <span class="mono legend-share">{(row.share / 10).toFixed(row.share >= 100 ? 0 : 1)}%</span>
-        </div>
+<section class="ring" class:large={!!callsLabel} aria-label={ariaLabel}>
+  {#if rows.length}
+    <div class="circle">
+      <svg viewBox="-108 -108 216 216" role="img" aria-label={ariaLabel}>
+        <defs>
+          <radialGradient id={uid} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="94">
+            {#each [75,79,83,87,91] as r}
+              <stop offset={r/94} stop-color="var(--color-surface)" stop-opacity=".6"/>
+              <stop offset={(r+1)/94} stop-color="var(--color-surface)" stop-opacity=".05"/>
+            {/each}
+            <stop offset="1" stop-color="var(--color-surface)" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <g fill="none" stroke="var(--color-muted-2)" transform="rotate(-90)">
+          <circle r="102" pathLength="100" stroke-width="3" stroke-dasharray=".10 .90" opacity=".55"/>
+          <circle r="103" pathLength="100" stroke-width="6" stroke-dasharray=".16 9.84"/>
+        </g>
+        <circle r="84" fill="none" stroke="var(--color-bar-empty)" stroke-width="18"/>
+        {#each parts as part,i}
+          {@const active=part.data.key===focus.key}
+          <g transform={active?'scale(1.04)':'scale(1)'}>
+          <path d={shape(part)??''} fill={color(part.data,part.index)} opacity={active?1:.62}
+            role="button" tabindex="-1" aria-label={part.data.label}
+            onpointerenter={()=>preview=part.data.key} onpointerleave={()=>preview=''}
+            onclick={()=>pinned=part.data.key} onkeydown={e=>{if(e.key==='Enter')pinned=part.data.key}}>
+            <title>{part.data.label} · {pct(part.data)} · {part.data.cost}</title>
+          </path>
+          <path d={shape(part)??''} fill={`url(#${uid})`} pointer-events="none"/>
+          </g>
+        {/each}
+      </svg>
+      <div class="center">
+        <small>{centerLabel}</small><strong class="mono">{pct(focus)}</strong>
+        <span>{focus.label}</span>
+      </div>
+    </div>
+    <div class="entries">
+      {#each rows as row,i}
+        <button class="analysis-row" aria-pressed={focus.key===row.key} style:--mark={color(row,i)}
+          onclick={e=>{pinned=row.key;e.currentTarget.focus({preventScroll:true})}} onkeydown={browseRows}
+          onpointerenter={()=>preview=row.key} onpointerleave={()=>preview=''} title={row.label}>
+          <i class="analysis-mark"></i><span>{row.label}</span>
+          {#if callsLabel}<small>{count(row.calls)} {callsLabel}</small>{/if}
+          <b class="mono">{row.cost}</b><span class="mono">{pct(row)}</span>
+        </button>
       {/each}
     </div>
   {:else}
-    <div class="chart-empty">{emptyLabel}</div>
+    <div class="analysis-placeholder">{emptyLabel}</div>
   {/if}
-</div>
-
+</section>
 <style>
-  .donut {
+  .ring {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: 34% minmax(0, 1fr);
+    gap: 14px;
     align-items: center;
-    gap: var(--space-xl);
+    min-height: 188px;
   }
-
-  .chart-empty {
-    grid-column: 1 / -1;
-    min-height: 132px;
-    display: grid;
-    place-items: center;
-    color: var(--color-muted-2);
-    font-family: var(--font-ui);
-    font-size: 12px;
+  .large {
+    grid-template-columns: 34% minmax(0, 1fr);
+    gap: 30px;
+    min-height: 320px;
+    padding-block: 18px;
   }
-
+  .circle {
+    position: relative;
+    max-width: 200px;
+    width: 100%;
+    justify-self: center;
+  }
+  .large .circle {
+    max-width: 352px;
+  }
   svg {
     display: block;
+    width: 100%;
   }
-
-  .center-label {
-    fill: var(--color-on-surface);
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 14px;
-    font-weight: 700;
+  path {
+    cursor: pointer;
   }
-
-  .legend {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
+  g,
+  path {
+    transition:
+      opacity var(--motion-fast),
+      transform var(--motion-fast);
   }
-
-  .legend-row {
+  .center {
+    position: absolute;
+    inset: 0;
     display: grid;
-    grid-template-columns: 8px minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: var(--space-md);
-    font-family: var(--font-ui);
+    align-content: center;
+    justify-items: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+  small,
+  .mono:last-child {
+    font-size: 11px;
+    color: var(--color-muted);
+  }
+  .center span {
     font-size: 12px;
-    color: var(--color-on-surface);
+    max-width: 68%;
   }
-
-  .legend-row i {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
+  strong {
+    font-size: clamp(16px, 1.5vw, 24px);
+    font-weight: 560;
+    letter-spacing: -0.04em;
   }
-
-  .legend-label {
+  .large strong {
+    font-size: clamp(24px, 3vw, 44px);
+  }
+  .large .center span {
+    font-size: 14px;
+  }
+  button {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto 48px;
+    gap: 8px;
+    min-height: 42px;
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .large button {
+    grid-template-columns: 8px minmax(0, 1fr) auto minmax(110px, 0.8fr) 60px;
+    gap: 14px;
+    font-size: 14px;
+    min-height: 58px;
+    padding-inline: 18px;
+  }
+  b {
+    font-weight: 520;
+  }
+  .mono {
+    text-align: right;
+  }
+  span {
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
-
-  .legend-cost {
-    color: var(--color-warning);
-    font-size: 12px;
-  }
-
-  .legend-share {
-    color: var(--color-muted-2);
-    font-size: 11px;
-    min-width: 42px;
-    text-align: right;
+  @media (max-width: 1150px) {
+    .large button {
+      gap: 8px;
+      font-size: 12px;
+      padding: 10px;
+    }
+    .large {
+      gap: 16px;
+    }
   }
 </style>

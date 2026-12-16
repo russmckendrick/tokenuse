@@ -4,14 +4,16 @@
   height: 100vh;
   min-height: 100vh;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  --rail: var(--sidebar-width);
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-rows: 57px minmax(0, 1fr) 32px;
   background: var(--color-surface);
   color: var(--color-on-surface);
   transition: grid-template-columns var(--motion-base) var(--ease-standard);
 }
 
 .app-shell.sidebar-collapsed {
-  grid-template-columns: var(--sidebar-width-collapsed) minmax(0, 1fr);
+  --rail: var(--sidebar-width-collapsed);
 }
 
 .app-shell.is-busy {
@@ -146,7 +148,8 @@
 
 .content {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  position:relative;
   min-width: 0;
   min-height: 0;
   background: var(--color-surface);
@@ -216,7 +219,10 @@
   border-left: 1px solid var(--color-border-soft);
 }
 
+.page-scroll.overview {padding:0}
 .page-scroll {
+  grid-row:2;
+  min-width:0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -619,7 +625,7 @@
 }
 
 .project-filter:hover strong {
-  color: #ffffff;
+  color: var(--color-on-surface);
 }
 
 .project-filter:hover::after {
@@ -731,6 +737,7 @@ th {
 /* Status bar */
 
 .status-bar {
+  grid-column:1/-1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -806,4 +813,49 @@ th {
 
 .source-pill.sample i {
   background: var(--color-warning);
+}
+
+.startup-bars {
+  height:48px;
+  display:flex;
+  align-items:flex-end;
+  gap:4px;
+}
+.startup-bars i {
+  width:7px;
+  height:100%;
+  border-radius:1px;
+  background:linear-gradient(var(--trace-warm), var(--trace-coral));
+  transform-origin:bottom;
+  animation:pulse-bars 1.2s ease-in-out infinite;
+}
+.startup-bars i:nth-child(1) {height:50%}
+.startup-bars i:nth-child(2) {height:72%; animation-delay:.10s}
+.startup-bars i:nth-child(3) {animation-delay:.20s}
+.startup-bars i:nth-child(4) {height:78%; animation-delay:.30s}
+@keyframes pulse-bars {
+  50% {transform:scaleY(.55); opacity:.6}
+}
+
+.progress {
+  position:absolute;
+  z-index:60;
+  top:0;
+  left:0;
+  width:100%;
+  height:2px;
+  overflow:hidden;
+  pointer-events:none;
+}
+.progress::before {
+  content:'';
+  display:block;
+  width:40%;
+  height:100%;
+  background:var(--color-primary);
+  animation:progress 1.1s ease-in-out infinite;
+}
+@keyframes progress {
+  from {transform:translateX(-100%)}
+  to {transform:translateX(250%)}
 }

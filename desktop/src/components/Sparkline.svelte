@@ -1,104 +1,77 @@
 <script lang="ts">
-  import { area, curveMonotoneX, line, scaleLinear } from 'd3';
+  import Contours from '../charts/Contours.svelte';
+  import { ridgeY } from '../charts/landscape';
   import { gradeTone, type CoachTone } from '../lib/coachTone';
+  import { ticks, chartDate } from '../lib/chartMath';
+  import PlotCursor from '../charts/PlotCursor.svelte';
 
-  export let values: number[] = [];
-  export let ariaLabel = '';
-  export let height = 34;
-  // Practice-score trends follow the grade curve; flow trends pass flowTone.
-  export let toneFor: (score: number) => CoachTone = gradeTone;
-
-  const WIDTH = 200;
-  const INSET = 3;
-
-  $: clamped = values.map((v) => Math.max(0, Math.min(100, Number.isFinite(v) ? v : 0)));
-  $: x = scaleLinear()
-    .domain([0, Math.max(clamped.length - 1, 1)])
-    .range([INSET, WIDTH - INSET]);
-  $: y = scaleLinear().domain([0, 100]).range([height - INSET, INSET]);
-  $: linePath =
-    clamped.length === 1
-      ? `M${INSET},${y(clamped[0])}L${WIDTH - INSET},${y(clamped[0])}`
-      : line<number>()
-          .x((_, i) => x(i))
-          .y((v) => y(v))
-          .curve(curveMonotoneX)(clamped) ?? '';
-  $: areaPath =
-    clamped.length === 1
-      ? `M${INSET},${height - INSET}L${INSET},${y(clamped[0])}L${WIDTH - INSET},${y(clamped[0])}L${WIDTH - INSET},${height - INSET}Z`
-      : area<number>()
-          .x((_, i) => x(i))
-          .y0(height - INSET)
-          .y1((v) => y(v))
-          .curve(curveMonotoneX)(clamped) ?? '';
-  $: last = clamped[clamped.length - 1] ?? 0;
-  $: lastX = clamped.length === 1 ? WIDTH / 2 : x(clamped.length - 1);
-  // Tone of the most recent point.
-  $: tone = toneFor(last);
+  let {
+    values,
+    dates,
+    ariaLabel,
+    detail,
+    toneFor = gradeTone
+  }: {
+    values: number[];
+    dates: string[];
+    ariaLabel: string;
+    detail?: (index: number) => string;
+    toneFor?: (score: number) => CoachTone;
+  } = $props();
+  const colors = { good: 'var(--color-tertiary)', warn: 'var(--color-warning)', bad: 'var(--color-error)' };
+  let pinned = $state(-1),
+    hover = $state<number | null>(null),
+    width = $state(320);
+  const selected = $derived(values[pinned] === undefined ? values.length - 1 : pinned);
+  const active = $derived(hover !== null && values[hover] !== undefined ? hover : selected);
+  const grade = $derived(toneFor(values[values.length - 1]));
+  const tone = $derived(colors[grade]);
+  const x = (i: number) => ((i + 0.5) / values.length) * 100;
+  const y = (v: number) => ridgeY(v, 100);
+  const date = (i: number, short = false) =>
+    dates[i] ? chartDate(dates[i], short) : String(i + 1) + ' / ' + values.length;
+  const describe = (i: number) => date(i) + ' · ' + (detail?.(i) ?? values[i] + '/100');
 </script>
 
-{#if clamped.length > 0}
-  <svg
-    class={`sparkline ${tone}`}
-    viewBox={`0 0 ${WIDTH} ${height}`}
-    preserveAspectRatio="none"
-    role="img"
-    aria-label={ariaLabel}
-  >
-    <line class="spark-baseline" x1={INSET} x2={WIDTH - INSET} y1={height - INSET} y2={height - INSET}
-    ></line>
-    <path class="spark-area" d={areaPath}></path>
-    <path class="spark-line" d={linePath}></path>
-    <circle class="spark-dot" cx={lastX} cy={y(last)} r="2.5"></circle>
-  </svg>
+{#if values.length}
+  <div class="readout"><span>{ariaLabel}</span><strong class="mono">{date(active)} · {values[active]}/100</strong></div>
+  <div class="analysis-plot" bind:clientWidth={width} style:--mark={tone}>
+    <Contours {values} maximum={100} ramp={grade==='good'?'flow':grade==='bad'?'orchid':'pulse'}/>
+    <span class="crosshair" style:left={x(active)+'%'}></span>
+    <span class="marker" style:left={x(active)+'%'} style:top={y(values[active])+'%'}></span>
+    <PlotCursor length={values.length} {selected} label={ariaLabel} {describe}
+      select={i=>pinned=i} preview={i=>hover=i} />
+  </div>
+  {#if values.length>1 && dates.length}
+    <div class="analysis-axis">{#each ticks(values.length,width) as i}
+      <span style:left={x(i)+'%'}>{date(i,true)}</span>
+    {/each}</div>
+  {/if}
+  {#if detail}<p>{detail(active)}</p>{/if}
 {/if}
 
 <style>
-  svg {
-    display: block;
-    width: 100%;
+  .readout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    color: var(--color-muted);
+    font-size: 11px;
+    margin: 12px 0 6px;
   }
-
-  .spark-baseline {
-    stroke: var(--chart-grid);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
+  strong {
+    color: var(--color-on-surface);
+    font-size: 12px;
+    font-weight: 550;
   }
-
-  .spark-area {
-    opacity: 0.14;
+  .analysis-plot {
+    height: clamp(126px, 16vh, 196px);
   }
-
-  .spark-line {
-    fill: none;
-    stroke-width: 2;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .sparkline.good .spark-area,
-  .sparkline.good .spark-dot {
-    fill: var(--color-tertiary);
-  }
-
-  .sparkline.good .spark-line {
-    stroke: var(--color-tertiary);
-  }
-
-  .sparkline.warn .spark-area,
-  .sparkline.warn .spark-dot {
-    fill: var(--color-warning);
-  }
-
-  .sparkline.warn .spark-line {
-    stroke: var(--color-warning);
-  }
-
-  .sparkline.bad .spark-area,
-  .sparkline.bad .spark-dot {
-    fill: var(--color-error);
-  }
-
-  .sparkline.bad .spark-line {
-    stroke: var(--color-error);
+  p {
+    font-size: 12px;
+    color: var(--color-muted);
+    margin: 10px 0 0;
   }
 </style>

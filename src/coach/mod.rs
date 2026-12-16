@@ -130,6 +130,92 @@ fn count_rows(rows: Vec<(String, u64)>, cap: usize) -> Vec<crate::data::CountMet
         .collect()
 }
 
+/// Project detail needs output and activity, without running the entire
+/// practice assessment, weekly history, setup scan or calendar.
+pub(crate) fn project_metrics(
+    calls: &[&ParsedCall],
+    ctx: &CoachContext<'_>,
+    period: Period,
+    now: DateTime<Local>,
+) -> (
+    crate::data::OutputSummary,
+    Vec<crate::data::CoachProjectActivity>,
+) {
+    // Dashboard-consistent short labels: the same period-filtered peer set
+    // `build_dashboard` uses, so names join across pages.
+    let project_labels =
+        crate::ingest::projects::project_label_lookup(calls.iter().map(|c| c.project.as_str()));
+    let output_stats = output::output_stats(ctx);
+    let trend = count_rows(
+        output::trend_rows(&output_stats, period, now)
+            .into_iter()
+            .rev()
+            .collect(),
+        usize::MAX,
+    );
+    let uncovered: Vec<&'static str> = output_stats
+        .uncovered_tools
+        .iter()
+        .map(|t| crate::ingest::projects::tool_short_label(t))
+        .collect();
+    let output = crate::data::OutputSummary {
+        total_loc: leak(format_count(output_stats.total_loc)),
+        by_language: count_rows(output_stats.by_language, MAX_LIST_ROWS),
+        by_day: count_rows(
+            output_stats
+                .by_day
+                .into_iter()
+                .rev()
+                .map(|(day, loc)| (day.format("%Y-%m-%d").to_string(), loc))
+                .collect(),
+            usize::MAX,
+        ),
+        trend,
+        by_project: count_rows(
+            output_stats
+                .by_project
+                .into_iter()
+                .map(|(project, loc)| {
+                    (
+                        crate::ingest::projects::project_label(&project_labels, &project),
+                        loc,
+                    )
+                })
+                .collect(),
+            MAX_LIST_ROWS,
+        ),
+        by_model: count_rows(output_stats.by_model, MAX_LIST_ROWS),
+        uncovered_tools: if uncovered.is_empty() {
+            ""
+        } else {
+            leak(uncovered.join(", "))
+        },
+    };
+
+    let project_rows = projects::project_activity(ctx)
+        .into_iter()
+        .map(|row| crate::data::CoachProjectActivity {
+            name: leak(crate::ingest::projects::project_label(
+                &project_labels,
+                &row.identity,
+            )),
+            active_hours: leak(format_hours(row.active_minutes)),
+            turns: row.turns,
+            languages: count_rows(row.languages, MAX_PROJECT_LANGUAGES),
+            hot_files: row
+                .hot_files
+                .into_iter()
+                .take(MAX_PROJECT_HOT_FILES)
+                .map(|(path, _)| leak(path))
+                .collect(),
+            days_id: row.days_id,
+            time_id: row.time_id,
+        })
+        .collect();
+
+    (output, project_rows)
+}
+
 /// Build the full Coach page payload. `calls` is period-filtered and drives
 /// every panel except the activity calendar; `calendar_calls` carries the
 /// same tool/project filters but ignores the period, because the calendar
@@ -152,12 +238,8 @@ pub fn coach_data(
         .collect();
     let (calls, calendar_calls) = (calls.as_slice(), calendar_calls.as_slice());
     let ctx = CoachContext::new(calls).with_ignored_prompts(ignored_prompts);
-    // Dashboard-consistent short labels: the same period-filtered peer set
-    // `build_dashboard` uses, so names join across pages.
-    let project_labels =
-        crate::ingest::projects::project_label_lookup(calls.iter().map(|c| c.project.as_str()));
     let outcomes = rules::run_rules(&ctx);
-    let weekly = score::weekly_group_scores(calls);
+    let (weekly, trend_weeks) = score::weekly_group_scores(calls);
     let groups = score::group_scores(&outcomes, &weekly);
 
     let overall_score = score::composite_score(&groups);
@@ -260,79 +342,19 @@ pub fn coach_data(
         alert_ids: pace_stats.alerts.iter().map(|a| a.id()).collect(),
     };
 
-    let output_stats = output::output_stats(&ctx);
-    let trend = count_rows(
-        output::trend_rows(&output_stats, period, now)
-            .into_iter()
-            .rev()
-            .collect(),
-        usize::MAX,
-    );
-    let uncovered: Vec<&'static str> = output_stats
-        .uncovered_tools
-        .iter()
-        .map(|t| crate::ingest::projects::tool_short_label(t))
-        .collect();
-    let output = crate::data::OutputSummary {
-        total_loc: leak(format_count(output_stats.total_loc)),
-        by_language: count_rows(output_stats.by_language, MAX_LIST_ROWS),
-        by_day: count_rows(
-            output_stats
-                .by_day
-                .into_iter()
-                .rev()
-                .map(|(day, loc)| (day.format("%Y-%m-%d").to_string(), loc))
-                .collect(),
-            usize::MAX,
-        ),
-        trend,
-        by_project: count_rows(
-            output_stats
-                .by_project
-                .into_iter()
-                .map(|(project, loc)| {
-                    (
-                        crate::ingest::projects::project_label(&project_labels, &project),
-                        loc,
-                    )
-                })
-                .collect(),
-            MAX_LIST_ROWS,
-        ),
-        by_model: count_rows(output_stats.by_model, MAX_LIST_ROWS),
-        uncovered_tools: if uncovered.is_empty() {
-            ""
-        } else {
-            leak(uncovered.join(", "))
-        },
-    };
+    let (output, project_rows) = project_metrics(calls, &ctx, period, now);
 
-    let project_rows = projects::project_activity(&ctx)
-        .into_iter()
-        .map(|row| crate::data::CoachProjectActivity {
-            name: leak(crate::ingest::projects::project_label(
-                &project_labels,
-                &row.identity,
-            )),
-            active_hours: leak(format_hours(row.active_minutes)),
-            turns: row.turns,
-            languages: count_rows(row.languages, MAX_PROJECT_LANGUAGES),
-            hot_files: row
-                .hot_files
-                .into_iter()
-                .take(MAX_PROJECT_HOT_FILES)
-                .map(|(path, _)| leak(path))
-                .collect(),
-            days_id: row.days_id,
-            time_id: row.time_id,
-        })
-        .collect();
-
-    let calendar_ctx = CoachContext::new(calendar_calls);
+    // All time uses the same ordered inputs for scoring and the calendar.
+    let same_context = calls.len() == calendar_calls.len()
+        && calls
+            .iter()
+            .zip(calendar_calls)
+            .all(|(a, b)| std::ptr::eq(*a, *b));
+    let calendar_ctx = (!same_context).then(|| CoachContext::new(calendar_calls));
     let today = now.date_naive();
     let (period_start, period_end) = period.day_bounds(today);
     let timeline_grid = timeline::daily_turn_counts(
-        &calendar_ctx.sessions,
+        &calendar_ctx.as_ref().unwrap_or(&ctx).sessions,
         timeline::grid_window_days(period),
         today,
     )
@@ -345,6 +367,7 @@ pub fn coach_data(
     .collect();
 
     crate::data::CoachData {
+        trend_weeks,
         overall,
         practice_groups,
         findings,

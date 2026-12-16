@@ -398,6 +398,7 @@ mod tests {
         assert!(empty.contains(copy().timeline.no_activity.as_str()));
 
         data.activity_timeline = vec![ActivityMetric {
+            cost_usd: None,
             label: "<only & bucket>",
             cost: "$0.00",
             calls: 0,

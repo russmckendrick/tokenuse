@@ -8,7 +8,7 @@
 //! last week vs the one before; MoM is the mean of the last 4 weeks vs the
 //! mean of weeks 5-8 back.
 
-use chrono::{Datelike, Local};
+use chrono::{Local, Weekday};
 
 use super::rules::{self, RuleGroup, RuleOutcome};
 use super::CoachContext;
@@ -49,32 +49,40 @@ pub fn score_for(outcomes: &[&RuleOutcome], group: RuleGroup) -> u64 {
 
 /// Weekly per-group scores: bucket calls by local ISO week, run the full
 /// rule set per bucket, score each group. Buckets are ordered oldest-first.
-pub fn weekly_group_scores(calls: &[&ParsedCall]) -> Vec<[u64; 4]> {
-    let mut buckets: std::collections::BTreeMap<i64, Vec<&ParsedCall>> =
+pub fn weekly_group_scores(calls: &[&ParsedCall]) -> (Vec<[u64; 4]>, Vec<String>) {
+    let mut buckets: std::collections::BTreeMap<chrono::NaiveDate, Vec<&ParsedCall>> =
         std::collections::BTreeMap::new();
     for call in calls {
         let Some(ts) = super::exact_timestamp(call) else {
             continue;
         };
-        let iso = ts.with_timezone(&Local).iso_week();
-        let key = i64::from(iso.year()) * 53 + i64::from(iso.week());
+        let key = ts
+            .with_timezone(&Local)
+            .date_naive()
+            .week(Weekday::Mon)
+            .first_day();
         buckets.entry(key).or_default().push(call);
     }
 
+    // Only the trailing 12 active weeks feed the chart and the most recent
+    // eight feed the comparisons. Avoid running all rules on unused weeks.
+    let skip = buckets.len().saturating_sub(MAX_TREND_WEEKS);
     buckets
-        .into_values()
-        .map(|bucket| {
+        .into_iter()
+        .skip(skip)
+        .map(|(week, bucket)| {
             let ctx = CoachContext::new(&bucket);
             let outcomes = rules::run_rules(&ctx);
             let refs: Vec<&RuleOutcome> = outcomes.iter().collect();
-            [
+            let scores = [
                 score_for(&refs, RuleGroup::PromptQuality),
                 score_for(&refs, RuleGroup::SessionHygiene),
                 score_for(&refs, RuleGroup::CodeReview),
                 score_for(&refs, RuleGroup::ToolMastery),
-            ]
+            ];
+            (scores, week.to_string())
         })
-        .collect()
+        .unzip()
 }
 
 /// Rules-weighted mean of the group scores: a group carries the share of the
@@ -209,6 +217,26 @@ mod tests {
         let refs = [&escalated];
         // Code-review has 5 rules -> max 60; penalty 12 -> 100*(1-0.2)=80.
         assert_eq!(score_for(&refs, RuleGroup::CodeReview), 80);
+    }
+
+    #[test]
+    fn weekly_labels_follow_the_last_twelve_active_local_weeks() {
+        use chrono::TimeZone;
+        let calls: Vec<_> = (0..14)
+            .rev()
+            .map(|week| {
+                let mut call = crate::coach::testutil::call("a", 0, "test");
+                let start = Local.with_ymd_and_hms(2025, 12, 30, 12, 0, 0).unwrap();
+                call.timestamp = Some((start + chrono::Duration::weeks(week * 2)).to_utc());
+                call
+            })
+            .collect();
+        let (scores, dates) = weekly_group_scores(&calls.iter().collect::<Vec<_>>());
+        assert_eq!(scores.len(), MAX_TREND_WEEKS);
+        assert_eq!(dates.len(), scores.len());
+        assert_eq!(dates[0], "2026-01-26");
+        assert_eq!(dates[1], "2026-02-09");
+        assert_eq!(dates.last().unwrap(), "2026-06-29");
     }
 
     #[test]

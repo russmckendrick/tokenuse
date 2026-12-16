@@ -17,6 +17,7 @@
     GraphStats
   } from '../types';
 
+  export let light=false;
   export let snapshot: DesktopSnapshot;
   export let openProjectPage: (identity: string | null, label: string) => Promise<void>;
   export let openModelPage: (id: string, label: string) => Promise<void>;
@@ -50,6 +51,7 @@
     }, [])
   );
   $: visibleNodes = currentData?.nodes.filter((node) => visibleIds.has(node.id)) ?? [];
+  $: leaders = [...visibleNodes].sort((a,b)=>metricValue(b.stats)-metricValue(a.stats)).slice(0,6);
   $: selectedNode = state.selectedId
     ? visibleNodes.find((node) => node.id === state.selectedId) ?? null
     : null;
@@ -339,6 +341,7 @@
         {:else if state.error && !currentData}
           <div class="graph-state error-state">{snapshot.copy.graph.load_error}</div>
         {:else if currentData && visibleNodes.length}
+          {#key light}
           <RelationshipGraph
             bind:this={graphComponent}
             nodes={visibleNodes}
@@ -351,6 +354,7 @@
             {selectNode}
             saveCamera={saveGraphCamera}
           />
+          {/key}
         {:else}
           <div class="graph-state">{snapshot.copy.graph.empty}</div>
         {/if}
@@ -411,6 +415,19 @@
               <div><dt>{snapshot.copy.graph.visible_links}</dt><dd>{count(visibleEdges.length)}</dd></div>
               <div><dt>{snapshot.copy.graph.weighted_by}</dt><dd>{metricLabel()}</dd></div>
             </dl>
+            {#if leaders.length}
+              <h3>{snapshot.copy.graph.visible_entities} · {metricLabel()}</h3>
+              <div class="relationship-list">
+                {#each leaders as node (node.id)}
+                  <button type="button" title={node.label} onclick={()=>{selectNode(node.id);graphComponent?.focus(node.id)}}>
+                    <i class="relationship-rank" style:width={(100*metricValue(node.stats)/(metricValue(leaders[0].stats)||1))+'%'}></i>
+                    <span class={`kind-dot kind-${node.kind}`} aria-hidden="true"></span>
+                    <span class="relationship-name"><strong>{node.label}</strong><small>{kindLabel(node.kind)}</small></span>
+                    <span class="relationship-value mono">{metricDisplay(node.stats)}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/if}
       </aside>
@@ -817,8 +834,8 @@
     right: auto;
     bottom: 0;
     left: 0;
-    height: 1px;
-    background: var(--color-primary);
+    height: 2px;
+    background: var(--color-secondary);
     opacity: 0.62;
     pointer-events: none;
   }
@@ -852,10 +869,8 @@
   }
 
   .inspector-empty {
-    min-height: 240px;
     display: flex;
     flex-direction: column;
-    justify-content: center;
   }
 
   .inspector-empty p {

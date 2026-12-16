@@ -832,7 +832,7 @@ fn usage_tool_color(tool: &str) -> Color {
     match tool {
         "Codex" => theme::PRIMARY,
         "Claude Code" => theme::MAGENTA,
-        "Cursor" => theme::BLUE,
+        label if label == copy().tools.cursor => theme::BLUE,
         "Copilot" => theme::GREEN,
         "Gemini" => theme::CYAN,
         _ => theme::CYAN,

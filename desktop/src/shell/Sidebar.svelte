@@ -1,200 +1,164 @@
 <script lang="ts">
   import {
-    Boxes,
-    ChartLine,
-    FolderGit2,
+    Activity,
+    ChartNoAxesColumn,
+    ChevronDown,
+    Folder,
+    Grid3X3,
     HeartPulse,
-    LayoutDashboard,
-    PanelLeftClose,
-    PanelLeftOpen,
-    Share2,
+    History,
+    Layers,
     Settings,
     TextSearch,
+    Waypoints,
     Wrench
   } from '@lucide/svelte';
   import ProviderIcon from '../icons/ProviderIcon.svelte';
-  import type { CopyDeck, OptionItem, ToolId } from '../types';
-  import type { Route, RouteToolId } from '../lib/router.svelte';
+  import type { DesktopSnapshot } from '../types';
+  import { groups, type Route, type RouteToolId } from '../lib/router.svelte';
 
-  export let copy: CopyDeck;
+  export let snapshot: DesktopSnapshot;
   export let route: Route;
-  export let tools: OptionItem<ToolId>[];
-  export let usageOrder: string[];
   export let collapsed: boolean;
   export let navigate: (route: Route) => void;
-  export let toggleCollapsed: () => void;
 
-  function isActive(page: Route['page']) {
-    return route.page === page;
-  }
-
-  $: toolEntries = tools
-    .filter((tool) => tool.value !== 'all')
-    .sort((left, right) => {
-      const leftRank = usageOrder.indexOf(left.label);
-      const rightRank = usageOrder.indexOf(right.label);
-      const leftOrder = leftRank === -1 ? Number.MAX_SAFE_INTEGER : leftRank;
-      const rightOrder = rightRank === -1 ? Number.MAX_SAFE_INTEGER : rightRank;
-      return leftOrder - rightOrder || left.label.localeCompare(right.label);
-    });
+  const icons = {
+    overview: Activity,
+    analytics: ChartNoAxesColumn,
+    coach: HeartPulse,
+    projects: Folder,
+    models: Layers,
+    tools: Wrench,
+    trace: Waypoints,
+    matrix: Grid3X3,
+    sessions: History,
+    scrollback: TextSearch
+  };
+  let expanded = false;
+  $: if (route.page === 'tools') expanded = true;
+  $: copy = snapshot.copy;
+  $: counts = new Map(snapshot.usage.sections.map((s) => [s.tool, s.usage.calls]));
+  $: tools = snapshot.tools
+    .filter((t) => t.value !== 'all')
+    .sort((a, b) => (counts.get(b.label) ?? 0) - (counts.get(a.label) ?? 0) || a.label.localeCompare(b.label));
 </script>
 
 <aside class="sidebar" class:collapsed aria-label={copy.desktop.nav_aria}>
-  <div class="sidebar-brand">
-    <svg class="brand-bars" viewBox="0 0 440 560" aria-hidden="true">
-      <defs>
-        <linearGradient id="sidebar-bar-gradient" x1="0" y1="0" x2="0" y2="560" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#ffc06a" />
-          <stop offset="45%" stop-color="#ff9a4d" />
-          <stop offset="100%" stop-color="#f26a3d" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="280" width="80" height="280" rx="16" fill="url(#sidebar-bar-gradient)" />
-      <rect x="120" y="160" width="80" height="400" rx="16" fill="url(#sidebar-bar-gradient)" />
-      <rect x="240" y="0" width="80" height="560" rx="16" fill="url(#sidebar-bar-gradient)" />
-      <rect x="360" y="120" width="80" height="440" rx="16" fill="url(#sidebar-bar-gradient)" />
-    </svg>
-    {#if !collapsed}
-      <span class="sidebar-title">{copy.brand.name}</span>
-    {/if}
-  </div>
-
   <nav class="sidebar-nav" aria-label={copy.desktop.nav_aria}>
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('overview')}
-      aria-current={isActive('overview') ? 'page' : undefined}
-      title={copy.nav.overview}
-      onclick={() => navigate({ page: 'overview' })}
-    >
-      <LayoutDashboard size={16} />
-      {#if !collapsed}<span>{copy.nav.overview}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('analytics')}
-      aria-current={isActive('analytics') ? 'page' : undefined}
-      title={copy.nav.analytics}
-      onclick={() => navigate({ page: 'analytics' })}
-    >
-      <ChartLine size={16} />
-      {#if !collapsed}<span>{copy.nav.analytics}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('graph')}
-      aria-current={isActive('graph') ? 'page' : undefined}
-      title={copy.nav.graph}
-      onclick={() => navigate({ page: 'graph' })}
-    >
-      <Share2 size={16} />
-      {#if !collapsed}<span>{copy.nav.graph}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('coach')}
-      aria-current={isActive('coach') ? 'page' : undefined}
-      title={copy.nav.coach}
-      onclick={() => navigate({ page: 'coach' })}
-    >
-      <HeartPulse size={16} />
-      {#if !collapsed}<span>{copy.nav.coach}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('scrollback')}
-      aria-current={isActive('scrollback') ? 'page' : undefined}
-      title={copy.nav.scrollback}
-      onclick={() => navigate({ page: 'scrollback' })}
-    >
-      <TextSearch size={16} />
-      {#if !collapsed}<span>{copy.nav.scrollback}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('models')}
-      aria-current={isActive('models') ? 'page' : undefined}
-      title={copy.nav.models}
-      onclick={() => navigate({ page: 'models' })}
-    >
-      <Boxes size={16} />
-      {#if !collapsed}<span>{copy.nav.models}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('projects')}
-      aria-current={isActive('projects') ? 'page' : undefined}
-      title={copy.nav.projects}
-      onclick={() => navigate({ page: 'projects' })}
-    >
-      <FolderGit2 size={16} />
-      {#if !collapsed}<span>{copy.nav.projects}</span>{/if}
-    </button>
-
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={route.page === 'tools' && route.tool === undefined}
-      aria-current={route.page === 'tools' && route.tool === undefined ? 'page' : undefined}
-      title={copy.nav.tools}
-      onclick={() => navigate({ page: 'tools' })}
-    >
-      <Wrench size={16} />
-      {#if !collapsed}<span>{copy.nav.tools}</span>{/if}
-    </button>
-
-    {#each toolEntries as tool}
-      <button
-        type="button"
-        class="sidebar-item"
-        class:active={route.page === 'tools' && route.tool === tool.value}
-        aria-current={route.page === 'tools' && route.tool === tool.value ? 'page' : undefined}
-        title={tool.label}
-        onclick={() => navigate({ page: 'tools', tool: tool.value as RouteToolId })}
-      >
-        <ProviderIcon id={tool.value} kind="tool" size={16} />
-        {#if !collapsed}<span>{tool.label}</span>{/if}
-      </button>
+    {#each Object.entries(groups) as [group, pages]}
+      <div class="group" aria-label={copy.desktop[group]}>
+        {#if !collapsed}<h2>{copy.desktop[group]}</h2>{/if}
+        {#each pages as page}
+          {@const active = page === route.page && !route.tool || page === 'sessions' && route.page === 'session'}
+          {@const label = copy.desktop[page] ?? copy.nav[page]}
+          <div class="nav-row">
+            <button class="sidebar-item" class:active aria-current={active ? 'page' : undefined}
+              title={label} aria-label={label} onclick={() => navigate({ page })}>
+              <svelte:component this={icons[page]} size={16} />
+              {#if !collapsed}<span>{label}</span>{/if}
+            </button>
+            {#if page === 'tools' && !collapsed}
+              <button class="disclose" title={copy.desktop.tools_toggle} aria-expanded={expanded}
+                onclick={() => expanded = !expanded}><ChevronDown size={14} /></button>
+            {/if}
+          </div>
+          {#if page === 'tools' && expanded}
+            {#each tools as tool}
+              {@const activeTool = route.page === 'tools' && route.tool === tool.value}
+              <button class="sidebar-item tool" class:active={activeTool} title={tool.label}
+                aria-label={tool.label} aria-current={activeTool ? 'page' : undefined}
+                onclick={() => navigate({ page:'tools', tool:tool.value as RouteToolId })}>
+                <ProviderIcon kind="tool" id={tool.value} size={15}/>
+                {#if !collapsed}
+                  <span>{tool.label}</span><small class="mono">{(counts.get(tool.label) ?? 0).toLocaleString()}</small>
+                {/if}
+              </button>
+            {/each}
+          {/if}
+        {/each}
+      </div>
     {/each}
   </nav>
-
   <div class="sidebar-foot">
-    <button
-      type="button"
-      class="sidebar-item"
-      class:active={isActive('config')}
-      aria-current={isActive('config') ? 'page' : undefined}
-      title={copy.nav.config}
-      onclick={() => navigate({ page: 'config' })}
-    >
-      <Settings size={16} />
-      {#if !collapsed}<span>{copy.nav.config}</span>{/if}
-    </button>
-    <button
-      type="button"
-      class="sidebar-item"
-      title={collapsed ? copy.desktop.expand_sidebar : copy.desktop.collapse_sidebar}
-      onclick={toggleCollapsed}
-    >
-      {#if collapsed}
-        <PanelLeftOpen size={16} />
-      {:else}
-        <PanelLeftClose size={16} />
-        <span>{copy.desktop.collapse_sidebar}</span>
-      {/if}
+    <button class="sidebar-item" class:active={route.page === 'config'} title={copy.desktop.config}
+      aria-label={copy.desktop.config} onclick={() => navigate({page:'config'})}>
+      <Settings size={16}/>{#if !collapsed}{copy.desktop.config}{/if}
     </button>
   </div>
 </aside>
+
+<style>
+  .sidebar {
+    background: var(--color-neutral);
+    padding: 0 8px 12px;
+  }
+  .sidebar-nav {
+    gap: 20px;
+    padding: 21px 0 12px;
+  }
+  h2 {
+    font-size: 10px;
+    line-height: 15px;
+    text-transform: uppercase;
+    letter-spacing: 0.11em;
+    color: var(--color-muted-2);
+    margin: 0 10px 6px;
+    font-weight: 600;
+  }
+  .nav-row {
+    position: relative;
+  }
+  .sidebar-item {
+    color: color-mix(in srgb, var(--color-muted), var(--color-on-surface) 30%);
+    margin: 1px 0;
+  }
+  .sidebar-item:hover,
+  .disclose:hover {
+    background: var(--color-neutral-hover);
+  }
+  .sidebar-item.active {
+    color: var(--color-primary);
+    background: linear-gradient(
+      100deg,
+      color-mix(in srgb, currentColor 13%, transparent),
+      color-mix(in srgb, currentColor 4%, transparent)
+    );
+  }
+  .disclose {
+    position: absolute;
+    right: 2px;
+    top: 4px;
+    min-height: 26px;
+    padding: 4px;
+    background: none;
+    border: none;
+    color: var(--color-muted);
+  }
+  .disclose[aria-expanded='false'] :global(svg) {
+    transform: rotate(-90deg);
+  }
+  .tool {
+    padding-left: 19px;
+    font-size: 12px;
+    min-height: 29px;
+    gap: 7px;
+  }
+  small {
+    margin-left: auto;
+    color: var(--color-muted-2);
+    font-size: 10px;
+  }
+  .collapsed .group + .group {
+    border-top: 1px solid var(--color-border-soft);
+    padding-top: 9px;
+  }
+  .collapsed .sidebar-nav {
+    gap: 8px;
+  }
+  @media (max-height: 790px) {
+    .sidebar-nav {
+      gap: 14px;
+      padding-top: 14px;
+    }
+  }
+</style>

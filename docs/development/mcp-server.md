@@ -1,6 +1,6 @@
 # MCP Server
 
-`tokenuse` ships a read-only [Model Context Protocol](https://modelcontextprotocol.io) server so LLM clients (Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP) can ask about local AI-coding spend without reading the raw session logs themselves. It exposes the same numbers as the scriptable CLI summaries — nothing leaves the machine, and there are no platform API keys, proxies, or telemetry involved.
+`tokenuse` ships a read-only [Model Context Protocol](https://modelcontextprotocol.io) server so LLM clients (Claude Code, Claude Desktop, Grok Build, and anything else that speaks MCP) can ask about local AI-coding spend without reading the raw session logs themselves. It exposes the same numbers as the scriptable CLI summaries — nothing leaves the machine, and there are no platform API keys, proxies, or telemetry involved.
 
 The server has **one dispatcher and two transports**:
 
@@ -14,7 +14,7 @@ flowchart LR
     subgraph Clients
         CC[Claude Code]
         CD[Claude Desktop]
-        CU[Cursor]
+        CU[Grok Build]
         CURL[curl / scripts]
     end
 

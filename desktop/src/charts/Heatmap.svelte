@@ -1,102 +1,157 @@
 <script lang="ts">
-  export let matrix: number[][] = [];
-  export let dayLabels: string[] = [];
-  export let ariaLabel = '';
-  export let emptyLabel = '';
-
-  const CELL = 18;
-  const GAP = 1;
-  const LABEL_W = 34;
-  const LABEL_H = 14;
-
-  $: hours = matrix[0]?.length ?? 24;
-  $: width = LABEL_W + hours * (CELL + GAP);
-  $: height = LABEL_H + matrix.length * (CELL + GAP);
-  $: max = matrix.reduce(
-    (outer, row) => row.reduce((inner, cell) => Math.max(inner, cell), outer),
-    0
+  import Contours from './Contours.svelte';
+  import { ridgeY } from './landscape';
+  import { count } from '../format';
+  import type { CopyDeck } from '../types';
+  let { matrix, copy, coach = false }: { matrix: number[][]; copy: CopyDeck; coach?: boolean } = $props();
+  const labels = $derived(copy.export.calendar_weekdays as string[]);
+  const t = $derived(copy.coach.timeline),
+    d = $derived(copy.desktop);
+  const values = $derived(matrix.flat());
+  const max = $derived(Math.max(...values, 0));
+  const peak = $derived(values.indexOf(max));
+  let pinned = $state(-1);
+  let hover = $state(-1);
+  const selected = $derived(values[pinned] !== undefined ? pinned : peak);
+  const current = $derived(hover >= 0 ? hover : selected);
+  const day = $derived(Math.floor(current / 24));
+  const hour = $derived(current % 24);
+  const title = $derived(coach ? t.patterns_title : d.hour_heatmap);
+  const ramp = $derived(
+    coach
+      ? [
+          'var(--color-bar-empty)',
+          ...[20, 35, 50, 65, 80, 100].map(
+            (n) => `color-mix(in srgb,var(--color-primary) ${n}%,var(--color-neutral))`
+          )
+        ]
+      : [
+          'var(--color-bar-empty)',
+          'color-mix(in srgb,var(--color-secondary) 26%,var(--color-neutral))',
+          'color-mix(in srgb,var(--color-secondary) 60%,var(--color-neutral))',
+          'var(--color-secondary)',
+          'var(--trace-pink)',
+          'var(--trace-coral)',
+          'var(--trace-warm)'
+        ]
   );
-
-  /* Stepped ramp: empty -> secondary -> primary -> error at saturation. */
-  function cellColor(value: number): string {
-    if (max === 0 || value === 0) return 'var(--color-bar-empty)';
-    const ratio = value / max;
-    if (ratio < 0.25) return 'var(--chart-series-3)';
-    if (ratio < 0.55) return 'var(--chart-series-2)';
-    if (ratio < 0.85) return 'var(--chart-series-1)';
-    return 'var(--chart-peak)';
+  function label(i: number) {
+    return d.activity_slot
+      .replace('{day}', labels[Math.floor(i / 24)] ?? '')
+      .replace('{hour}', String(i % 24).padStart(2, '0') + ':00');
   }
-
-  function cellOpacity(value: number): number {
-    if (max === 0 || value === 0) return 1;
-    const ratio = value / max;
-    return 0.45 + Math.min(0.55, ratio * 0.75);
+  function move(e: KeyboardEvent, i: number) {
+    const offset = ({ ArrowUp: -24, ArrowDown: 24, ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[
+      e.key
+    ];
+    if (!offset) return;
+    e.preventDefault();
+    const next = i + offset;
+    if (values[next] === undefined) return;
+    hover = -1;
+    pinned = next;
+    (e.currentTarget as HTMLElement).parentElement
+      ?.querySelector<HTMLButtonElement>(`[data-cell="${next}"]`)
+      ?.focus();
   }
 </script>
-
-<div class="heatmap" role="img" aria-label={ariaLabel}>
-  {#if max > 0}
-    <svg viewBox={`0 0 ${width} ${height}`} style={`aspect-ratio: ${width} / ${height};`}>
-    {#each matrix as row, dayIdx}
-      <text x={LABEL_W - 6} y={LABEL_H + dayIdx * (CELL + GAP) + CELL / 2 + 3} text-anchor="end" class="axis-label">
-        {dayLabels[dayIdx] ?? ''}
-      </text>
-      {#each row as value, hourIdx}
-        <rect
-          x={LABEL_W + hourIdx * (CELL + GAP)}
-          y={LABEL_H + dayIdx * (CELL + GAP)}
-          width={CELL}
-          height={CELL}
-          rx="2"
-          fill={cellColor(value)}
-          opacity={cellOpacity(value)}
-        >
-          <title>{`${dayLabels[dayIdx] ?? ''} ${String(hourIdx).padStart(2, '0')}:00`}</title>
-        </rect>
-      {/each}
-    {/each}
-    {#each Array.from({ length: hours }) as _, hourIdx}
-      {#if hourIdx % 3 === 0}
-        <text
-          x={LABEL_W + hourIdx * (CELL + GAP) + CELL / 2}
-          y={LABEL_H - 4}
-          text-anchor="middle"
-          class="axis-label"
-        >
-          {String(hourIdx).padStart(2, '0')}
-        </text>
-      {/if}
-    {/each}
-    </svg>
-  {:else}
-    <div class="chart-empty">{emptyLabel}</div>
-  {/if}
+<div class="analysis-head"><h2>{title}</h2>
+  <div class="scale">{t.less}{#each ramp as color}<i style:background={color}></i>{/each}{t.more}</div>
 </div>
-
+{#if max}
+  <div class="heat analysis-split">
+    <div class="grid" role="group" aria-label={title}>
+      <span></span>
+      {#each matrix[0] as _,i}<span class:lit={hour===i}>{i}</span>{/each}
+      {#each matrix as row,y}
+        <span class:lit={day===y}>{labels[y]}</span>
+        {#each row as v,x}
+          {@const i=y*24+x}
+          <button style:background={ramp[Math.ceil(Math.sqrt(v/max)*6)]}
+            class:focused={i===current} aria-pressed={selected===i} tabindex={i===selected?0:-1}
+            aria-label={label(i)+' · '+count(v)+' '+d.hour_tokens} data-cell={i}
+            onpointerenter={()=>hover=i} onpointerleave={()=>hover=-1}
+            onclick={()=>pinned=i} onkeydown={e=>move(e,i)}></button>
+        {/each}
+      {/each}
+    </div>
+    <aside class="analysis-detail">
+      <h3>{label(current)}</h3>
+      <span class="analysis-label">{d.hour_tokens}</span>
+      <strong class="mono">{count(values[current])}</strong>
+      <div class="analysis-plot strip" aria-hidden="true">
+        <Contours values={matrix[day]} maximum={max}/>
+        <span class="crosshair" style:left={(hour+.5)/24*100+'%'}></span>
+        <span class="marker" style:--mark="var(--chart-spend)" style:left={(hour+.5)/24*100+'%'} style:top={ridgeY(values[current],max)+'%'}></span>
+      </div>
+      <button class="analysis-link" onclick={()=>pinned=peak}>{d.activity_peak} · {label(peak)}</button>
+    </aside>
+  </div>
+{:else}
+  <p class="analysis-placeholder">{copy.empty.no_data}</p>
+{/if}
 <style>
-  .heatmap {
-    width: 100%;
-    overflow-x: auto;
+  .heat {
+    grid-template-columns: minmax(0, 1fr) clamp(236px, 26%, 320px);
   }
-
-  svg {
-    display: block;
-    width: 100%;
-    min-width: 420px;
-  }
-
-  .chart-empty {
-    min-height: 147px;
+  .grid {
     display: grid;
-    place-items: center;
-    color: var(--color-muted-2);
-    font-family: var(--font-ui);
-    font-size: 12px;
+    grid-template-columns: 34px repeat(24, minmax(0, 1fr));
+    gap: 3px;
+    align-content: center;
+    padding: 18px 22px 26px 0;
   }
-
-  .axis-label {
-    fill: var(--color-muted-2);
-    font-family: var(--font-ui);
-    font-size: 9px;
+  .grid span,
+  .scale {
+    font-size: 10px;
+    color: var(--color-muted);
+  }
+  .grid span {
+    text-align: center;
+    align-self: center;
+    line-height: 20px;
+  }
+  .grid span:nth-child(25n + 1) {
+    text-align: left;
+  }
+  .grid span.lit {
+    color: var(--color-primary);
+    font-weight: 650;
+  }
+  .grid button {
+    padding: 0;
+    min-height: 0;
+    width: 100%;
+    height: clamp(19px, 2.1vw, 38px);
+    border: none;
+    border-radius: 1px;
+  }
+  .grid button.focused {
+    outline: 1.5px solid var(--color-on-surface);
+    outline-offset: 1px;
+  }
+  .scale {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+  }
+  .scale i {
+    width: 12px;
+    height: 12px;
+  }
+  .analysis-label {
+    margin: 20px 0 5px;
+  }
+  strong {
+    font-weight: 540;
+    font-size: clamp(17px, 1.5vw, 22px);
+    letter-spacing: -0.05em;
+  }
+  .strip {
+    height: clamp(78px, 11vh, 150px);
+    margin: 18px 0 12px;
+  }
+  .analysis-link {
+    font-size: 11px;
   }
 </style>

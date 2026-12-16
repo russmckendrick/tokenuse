@@ -14,8 +14,8 @@ pub struct Codex;
 /// re-parse on the next sync. Version 6 re-keys every call onto
 /// lineage-addressed dedup keys (fork-aware) and retires the legacy
 /// path-based rows via supersession; version 8 tags `codex exec` rollouts
-/// as headless.
-const SOURCE_FINGERPRINT_VERSION: &str = "codex-v8-headless";
+/// as headless. Version 9 reads completed message items.
+const SOURCE_FINGERPRINT_VERSION: &str = "codex-v9-completed-messages";
 
 impl ToolAdapter for Codex {
     fn id(&self) -> &'static str {

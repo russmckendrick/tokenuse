@@ -12,8 +12,9 @@ Run standard Rust checks:
 
 ```bash
 cargo fmt --check
+cargo check
+cargo clippy --all-targets --all-features -- -D warnings
 cargo test
-cargo clippy --all-targets --all-features
 ```
 
 Launch the TUI with bundled sample data even when local sessions exist:
@@ -46,12 +47,17 @@ pnpm run tauri:dev
 Run desktop checks and builds:
 
 ```bash
-pnpm run check
-pnpm run build
-pnpm tauri build --target aarch64-apple-darwin --bundles app --ci
+CI=true pnpm run check
+CI=true pnpm run build
+node --test tests/*.mjs
 cd src-tauri
 cargo check
+cargo test --lib
 ```
+
+The frontend tests import TypeScript directly. Use Node.js with native TypeScript stripping enabled. For a local Apple Silicon preview, run `CI=true pnpm tauri build --target aarch64-apple-darwin --bundles app --ci` from `desktop/`.
+
+For UI changes, check the [desktop design guidance](../../DESIGN.md#desktop-track) and [desktop guide](../guides/desktop-usage.md). Try light and dark mode, compact and wide windows, a filter with no results, and a trip through detail and Back. Transcript search reads the local archive even in sample mode. Use synthetic data for fixtures and shared screenshots.
 
 ## Generated Pricing And Currency Data
 

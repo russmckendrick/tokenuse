@@ -43,7 +43,7 @@ impl Provider {
             Self::OpenAI => "OpenAI",
             Self::Google => "Google",
             Self::GitHub => "GitHub",
-            Self::Cursor => "Cursor",
+            Self::Cursor => crate::app::Tool::Cursor.label(),
             Self::XAI => "xAI",
             Self::Other => "Other",
         }
@@ -90,20 +90,20 @@ pub(crate) fn pricing_key(model: &str) -> String {
 }
 
 fn normalized_key(model: &str, strip_date: bool) -> String {
-    let mut s = model.trim().to_lowercase();
-    if let Some(idx) = s.find('@') {
-        s.truncate(idx);
-    }
-    if let Some(idx) = s.rfind('/') {
-        s = s[idx + 1..].to_string();
-    }
+    // A provider path can itself contain an @scope (e.g. cloudflare/@cf/).
+    // Only an @suffix on the final model segment denotes a revision.
+    let model = model.rsplit_once('/').map_or(model, |(_, id)| id);
+    let mut s = model
+        .split_once('@')
+        .map_or(model, |(id, _)| id)
+        .trim()
+        .to_lowercase();
     if strip_date {
         if let Some(stripped) = strip_date_suffix(&s) {
             s = stripped;
         }
     }
-    s = normalize_reversed_claude_id(&s);
-    s
+    normalize_reversed_claude_id(&s)
 }
 
 fn normalize_reversed_claude_id(model: &str) -> String {
@@ -442,6 +442,59 @@ mod tests {
     }
 
     #[test]
+    fn december_models_keep_their_versions_and_provider() {
+        for (tool, raw, key, display, provider) in [
+            (
+                "copilot",
+                "GPT-6.3 Astra",
+                "gpt-6.3-astra",
+                "GPT-6.3 Astra",
+                Provider::OpenAI,
+            ),
+            (
+                "copilot",
+                "Gemini 4 Hydrogen",
+                "gemini-4-hydrogen",
+                "Gemini 4 Hydrogen",
+                Provider::Google,
+            ),
+            (
+                "copilot",
+                "Kimi K3.1 Pro",
+                "kimi-k3.1-pro",
+                "Kimi K3.1 Pro",
+                Provider::Other,
+            ),
+            (
+                "claude-code",
+                "anthropic/claude-fable-5-2-20261109",
+                "claude-fable-5-2",
+                "Fable 5.2",
+                Provider::Anthropic,
+            ),
+            (
+                "claude-code",
+                "claude-mythos-5.2",
+                "claude-mythos-5-2",
+                "Mythos 5.2",
+                Provider::Anthropic,
+            ),
+            (
+                "cursor",
+                "grok-4-7-500k[fast=true]",
+                "cursor-grok-4.7",
+                "Grok 4.7 500K Fast",
+                Provider::Cursor,
+            ),
+        ] {
+            let identity = resolve(tool, raw);
+            assert_eq!(identity.canonical_id, key, "{raw}");
+            assert_eq!(identity.display, display, "{raw}");
+            assert_eq!(identity.provider, provider, "{raw}");
+        }
+    }
+
+    #[test]
     fn current_grok_models_keep_their_versions() {
         let grok = resolve("copilot", "grok-4.6");
         assert_eq!(grok.display, "Grok 4.6");
@@ -649,11 +702,11 @@ mod tests {
         assert_eq!(display("copilot", "Fusion Max"), "Copilot Fusion Max");
 
         let cursor_auto = resolve("cursor", "auto");
-        assert_eq!(cursor_auto.display, "Cursor (auto)");
+        assert_eq!(cursor_auto.display, "Grok Build (auto)");
         assert_eq!(cursor_auto.provider, Provider::Cursor);
         assert_eq!(cursor_auto.canonical_id, "cursor-auto");
 
-        assert_eq!(display("cursor", "default"), "Cursor (auto)");
+        assert_eq!(display("cursor", "default"), "Grok Build (auto)");
 
         // The same raw string resolves per tool, so the folded rows stay
         // distinct across tools.
@@ -689,6 +742,10 @@ mod tests {
         assert_eq!(canonical_key("Claude-Opus-4-5-20250929"), "claude-opus-4-5");
         assert_eq!(canonical_key("gpt-5.4-2026-03-05"), "gpt-5.4");
         assert_eq!(canonical_key(" gpt-5 "), "gpt-5");
+        assert_eq!(
+            pricing_key("cloudflare/@cf/moonshotai/kimi-k2.7-code@latest"),
+            "kimi-k2.7-code"
+        );
         assert_eq!(
             canonical_key("claude-4.5-sonnet-thinking-high"),
             "claude-sonnet-4-5-thinking-high"

@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use crate::tools::paths;
 
+// Grok Build keeps Cursor's local data paths. The id also keys archived calls and settings.
 pub const TOOL_ID: &str = "cursor";
-pub const DISPLAY_NAME: &str = "Cursor";
 pub const STATE_DB: &str = "state.vscdb";
 pub const CACHE_FILE: &str = "cursor-results.json";
 pub const CHARS_PER_TOKEN: f64 = 4.0;

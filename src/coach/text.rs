@@ -100,14 +100,16 @@ pub fn caps_word_ratio(text: &str, min_len: usize) -> f64 {
 /// Case-insensitive word-boundary search for `phrase` (which may contain
 /// spaces). A boundary is any non-alphanumeric char or the string edge.
 pub fn contains_phrase(text: &str, phrase: &str) -> bool {
-    let haystack = text.to_lowercase();
-    let needle = phrase.to_lowercase();
+    contains_lowered(&text.to_lowercase(), &phrase.to_lowercase())
+}
+
+fn contains_lowered(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
     }
     let bytes = haystack.as_bytes();
     let mut from = 0;
-    while let Some(pos) = haystack[from..].find(&needle) {
+    while let Some(pos) = haystack[from..].find(needle) {
         let start = from + pos;
         let end = start + needle.len();
         let boundary_before = start == 0 || !is_word_byte(bytes[start - 1]);
@@ -115,19 +117,29 @@ pub fn contains_phrase(text: &str, phrase: &str) -> bool {
         if boundary_before && boundary_after {
             return true;
         }
-        from = start + 1;
+        from = start + needle.chars().next().unwrap().len_utf8();
     }
     false
 }
 
 pub fn contains_any_phrase(text: &str, phrases: &[&str]) -> bool {
-    phrases.iter().any(|p| contains_phrase(text, p))
+    let lower = text.to_lowercase();
+    phrases.iter().any(|p| matches_phrase(&lower, p))
+}
+
+fn matches_phrase(lower: &str, phrase: &str) -> bool {
+    if phrase.is_ascii() && !phrase.bytes().any(|b| b.is_ascii_uppercase()) {
+        contains_lowered(lower, phrase)
+    } else {
+        contains_lowered(lower, &phrase.to_lowercase())
+    }
 }
 
 /// Count phrase-list hits (each phrase at most once). Used by the verbose
 /// prompt rule, which requires two or more distinct filler words.
 pub fn count_phrase_hits(text: &str, phrases: &[&str]) -> usize {
-    phrases.iter().filter(|p| contains_phrase(text, p)).count()
+    let lower = text.to_lowercase();
+    phrases.iter().filter(|p| matches_phrase(&lower, p)).count()
 }
 
 fn is_word_byte(b: u8) -> bool {
@@ -300,7 +312,7 @@ fn starts_with_numbered_item(line: &str) -> bool {
 /// Work-type classification from the reference `classifyWorkText`: first
 /// matching category wins, over the first 300 chars; default "feature".
 pub fn classify_work(text: &str) -> &'static str {
-    let sample: String = text.chars().take(300).collect();
+    let sample = text.chars().take(300).collect::<String>().to_lowercase();
     const PATTERNS: &[(&[&str], &str)] = &[
         (
             &[
@@ -400,7 +412,7 @@ pub fn classify_work(text: &str) -> &'static str {
         ),
     ];
     for (phrases, label) in PATTERNS {
-        if contains_any_phrase(&sample, phrases) {
+        if phrases.iter().any(|p| matches_phrase(&sample, p)) {
             return label;
         }
     }
@@ -446,6 +458,14 @@ mod tests {
         assert!(contains_phrase("ensure it compiles", "ensure"));
         assert!(has_constraint("Only use async/await, avoid callbacks"));
         assert!(!has_constraint("write a hello world program"));
+    }
+
+    #[test]
+    fn phrase_lists_fold_case_once_and_preserve_word_boundaries() {
+        let text = "We FIX a bug, fix BUGs again. xé É";
+        assert!(contains_any_phrase(text, &["prefix", "Fix"]));
+        assert_eq!(count_phrase_hits(text, &["fix", "BUG", "É", "ag", ""]), 3);
+        assert!(contains_phrase("xé é", "é"));
     }
 
     #[test]

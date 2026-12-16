@@ -3,6 +3,9 @@ import type { ToolId } from '../types';
 export type RoutePage =
   | 'overview'
   | 'analytics'
+  | 'trace'
+  | 'matrix'
+  | 'sessions'
   | 'graph'
   | 'coach'
   | 'scrollback'
@@ -25,7 +28,20 @@ export type Route = {
 };
 
 /** Pages reachable from the sidebar, in nav (and Tab-cycle) order. */
-export const NAV_PAGES: RoutePage[] = ['overview', 'analytics', 'graph', 'coach', 'scrollback', 'models', 'projects', 'tools', 'config'];
+export const groups = {
+  usage: ['overview', 'analytics', 'coach'],
+  breakdowns: ['projects', 'models', 'tools'],
+  flow: ['trace', 'matrix'],
+  history: ['sessions', 'scrollback']
+} as const;
+
+export const NAV_PAGES: RoutePage[] = [...Object.values(groups).flat(), 'config'];
+
+export function groupFor(page: RoutePage) {
+  if (page === 'session') return 'history';
+  if (page === 'graph') return 'flow';
+  return Object.entries(groups).find(([, pages]) => (pages as readonly string[]).includes(page))?.[0];
+}
 
 let route = $state<Route>({ page: 'overview' });
 
@@ -36,11 +52,11 @@ export const router = {
   go(next: Route) {
     route = next;
   },
-  cycle(delta: number) {
+  cycle(delta: number): Route {
     const pages = NAV_PAGES;
     const idx = pages.indexOf(route.page);
     const base = idx === -1 ? 0 : idx;
     const next = pages[(base + delta + pages.length) % pages.length];
-    route = { page: next };
+    return { page: next };
   }
 };
