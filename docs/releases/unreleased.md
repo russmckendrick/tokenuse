@@ -38,6 +38,7 @@ Changes that should be included in the next release go here. Keep this file curr
 
 ## Fixed
 
+- Updated the bundled SQLite library, JSON parser, URL and cookie handling, and the desktop development server to address security advisories.
 - Transcript search opens faster on large archives and returns results faster in large projects. While a query runs, the header hides the browsing count until the matching session count is ready.
 - The weekly pricing refresh reads the new Grok Build lists and Copilot tables. The exchange-rate refresh filters crypto assets and metals before checking currency codes.
 - On first open, the archive corrects identifiable fallback and inherited prices for recent Codex, Gemini and Claude calls. It preserves ambiguous costs and accounts for historical promotions.

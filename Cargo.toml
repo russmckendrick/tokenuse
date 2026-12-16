@@ -9,12 +9,12 @@ license = "MIT"
 color-eyre = "0.6.5"
 crossterm = "0.29.0"
 ratatui = "0.30.2"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
 dirs = "7.0.0"
 walkdir = "2.5.0"
-rusqlite = { version = "0.40.2", features = ["bundled"] }
+rusqlite = { version = "0.41.1", features = ["bundled"] }
 ureq = { version = "3.4.1", features = ["json"], optional = true }
 # Fulgur's font stack enables yeslogic-fontconfig-sys/dlopen on Linux; keep
 # Plotters/font-kit in the same mode so fontconfig bindings compile there.
