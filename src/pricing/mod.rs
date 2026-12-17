@@ -782,12 +782,58 @@ pub fn price_for(tool: &str, model: &str, timestamp: Option<DateTime<Utc>>) -> M
 }
 
 pub fn cost(model: &str, call: &ParsedCall, speed: Speed) -> f64 {
-    #[cfg(test)]
-    let price = PriceTable::embedded().lookup_for(call.tool, model, call.timestamp);
-    #[cfg(not(test))]
-    let price = with_configured(|table| table.lookup_for(call.tool, model, call.timestamp).clone());
-    #[cfg(test)]
-    let price = price.clone();
+    price_cost(&price_for(call.tool, model, call.timestamp), call, speed)
+}
+
+#[cfg(test)]
+fn with_configured<R>(f: impl FnOnce(&PriceTable) -> R) -> R {
+    f(PriceTable::embedded())
+}
+
+/// Use only named models with explicit non-zero text rates in this book.
+/// Dated snapshots and billing aliases still price the original calls.
+pub(crate) fn simulation_targets() -> Vec<(String, String, String)> {
+    with_configured(|book| {
+        let priced = |key: &str| {
+            book.models
+                .get(key)
+                .is_some_and(|rates| rates.iter().any(|p| p.input > 0. && p.output > 0.))
+        };
+        let known =
+            crate::models::simulation_models().filter_map(|keys| keys.iter().find(|id| priced(id)));
+        // GPT versions also have algorithmic display names outside the registry.
+        let gpt = book.models.keys().filter(|id| {
+            id.strip_prefix("gpt-")
+                .is_some_and(|suffix| suffix.chars().all(|c| c.is_ascii_digit() || c == '.'))
+                && priced(id)
+        });
+        let mut targets: Vec<_> = known
+            .chain(gpt)
+            .map(|id| {
+                let model = crate::models::resolve("", id);
+                (id.clone(), model.display, model.provider.id().to_owned())
+            })
+            .collect();
+        targets.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+        targets.dedup_by(|a, b| a.0 == b.0);
+        targets
+    })
+}
+
+pub(crate) fn simulation_rate(model: &str, call: &ParsedCall) -> Option<ModelPrice> {
+    with_configured(|book| {
+        if book.uses_fallback(call.tool, model, call.timestamp) {
+            return None;
+        }
+        let price = book.lookup_for(call.tool, model, call.timestamp);
+        if price.input <= 0.0 || price.output <= 0.0 {
+            return None;
+        }
+        Some(price.clone())
+    })
+}
+
+pub(crate) fn price_cost(price: &ModelPrice, call: &ParsedCall, speed: Speed) -> f64 {
     let multiplier = match (speed, price.fast_multiplier) {
         (Speed::Fast, Some(m)) => m,
         _ => 1.0,
@@ -997,7 +1043,52 @@ mod tests {
         assert!((opus_5.cache_read * 1e6 - 0.5).abs() < 0.001);
         assert_eq!(opus_5.fast_multiplier, Some(2.0));
         assert!(!uses_fallback("claude-code", "claude-opus-5", None));
+    }
 
+    #[test]
+    fn muse_code_respects_billing_mode_and_cache_rates() {
+        let table = PriceTable::embedded();
+        // Muse Spark bills per mode: Contributor ids must never inherit
+        // Standard rates (or vice versa); a mode mix-up misprices every
+        // call by 12-75x with no warning at the call site.
+        let contributor = table.lookup_for(
+            "muse-code",
+            "muse-spark-1.3-contributor",
+            Some(Utc.with_ymd_and_hms(2026, 11, 13, 12, 0, 0).unwrap()),
+        );
+        assert!((contributor.input * 1e6 - 0.10).abs() < 0.001);
+        assert!((contributor.output * 1e6 - 0.20).abs() < 0.001);
+        assert!((contributor.cache_read * 1e6 - 0.002).abs() < 0.0001);
+        assert!(!uses_fallback(
+            "muse-code",
+            "muse-spark-1.3-contributor",
+            None
+        ));
+
+        let standard = table.lookup_for(
+            "muse-code",
+            "muse-spark-1.3",
+            Some(Utc.with_ymd_and_hms(2026, 11, 13, 12, 0, 0).unwrap()),
+        );
+        assert!((standard.input * 1e6 - 1.25).abs() < 0.001);
+        assert!((standard.output * 1e6 - 4.25).abs() < 0.001);
+        assert!((standard.cache_read * 1e6 - 0.15).abs() < 0.001);
+        assert!(!uses_fallback("muse-code", "muse-spark-1.3", None));
+
+        let wonder = table.lookup_for(
+            "muse-code",
+            "muse-wonder-1.0",
+            Some(Utc.with_ymd_and_hms(2026, 11, 13, 12, 0, 0).unwrap()),
+        );
+        assert!((wonder.input * 1e6 - 4.0).abs() < 0.001);
+        assert!((wonder.output * 1e6 - 20.0).abs() < 0.001);
+        assert!((wonder.cache_read * 1e6 - 0.20).abs() < 0.001);
+        assert!(!uses_fallback("muse-code", "muse-wonder-1.0", None));
+    }
+
+    #[test]
+    fn opus_55_uses_its_own_pricing() {
+        let table = PriceTable::embedded();
         // Opus 5.5 (2026-09-22) is 20% cheaper than Opus 5 and halves the
         // cache-read ratio to 0.05x. Without its own row it inherits Opus 5
         // through longest-prefix matching.

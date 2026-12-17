@@ -9,13 +9,15 @@
     labels,
     amounts,
     light,
-    copy
+    copy,
+    replayDay
   }: {
     values: number[];
     labels: string[];
     amounts: string[];
     light: boolean;
     copy: CopyDeck;
+    replayDay: () => void;
   } = $props();
   let canvas: HTMLCanvasElement;
   let width = $state(0),
@@ -94,9 +96,12 @@
         </span>
       {/if}
     {/each}
-    <button class="replay" onclick={() => {if(!playing) hover=0; playing=!playing}}>
-      {#if playing}<Pause size={12}/>{copy.desktop.pause}{:else}<Play size={12}/>{copy.desktop.replay}{/if}
-    </button>
+    <div class="replay">
+      <button onclick={() => {if(!playing) hover=0; playing=!playing}}>
+        {#if playing}<Pause size={12}/>{copy.desktop.pause}{:else}<Play size={12}/>{copy.desktop.replay_period}{/if}
+      </button>
+      <button onclick={replayDay}><Play size={12}/>{copy.desktop.replay_day}</button>
+    </div>
   {:else}
     <p>{copy.empty.no_data}</p>
   {/if}
@@ -188,6 +193,10 @@
     position: absolute;
     bottom: 40px;
     right: 20px;
+    display: flex;
+    gap: 6px;
+  }
+  .replay button {
     background: var(--color-surface);
     border: 1px solid var(--color-border-soft);
     color: var(--color-muted);

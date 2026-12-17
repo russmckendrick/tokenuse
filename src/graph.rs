@@ -530,6 +530,7 @@ fn desktop_tool_label(tool: &str) -> String {
         "codex" => tools.codex.clone(),
         "copilot" => tools.copilot.clone(),
         "gemini" => tools.gemini.clone(),
+        "muse-code" => tools.muse_code.clone(),
         other => other.to_string(),
     }
 }

@@ -197,7 +197,8 @@ pub(crate) fn tool_short_label(tool: &str) -> &'static str {
         "cursor" => crate::app::Tool::Cursor.label(),
         "codex" => "Codex",
         "copilot" => "Copilot",
-        "gemini" => "Gemini",
+        "gemini" => crate::app::Tool::Gemini.label(),
+        "muse-code" => crate::app::Tool::MuseCode.label(),
         _ => "Other",
     }
 }

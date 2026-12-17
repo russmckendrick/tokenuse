@@ -48,6 +48,12 @@ Select **Estimated spend** to switch between spend, calls and tokens. The chart 
 
 The chart uses hourly intervals for 24h, daily intervals for 7d, 30d and Month, and monthly intervals for All time. The comparison uses the preceding window of equal length where it has a nonzero baseline. Undated usage counts towards All time totals only. Switch between Projects, Models and Tools below the chart. Each row opens its detail page.
 
+Choose **Replay period** to move through the chart intervals. For a closer look, select a date on a daily chart and choose **Replay day**. Without a selected date, playback starts on the latest active day in scope. Use the date menu to switch days. Choose **All time** to reach older dates. In **24h**, only the part of each local day inside the rolling window appears.
+
+The line tracks cumulative estimated spend. Bars count calls per active minute. Playback skips idle minutes. Pause, choose a speed, drag across the plot or focus it and use the arrow keys, Home and End. **Jump to peak spend** takes you to the minute with the largest cost increase. With reduced motion enabled, press **Play** to start.
+
+The table shows activity through the selected minute, newest first. Calls in the same minute, session, project, tool and model share a row. Open a live row to inspect its session. Back restores your place. Press `Esc` or select **Overview** to leave replay.
+
 Overview, Trace and Matrix use an illustrative sample dataset when sample mode is active. The sample relationships have no matching session transcripts. Open Sessions to browse the separate sample session list.
 
 Plan limits shows current primary windows with remaining capacity and reset times. Open a tool for additional windows, including Claude Extra Usage and Codex Spark.
@@ -61,6 +67,12 @@ Analytics keeps cost, calls, sessions and cache hit in view. Each tab remembers 
 - **Rankings** compares projects, models or project spend by tool.
 - **Activity** switches between activity categories and Top Sessions.
 - **Commands** compares core tools, shell commands or MCP servers.
+- **What changed?** ranks increases and decreases by the size of the change. Choose **Cost**, **Calls** or **Tokens**. Switch between projects, models, tools and sessions to see the same totals from different angles. Select a row to see its sessions, then open a live session for the details. Arrow keys move between rows and Enter selects one.
+- **Model simulator** uses the selected period, tool and project. Choose one source model or **All models** under **From**, then choose a priced alternative under **To**. Compare recorded and estimated cost and follow the largest differences to individual sessions.
+
+**Comparison windows.** For 24 Hours, the baseline is the 24 hours immediately before the selected window. For 7 Days and 30 Days, the comparison uses the preceding 7 or 30 local dates. This Month uses the same number of preceding dates as the month has covered so far. Choose a shorter period than All time for **What changed?**. New and stopped rows refer to recorded calls in those two windows. A missing baseline can also mean older logs were unavailable.
+
+**Reading a simulation.** The estimate holds token counts, cache use and web searches constant. It uses the selected model’s standard speed and local prices for the original tool and call date. Undated calls use current rates. Archived cache writes use the default duration because the archive does not keep the one-hour split. Check **Calls priced** for coverage. Calls without a usable target price drop out of both costs. This calculation cannot predict changes to output length, caching, model availability or subscription charges. It never sends a prompt or changes an archived cost.
 
 Top Sessions rows are links: select one (click, `Enter`, or `Space`) to open that session in the full session view, alongside the existing session picker. Closing the session view returns to the page it was opened from, at the scroll position you left. Project rows link too: selecting one on Overview, Analytics, or a tool page opens that project's dedicated page. Model rows behave the same, opening that model's page.
 
@@ -118,6 +130,10 @@ Type two or more characters to search after a 300 ms pause, or press `Enter` to 
 Select a session or press `Enter` or `Space` on its row. **Back** restores your query, filters and place in the list. Press `Esc` to clear a query and browse again. In sample mode the search still reads the local archive. Switch to live data to open a session. Transcript text lives in `archive.db`. **Clear Data** in Settings deletes the archive and rebuilds it from available files.
 
 ### Tools
+
+**Antigravity** includes new [Antigravity transcripts](../development/tools/gemini.md) and legacy Gemini CLI sessions. Existing filters and plan prices use the same `gemini` ID. Use **Refresh archive** to pick up local activity, then select **All time** on Overview for older sessions. These files contain token counts without account quota windows.
+
+**Muse Code** reads [local sessions and subagents](../development/tools/muse-code.md). Set `MUSE_SESSIONS` to the sessions directory if it lives elsewhere, then refresh the archive. The tool includes prompts in transcript search, records commands as text and has no quota sidecar.
 
 **Tools** shows the last 24 hours, ordered by calls. Filter by tool name or one of its top models. The totals include all activity from the matching tools. Hover over the landscape or a row chart to compare the same hour across tools. Click the landscape or use the arrow keys to keep an hour selected. Each small chart scales to its own peak. The values give exact hourly counts. Sample data shows percentages of each tool’s peak and omits the combined token chart.
 
@@ -240,6 +256,8 @@ Windows notifications are most reliable from an installed build. On Windows and 
 Use the header refresh button or `r` to sync the archive in the background. The previous snapshot remains visible if a refresh fails. Clear Data asks for confirmation, deletes `archive.db`, and immediately reimports existing local history. Configuration, rates, pricing books, limit sidecars, and reports are retained; archive-only history is lost if its original source files no longer exist. Once `archive.db` exists, the Clear Data row's value leads with its current size (for example `Archive 12.3 MiB incl. transcript index`) — the archive also holds the Scrollback transcript index, and Clear Data is the way to purge captured transcript text.
 
 Report generation has independent period, project/all-projects, format, and redaction controls. It writes executive HTML/PDF decks, SVG/PNG visual summaries, JSON, Excel, or a CSV folder. Reports include all tools for the selected period and project scope. Folder selection uses the native dialog and applies to the running session.
+
+CSV exports add a leading tab inside quoted fields when text could be interpreted as a spreadsheet formula. This tab can appear in programmatic imports. Choose JSON to preserve the original text, or XLSX for explicit spreadsheet cell types.
 
 The desktop app and TUI share the platform config directory under `tokenuse`:
 

@@ -20,7 +20,7 @@ impl ToolAdapter for Gemini {
     }
 
     fn display_name(&self) -> &'static str {
-        config::DISPLAY_NAME
+        crate::app::Tool::Gemini.label()
     }
 
     fn discover(&self) -> Result<Vec<SessionSource>> {
@@ -32,6 +32,13 @@ impl ToolAdapter for Gemini {
     }
 
     fn source_fingerprint(&self, source: &SessionSource) -> Result<String> {
+        if config::conversation_id(&source.path).is_some() {
+            return Ok(format!(
+                "antigravity-v1:{}:{}",
+                source.project,
+                fingerprint_source(source)?
+            ));
+        }
         Ok(format!(
             "{SOURCE_FINGERPRINT_VERSION}:{}",
             fingerprint_source(source)?
@@ -39,9 +46,19 @@ impl ToolAdapter for Gemini {
     }
 
     fn probe_roots(&self) -> Vec<super::ProbeRoot> {
-        config::gemini_tmp_root()
-            .map(|root| vec![super::ProbeRoot::new("sessions", root)])
-            .unwrap_or_default()
+        config::root().map_or_else(Vec::new, |root| {
+            let mut probes = vec![super::ProbeRoot::new(
+                "sessions",
+                root.join(config::TMP_DIR),
+            )];
+            for app in config::ANTIGRAVITY_DIRS {
+                probes.push(super::ProbeRoot::new(
+                    app,
+                    root.join(app).join(config::BRAIN_DIR),
+                ));
+            }
+            probes
+        })
     }
 
     fn env_overrides(&self) -> &'static [&'static str] {

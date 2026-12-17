@@ -1,5 +1,6 @@
 import type {
   CopyDeck,
+  ComparisonRow,
   Entity,
   Flow,
   FlowRow,
@@ -192,4 +193,93 @@ export function sessions(rows: FlowRow[]) {
     if (row.session) entries.set(row.session, add(entries.get(row.session) ?? zero(), row));
   }
   return [...entries].sort((a, b) => b[1].last - a[1].last);
+}
+
+// The replay is ordered by absolute time. Keep local times as labels only,
+// so two occurrences of a clock minute on a DST change stay separate.
+export function replayFrames(minutes: number[], rows: FlowRow[]) {
+  const ordered = rows
+    .filter((row) => row.bucket !== null && row.bucket >= 0 && row.bucket < minutes.length)
+    .sort((a, b) => a.bucket! - b.bucket! || a.last - b.last);
+  const running = zero();
+  const seen = new Set<string>();
+  let end = 0;
+  let peak = -1;
+  let peakSpend = 0;
+  const frames = minutes.map((time, index) => {
+    const before = running.calls;
+    let spend = 0;
+    while (end < ordered.length && ordered[end].bucket === index) {
+      const row = ordered[end++];
+      add(running, row);
+      spend += row.spend;
+      if (row.session) seen.add(row.session);
+    }
+    if (spend > peakSpend) {
+      peak = index;
+      peakSpend = spend;
+    }
+    return { ...running, time, end, sessions: seen.size, activity: running.calls - before };
+  });
+  return { frames, ordered, peak, peakSpend };
+}
+
+export type ComparisonAxis = 'project' | 'model' | 'tool' | 'session';
+type ComparisonGroup = {
+  index: number;
+  session: string | null;
+  before: Stats;
+  after: Stats;
+  delta: number;
+  project: number;
+  tool: number;
+};
+
+// Each projected row belongs to exactly one group on the selected axis.
+// Missing quotes stay in coverage but out of both sides of a simulation.
+export function compareRows(
+  rows: ComparisonRow[],
+  axis: ComparisonAxis,
+  metric: Metric,
+  simulation: boolean,
+  source = -1,
+  focus = -1
+) {
+  const groups = new Map<string | number | null, ComparisonGroup>();
+  const before = zero(), after = zero();
+  let totalCalls = 0;
+  for (const row of rows) {
+    const [project, tool, model] = row.ids;
+    if (source !== -1 && source !== model) continue;
+    if (focus !== -1 && !row.ids.includes(focus)) continue;
+    totalCalls += row.calls;
+    if (simulation && row.simulated === undefined) continue;
+    const index = axis === 'project' ? project : axis === 'tool' ? tool : axis === 'model' ? model : -1;
+    const key = axis === 'session' ? row.session : index;
+    let group = groups.get(key);
+    if (!group) {
+      group = { index, session: row.session, before: zero(), after: zero(), delta: 0, project, tool };
+      groups.set(key, group);
+    }
+    if (simulation || row.bucket === 0) {
+      add(group.before, row);
+      add(before, row);
+    }
+    if (simulation || row.bucket === 1) {
+      const current = simulation ? { ...row, spend: row.simulated! } : row;
+      add(group.after, current);
+      add(after, current);
+    }
+    group.delta = difference(group.after[metric], group.before[metric]);
+  }
+  const ranked = [...groups.values()].sort((a, b) =>
+    Math.abs(b.delta) - Math.abs(a.delta) || b.after[metric] - a.after[metric] ||
+    b.before[metric] - a.before[metric]
+  );
+  return { before, after, totalCalls, ranked, delta: difference(after[metric], before[metric]) };
+}
+
+function difference(after: number, before: number) {
+  const delta = after - before;
+  return Math.abs(delta) < 1e-10 ? 0 : delta;
 }

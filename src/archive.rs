@@ -1055,10 +1055,24 @@ fn insert_call(tx: &Transaction<'_>, call: &ParsedCall) -> Result<InsertCallOutc
     let inserted_id = (inserted > 0).then(|| tx.last_insert_rowid());
     let mut updated_cursor_id = None;
     if inserted == 0 {
-        update_existing_cursor_project(tx, call)?;
+        update_existing_project(tx, call)?;
         updated_cursor_id = update_existing_cursor_tokens(tx, call)?;
         update_existing_copilot_cli_totals(tx, call)?;
         update_existing_codex_tool_activity(tx, call, &tools_json, &bash_json)?;
+        if call.tool == crate::tools::muse_code::config::TOOL_ID {
+            // Muse emits cumulative ordered activity, including repeats. A
+            // reparse or stale duplicate must never append or shrink it.
+            tx.execute(
+                "UPDATE calls SET
+                 tools_json = CASE WHEN json_array_length(tools_json) < ?1 THEN ?2 ELSE tools_json END,
+                 bash_commands_json = CASE WHEN json_array_length(bash_commands_json) < ?3 THEN ?4 ELSE bash_commands_json END,
+                 referenced_files_json = CASE WHEN json_array_length(referenced_files_json) < ?5 THEN ?6 ELSE referenced_files_json END,
+                 user_message = CASE WHEN user_message = '' THEN ?7 ELSE user_message END
+                 WHERE tool = ?8 AND dedup_key = ?9",
+                params![call.tools.len() as i64,tools_json,call.bash_commands.len() as i64,bash_json,
+                    call.referenced_files.len() as i64,referenced_files_json,call.user_message,call.tool,call.dedup_key],
+            )?;
+        }
         update_existing_call_enrichment(
             tx,
             call,
@@ -1183,7 +1197,7 @@ fn upsert_transcript(tx: &Transaction<'_>, call: &ParsedCall) -> Result<()> {
                     ELSE assistant_text
                 END,
                 project = CASE
-                    WHEN excluded.project != '' THEN excluded.project
+                    WHEN excluded.project != '' AND excluded.project != ?8 THEN excluded.project
                     ELSE project
                 END,
                 origin = 'full'
@@ -1196,6 +1210,11 @@ fn upsert_transcript(tx: &Transaction<'_>, call: &ParsedCall) -> Result<()> {
                 datetime_to_db(call.timestamp),
                 user_text,
                 assistant_text,
+                if call.tool == crate::tools::gemini::config::TOOL_ID {
+                    crate::tools::gemini::config::FALLBACK_PROJECT
+                } else {
+                    ""
+                },
             ],
         )?;
     }
@@ -2520,8 +2539,16 @@ fn update_existing_cursor_tokens(tx: &Transaction<'_>, call: &ParsedCall) -> Res
     .map_err(Into::into)
 }
 
-fn update_existing_cursor_project(tx: &Transaction<'_>, call: &ParsedCall) -> Result<()> {
-    if call.tool != crate::tools::cursor::config::TOOL_ID || call.project == "cursor-workspace" {
+fn update_existing_project(tx: &Transaction<'_>, call: &ParsedCall) -> Result<()> {
+    // Either workspace index can appear later than the first session sync.
+    let fallback = match call.tool {
+        crate::tools::cursor::config::TOOL_ID => "cursor-workspace",
+        crate::tools::gemini::config::TOOL_ID if call.dedup_key.starts_with("antigravity:") => {
+            crate::tools::gemini::config::FALLBACK_PROJECT
+        }
+        _ => return Ok(()),
+    };
+    if call.project == fallback || call.project.is_empty() {
         return Ok(());
     }
 
@@ -2681,6 +2708,7 @@ fn static_tool(tool: String) -> &'static str {
         crate::tools::codex::config::TOOL_ID => crate::tools::codex::config::TOOL_ID,
         crate::tools::copilot::config::TOOL_ID => crate::tools::copilot::config::TOOL_ID,
         crate::tools::gemini::config::TOOL_ID => crate::tools::gemini::config::TOOL_ID,
+        crate::tools::muse_code::config::TOOL_ID => crate::tools::muse_code::config::TOOL_ID,
         _ => Box::leak(tool.into_boxed_str()),
     }
 }
@@ -3427,6 +3455,41 @@ mod tests {
     }
 
     #[test]
+    fn antigravity_workspace_backfills_without_repricing_or_losing_history() {
+        let paths = temp_paths("antigravity-project");
+        let mut archive = Archive::open(&paths).unwrap();
+        let mut call = sample_call("antigravity:sample:2");
+        call.tool = crate::tools::gemini::config::TOOL_ID;
+        call.project = crate::tools::gemini::config::FALLBACK_PROJECT.into();
+        call.transcript_user = Some("test prompt".into());
+        let mut identified = call.clone();
+        identified.project = "/tmp/known".into();
+        identified.cost_usd = 999.0;
+        for item in [call.clone(), identified, call.clone()] {
+            archive
+                .insert_ingested(&Ingested {
+                    calls: vec![item],
+                    limits: vec![],
+                })
+                .unwrap();
+        }
+        let data = archive.load().unwrap();
+        assert_eq!(data.calls.len(), 1);
+        assert_eq!(data.calls[0].project, "/tmp/known");
+        assert_eq!(data.calls[0].cost_usd, call.cost_usd);
+        assert_eq!(
+            archive
+                .conn
+                .query_row("SELECT project FROM transcripts", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "/tmp/known"
+        );
+        drop(archive);
+        let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
     fn duplicate_cursor_calls_refresh_project_only() {
         let paths = temp_paths("cursor-project-refresh");
         let mut archive = Archive::open(&paths).unwrap();
@@ -3524,6 +3587,39 @@ mod tests {
         let loaded = archive.load().unwrap();
         assert_eq!(loaded.calls, ingested.calls);
         assert_eq!(loaded.limits, ingested.limits);
+        let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
+    fn muse_archive_replays_preserve_occurrences_and_usage() {
+        let paths = temp_paths("muse-activity");
+        let mut archive = Archive::open(&paths).unwrap();
+        let base = ParsedCall {
+            tool: crate::tools::muse_code::config::TOOL_ID,
+            tools: vec![],
+            referenced_files: vec![],
+            bash_commands: vec![],
+            ..sample_call("muse-code:one")
+        };
+        let late = ParsedCall {
+            tools: vec!["Read".into(), "Read".into(), "Bash".into(), "Bash".into()],
+            referenced_files: vec!["one".into(), "two".into()],
+            bash_commands: vec!["cargo test".into(), "cargo test".into()],
+            merge_activity: true,
+            ..base.clone()
+        };
+        let tx = archive.conn.transaction().unwrap();
+        for call in [&base, &late, &late, &base] {
+            insert_call(&tx, call).unwrap();
+        }
+        tx.commit().unwrap();
+        let loaded = archive.load().unwrap();
+        assert_eq!(loaded.calls.len(), 1);
+        let call = &loaded.calls[0];
+        assert_eq!(call.tools, late.tools);
+        assert_eq!(call.bash_commands, late.bash_commands);
+        assert_eq!(call.referenced_files, late.referenced_files);
+        assert_eq!(call.cost_usd, base.cost_usd);
         let _ = fs::remove_dir_all(paths.dir);
     }
 

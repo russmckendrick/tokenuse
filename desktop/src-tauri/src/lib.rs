@@ -468,9 +468,11 @@ mod tests {
     }
 
     #[test]
-    fn tool_helpers_roundtrip_gemini() {
+    fn tool_helpers_roundtrip_antigravity_and_muse_code() {
         assert!(matches!(parse_tool("gemini").unwrap(), Tool::Gemini));
         assert_eq!(tool_id(Tool::Gemini), "gemini");
+        assert_eq!(parse_tool("muse-code").unwrap(), Tool::MuseCode);
+        assert_eq!(tool_id(Tool::MuseCode), "muse-code");
     }
 
     #[test]
@@ -600,6 +602,8 @@ pub fn run() {
             commands::get_model_page,
             commands::get_analytics,
             commands::get_flow,
+            commands::get_day_replay,
+            commands::get_comparison,
             commands::get_graph,
             commands::get_coach,
             commands::get_coach_timeline,

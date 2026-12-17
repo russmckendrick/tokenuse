@@ -20,6 +20,7 @@ pub enum Provider {
     GitHub,
     Cursor,
     XAI,
+    Meta,
     Other,
 }
 
@@ -33,6 +34,7 @@ impl Provider {
             Self::GitHub => "github",
             Self::Cursor => "cursor",
             Self::XAI => "xai",
+            Self::Meta => "meta",
             Self::Other => "other",
         }
     }
@@ -45,6 +47,7 @@ impl Provider {
             Self::GitHub => "GitHub",
             Self::Cursor => crate::app::Tool::Cursor.label(),
             Self::XAI => "xAI",
+            Self::Meta => "Meta",
             Self::Other => "Other",
         }
     }
@@ -57,6 +60,7 @@ impl Provider {
             "github" => Some(Self::GitHub),
             "cursor" => Some(Self::Cursor),
             "xai" => Some(Self::XAI),
+            "meta" => Some(Self::Meta),
             "other" => Some(Self::Other),
             _ => None,
         }
@@ -180,6 +184,15 @@ pub fn resolve(tool_id: &str, raw: &str) -> ModelIdentity {
         }
     }
     fallback_identity(&key)
+}
+
+/// Alternative spellings share a display name but only a priced key can
+/// be selected. Router aliases and vendor-specific overrides are not models.
+pub(crate) fn simulation_models() -> impl Iterator<Item = &'static [String]> {
+    rules()
+        .iter()
+        .filter(|r| r.tool.is_none() && r.family != "Auto")
+        .map(|r| r.keys.as_slice())
 }
 
 fn cursor_identity_key(mut key: String) -> String {
@@ -430,6 +443,18 @@ mod tests {
 
     // Ported from the Gemini adapter; unknown ids are now prettified
     // instead of passing through raw.
+    #[test]
+    fn muse_models_resolve_to_meta_provider() {
+        let spark = resolve("muse-code", "muse-spark-1.3-contributor");
+        assert_eq!(spark.canonical_id, "muse-spark-1.3");
+        assert_eq!(spark.display, "Muse Spark 1.3");
+        assert_eq!(spark.provider, Provider::Meta);
+        assert_eq!(
+            resolve("muse-code", "muse-wonder-1.0").provider,
+            Provider::Meta
+        );
+    }
+
     #[test]
     fn gemini_models_shorten_and_fold_vendor_paths() {
         assert_eq!(display("gemini", "gemini-2.5-pro"), "Gemini 2.5 Pro");

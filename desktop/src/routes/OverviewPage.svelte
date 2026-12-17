@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ArrowRight, ChartColumn, ChevronDown, ChevronRight, Mountain, X } from '@lucide/svelte';
   import { line, scaleLinear, curveMonotoneX } from 'd3';
+  import DayReplay from '../components/DayReplay.svelte';
   import Landscape from '../charts/Landscape.svelte';
   import { seriesColor } from '../charts/colors';
   import { flow, view, bands, metrics, names, fmt, percent, sessions, sum, timeline } from '../lib/flow.svelte';
@@ -39,7 +40,8 @@
     if (normalized.includes('codex')) return 'codex';
     if (normalized.includes('copilot')) return 'copilot';
     if (value === snapshot.copy.tools.cursor || normalized.includes('cursor')) return 'cursor';
-    if (normalized.includes('gemini')) return 'gemini';
+    if (value === snapshot.copy.tools.gemini || normalized.includes('gemini')) return 'gemini';
+    if (value === snapshot.copy.tools.muse_code || normalized === 'muse-code') return 'muse-code';
     return normalized;
   }
 
@@ -155,11 +157,28 @@
     if (e.kind === 'model') openModelPage(e.id, e.label);
     if (e.kind === 'tool') navigate({ page: 'tools', tool: e.id as RouteToolId });
   }
+
+  function replayDay() {
+    const bucket = f?.buckets[view.bucket];
+    view.replayDay = bucket?.length === 10 ? bucket : null;
+    view.replayTime = null;
+    view.replayTop = 0;
+    view.replay = true;
+  }
+
+  export function dismiss() {
+    if (!view.replay) return false;
+    view.replay = false;
+    return true;
+  }
 </script>
 
+{#if view.replay}
+  <DayReplay {snapshot} {openSession} close={dismiss}/>
+{:else}
 <section class="hero">
   {#if f}
-    <Landscape {values} {labels} {amounts} {light} {copy}/>
+    <Landscape {replayDay} {values} {labels} {amounts} {light} {copy}/>
   {:else if flow.failed}
     <button class="retry" onclick={()=>flow.load(snapshot,true)}>{d.retry}</button>
   {:else}
@@ -277,6 +296,7 @@
     {/if}
   </section>
 </div>
+{/if}
 
 <style>
   .hero {

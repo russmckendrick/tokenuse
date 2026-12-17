@@ -1649,17 +1649,9 @@ where
         if idx > 0 {
             out.push(',');
         }
-        out.push_str(&csv_escape(cell));
+        out.push_str(&crate::export::csv_escape(cell));
     }
     out.push('\n');
-}
-
-fn csv_escape(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
 }
 
 fn write_xlsx_report(path: &Path, dataset: &ReportDataset) -> Result<()> {
@@ -4032,6 +4024,21 @@ mod tests {
         assert!(!pdf_source_html.contains("<script"));
         assert!(!pdf_source_html.contains("/Users/me/secret"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn csv_report_keeps_untrusted_prompts_in_text_cells() {
+        let mut row = String::new();
+        push_csv_row(
+            &mut row,
+            [
+                "=1+1", " \t@name", "＋1", "-2+3", "+3.25", "-12", "a;=2", "a,\"b\"",
+            ],
+        );
+        assert_eq!(
+            row,
+            "\"\t=1+1\",\"\t \t@name\",\"\t＋1\",\"\t-2+3\",+3.25,-12,\"a;=2\",\"a,\"\"b\"\"\"\n"
+        );
     }
 
     #[test]

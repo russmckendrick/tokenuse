@@ -1726,7 +1726,8 @@ fn tool_key(label: &str) -> &'static str {
         label if label == crate::app::Tool::Cursor.label() => "cursor",
         "Codex" => "codex",
         "Copilot" => "copilot",
-        "Gemini" => "gemini",
+        label if label == crate::app::Tool::Gemini.label() => "gemini",
+        label if label == crate::app::Tool::MuseCode.label() => "muse-code",
         _ => "",
     }
 }

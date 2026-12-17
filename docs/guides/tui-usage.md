@@ -8,6 +8,10 @@ tokenuse
 
 If no local sessions are found, or archive sync fails before any calls are loaded, the app falls back to bundled JSON sample data and shows that status in the title bar.
 
+Use `t` to select **Antigravity**. The tool combines local [Antigravity transcripts](../development/tools/gemini.md) and legacy Gemini CLI sessions under the existing `gemini` ID. Press `r` to sync, then `5` for All time to find older conversations. Use `tokenuse doctor` to check the local directories if usage is missing.
+
+Cycle `t` to **Muse Code** for [sessions and subagents](../development/tools/muse-code.md). Set `MUSE_SESSIONS` before launch to override the sessions directory. Press `r` to sync. The tool ID for Scrollback filters is `muse-code`.
+
 Launch with `tokenuse --sample` to start with bundled sample data even when local sessions exist. The live snapshot remains cached, so `Shift-D` switches back to it without another startup load.
 
 Two scriptable commands summarize the archive without launching the TUI. `tokenuse status` prints one line with rolling-24-hour and calendar-month totals (cost, calls, sessions). `tokenuse overview` prints a copy-pasteable summary of this month: totals, tokens, per-tool spend, top models, top projects, and a chronological daily table. Both use the configured display currency, emit plain deterministic text (no ANSI), sync the archive the same way `--list-projects` does, and accept `--json` — `status --json` carries raw numeric totals alongside display values, `overview --json` additionally embeds the full dashboard payload for piping into `jq`.
@@ -105,7 +109,7 @@ Each tool section includes:
 
 ## Scrollback
 
-Scrollback searches the full text of every archived session transcript — your prompts and the assistant's replies, across all five tools. Press `/` from any page (or Tab-cycle to the fifth tab) to open it with the search input focused; it is the TUI's only page-level text input. Type a phrase and press `Enter` to run the search — nothing searches as you type. Matching is word-based: terms are ANDed, the final term matches by prefix (`lifeti` finds `lifetimes`), and there is no substring matching inside words.
+Scrollback searches the full text of every archived session transcript — your prompts and any assistant replies captured by each tool. Press `/` from any page (or Tab-cycle to the fifth tab) to open it with the search input focused; it is the TUI's only page-level text input. Type a phrase and press `Enter` to run the search — nothing searches as you type. Matching is word-based: terms are ANDed, the final term matches by prefix (`lifeti` finds `lifetimes`), and there is no substring matching inside words.
 
 While the input is focused, `Backspace` edits, `Ctrl+U` clears the query, and `Esc` leaves the input so the page keys work. With the input unfocused, `/` or `Esc` refocuses it, `Up` / `Down` (plus `PgUp` / `PgDn`, `Home` / `End`) move through the result groups, and `Enter` opens the selected session's page. `Esc` from the session returns to Scrollback with the query and results intact — session pages return to whichever page opened them.
 
@@ -147,6 +151,8 @@ Press `e` on Overview, Deep Dive, Usage, or Session to generate a report. The re
 Run `tokenuse report` to generate reports without opening the dashboard. The guided command asks for time range, project scope, one or more report formats, output folder, redaction, and final confirmation. It writes live local-session reports only; if no local sessions are found, it exits without generating sample reports.
 
 Reports are timestamped and slugged with the chosen period and project scope, so prior runs are not overwritten. HTML/PDF are client-ready executive report decks, SVG/PNG are one-page executive visual summaries, JSON serializes the full report dataset, Excel writes a multi-sheet workbook, and CSV writes one file per report area.
+
+CSV exports add a leading tab inside quoted fields when text could be interpreted as a spreadsheet formula. This tab can appear in programmatic imports. Choose JSON to preserve the original text, or XLSX for explicit spreadsheet cell types.
 
 | Format | Output |
 | --- | --- |

@@ -8,7 +8,9 @@
   min-width: 0;
 }
 .analysis-tabs {
-  gap: clamp(18px, 2.25vw, 34px);
+  gap: clamp(12px, 1.5vw, 26px);
+  flex-wrap: wrap;
+  row-gap: 0;
   border-bottom: 1px solid var(--color-border-soft);
   margin: -14px 0 20px;
 }
@@ -276,4 +278,9 @@
   .analysis-switch button {
     padding-inline: 7px;
   }
+}
+
+@media (max-width: 1190px) {
+  .analysis-tabs button svg { display: none; }
+  .analysis-tabs { column-gap: 12px; }
 }

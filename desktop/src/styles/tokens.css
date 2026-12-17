@@ -50,6 +50,7 @@
   --provider-github: #8b949e;
   --provider-cursor: #7a7fee;
   --provider-xai: #c8cdd8;
+  --provider-meta: #58a6ff;
   --provider-other: #a1a7c3;
 
   /* Charts — every chart color routes through these (no hex in components) */
@@ -156,6 +157,7 @@
   --provider-github: #566781;
   --provider-cursor: #5244c6;
   --provider-xai: #424c63;
+  --provider-meta: #185eaa;
   --provider-other: #646d87;
   --elevation-popover: 0 10px 28px rgba(25, 45, 94, .14);
 }

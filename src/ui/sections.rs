@@ -790,7 +790,13 @@ fn render_tool_usage_rows(frame: &mut Frame<'_>, area: Rect, section: &ToolLimit
         ])
     }));
     if rows.is_empty() {
-        rows.push(empty_table_row(6, 1, copy.usage.idle.as_str()));
+        frame.render_widget(
+            Paragraph::new(copy.usage.idle.as_str())
+                .style(theme::muted())
+                .wrap(Wrap { trim: true }),
+            area,
+        );
+        return;
     }
 
     let table = Table::new(
@@ -834,7 +840,8 @@ fn usage_tool_color(tool: &str) -> Color {
         "Claude Code" => theme::MAGENTA,
         label if label == copy().tools.cursor => theme::BLUE,
         "Copilot" => theme::GREEN,
-        "Gemini" => theme::CYAN,
+        label if label == copy().tools.gemini => theme::CYAN,
+        label if label == copy().tools.muse_code => theme::YELLOW,
         _ => theme::CYAN,
     }
 }

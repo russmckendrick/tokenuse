@@ -2,11 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bands,
+  compareRows,
   matrixGrid,
   matrixLevel,
   invocationBase,
   kinds,
   percent,
+  replayFrames,
   select,
   sessions,
   sum,
@@ -111,4 +113,65 @@ test('labels distinguish tiny and zero contributions from a full share', () => {
   assert.equal(percent(1, 10000), '<0.1%');
   assert.equal(percent(9999, 10000), '>99.9%');
   assert.equal(percent(10000, 10000), '100%');
+});
+
+test('replay totals group simultaneous calls, skip gaps and count a session once', () => {
+  const rows = [
+    { ...flow.rows[1], bucket: 1, last: 3710 },
+    { ...flow.rows[0], bucket: 0, last: 26 },
+    { ...flow.rows[2], bucket: 0, last: 15 },
+    flow.rows[2]
+  ];
+  const { frames, ordered, peak, peakSpend } = replayFrames([0, 3660], rows);
+  assert.equal(peak, 0);
+  assert.equal(peakSpend, 13);
+  assert.deepEqual(ordered.map(r => r.last), [15, 26, 3710]);
+  assert.deepEqual(frames.map(f => [f.time, f.calls, f.activity, f.end, f.sessions, f.spend, f.tokens]),
+    [[0, 4, 4, 2, 2, 13, 98], [3660, 5, 1, 3, 2, 14, 102]]);
+  assert.deepEqual(replayFrames([], []).frames, []);
+  assert.equal(replayFrames([0], [{...rows[1], session:null}]).frames[0].sessions, 0);
+});
+
+test('peak spend selects the earliest most expensive minute and ignores a zero-cost day', () => {
+  const rows = [0, 1, 2].map(bucket => ({...flow.rows[0], bucket, spend: bucket ? 3 : 1}));
+  assert.equal(replayFrames([0, 120, 540], rows).peak, 1);
+  assert.equal(replayFrames([0], [{...rows[0], spend: 0}]).peak, -1);
+});
+
+test('comparisons reconcile increases, new activity and previous-only sessions on every axis', () => {
+  const rows = [
+    ...flow.rows.slice(0,2),
+    { ...flow.rows[2], bucket: 0 },
+    { ...flow.rows[2], ids: [7,1,2], session: null, bucket: 1, spend: 3 }
+  ];
+  for (const axis of ['project','model','tool','session']) {
+    const result = compareRows(rows, axis, 'spend', false);
+    assert.equal(result.before.spend, 13);
+    assert.equal(result.after.spend, 4);
+    assert.equal(result.delta, -9);
+    assert.equal(result.ranked.reduce((n, group) => n + group.delta,0), -9);
+  }
+  const sessions = compareRows(rows,'session','tokens',false);
+  assert.deepEqual(sessions.ranked.map(s => s.delta), [-86,8,-8]);
+  assert.equal(sessions.ranked[1].session, null);
+  assert.equal(compareRows(rows, 'session','spend',false,-1,5).before.calls, 2);
+  assert.deepEqual(compareRows([], 'project','calls',false).ranked, []);
+});
+
+test('simulator uses matching coverage and filters before aggregating', () => {
+  const rows = [
+    { ...flow.rows[0], simulated: 2 },
+    flow.rows[1],
+    { ...flow.rows[2], ids: [5,1,8], simulated: 0 }
+  ];
+  const result = compareRows(rows,'project','spend',true);
+  assert.equal(result.totalCalls,5);
+  assert.equal(result.before.calls,4);
+  assert.equal(result.after.calls,4);
+  assert.equal(result.before.spend,13);
+  assert.equal(result.delta,-11);
+  const filtered = compareRows(rows,'tool','spend',true,2);
+  assert.equal(filtered.totalCalls,3);
+  assert.equal(filtered.delta,-7);
+  assert.equal(compareRows(rows,'session','spend',true,8).after.spend,0);
 });

@@ -28,6 +28,8 @@ The returned identity has four fields:
 
 Tool-scoped rules must appear before broader rules. For example, Copilot's `openai-auto`, `anthropic-auto`, and `auto` routers resolve to OpenAI, Anthropic, and GitHub identities respectively, while Grok Build's `auto` and `default` remain Grok Build identities.
 
+Muse Code uses the `meta` provider. Spark Standard and Contributor variants share a display identity, while cost calculation keeps the original pricing key.
+
 ## Grok Build raw ids and precedence
 
 Grok Build records a model at several layers. Its adapter preserves the strongest observed id in this order: AgentKv assistant `providerOptions.cursor.modelName`, bubble `modelInfo.modelName`, composer `modelConfig.modelName`, tracking summary/hash model, `store.db` `lastUsedModel`, then `cursor-auto`.

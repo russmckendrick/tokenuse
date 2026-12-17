@@ -13,7 +13,7 @@ use crate::{
 };
 use chrono::{DateTime, Datelike, Duration, Local, Months};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Serialize)]
 pub struct Flow {
@@ -67,6 +67,8 @@ pub struct Row {
     #[serde(flatten)]
     pub totals: Totals,
     pub last: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub simulated: Option<f64>,
 }
 
 pub(crate) fn buckets(period: Period, now: DateTime<Local>, calls: &[&ParsedCall]) -> Vec<String> {
@@ -131,13 +133,7 @@ pub(crate) fn aggregate(
     now: DateTime<Local>,
 ) -> Flow {
     let (rate, prefix, decimals) = currency.display_units();
-    let previous_start = match period {
-        Period::Today => Some(now - Duration::hours(48)),
-        Period::Week => Some(now - Duration::days(13)),
-        Period::ThirtyDays => Some(now - Duration::days(59)),
-        Period::Month => Some(now - Duration::days(i64::from(now.day() * 2 - 1))),
-        Period::AllTime => None,
-    };
+    let window = ComparisonWindow::new(period, now);
     let mut previous = Totals::default();
     let mut scoped = Vec::new();
     let (mut input, mut output, mut cached, mut written) = (0, 0, 0, 0);
@@ -151,25 +147,265 @@ pub(crate) fn aggregate(
             cached += call.cache_read_input_tokens;
             written += call.cache_creation_input_tokens;
             scoped.push(call);
-        } else if let (Some(start), Some(time)) = (previous_start, call.timestamp) {
-            let local = time.with_timezone(&Local);
-            if local <= now
-                && (if period == Period::Today {
-                    local >= start
-                } else {
-                    local.date_naive() >= start.date_naive()
-                })
-            {
-                previous.add(call, rate);
-            }
+        } else if window
+            .as_ref()
+            .is_some_and(|w| w.includes_previous(call, now))
+        {
+            previous.add(call, rate);
         }
     }
 
     let buckets = buckets(period, now, &scoped);
+    let (entities, rows) = project_rows(scoped, rate, true, |call| {
+        (
+            call.timestamp
+                .and_then(|ts| bucket(ts.with_timezone(&Local), period, now, buckets.len())),
+            None,
+        )
+    });
+    Flow {
+        entities,
+        buckets,
+        rows,
+        previous,
+        input,
+        output,
+        cached,
+        written,
+        prefix,
+        decimals,
+    }
+}
+
+#[derive(Serialize)]
+pub struct DayReplay {
+    pub days: Vec<String>,
+    pub day: Option<String>,
+    pub minutes: Vec<i64>,
+    pub entities: Vec<Entity>,
+    pub rows: Vec<Row>,
+    pub prefix: String,
+    pub decimals: u8,
+}
+
+/// Project just one local date on demand. Keep absolute minutes distinct
+/// across a clock change and omit idle minutes from playback.
+pub(crate) fn day_replay(
+    calls: &[ParsedCall],
+    period: Period,
+    tool: Tool,
+    project: &ProjectFilter,
+    currency: &CurrencyFormatter,
+    now: DateTime<Local>,
+    requested: Option<&str>,
+) -> DayReplay {
+    let (rate, prefix, decimals) = currency.display_units();
+    let mut days = BTreeSet::new();
+    let mut selected = requested.and_then(|s| s.parse::<chrono::NaiveDate>().ok());
+    let choose_latest = selected.is_none();
+    let mut scoped = Vec::new();
+    for call in calls {
+        let Some(ts) = call.timestamp else { continue };
+        if !matches_tool(call, tool)
+            || !in_period(call, period, now)
+            || !matches_project(call, project)
+        {
+            continue;
+        }
+        let date = ts.with_timezone(&Local).date_naive();
+        days.insert(date);
+        if choose_latest && selected.is_none_or(|day| date > day) {
+            scoped.clear();
+            selected = Some(date);
+        }
+        if Some(date) == selected {
+            scoped.push(call);
+        }
+    }
+    let minute = |ts: DateTime<chrono::Utc>| ts.timestamp().div_euclid(60) * 60;
+    let minutes: Vec<_> = scoped
+        .iter()
+        .filter_map(|c| c.timestamp.map(minute))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let (entities, rows) = project_rows(scoped, rate, false, |call| {
+        (
+            call.timestamp
+                .and_then(|ts| minutes.binary_search(&minute(ts)).ok()),
+            None,
+        )
+    });
+    DayReplay {
+        days: days.into_iter().rev().map(|d| d.to_string()).collect(),
+        day: selected.map(|d| d.to_string()),
+        minutes,
+        entities,
+        rows,
+        prefix,
+        decimals,
+    }
+}
+
+/// Both Overview and What changed? use equal numbers of local calendar
+/// dates. Only the rolling 24-hour view measures elapsed time across DST.
+struct ComparisonWindow {
+    previous: String,
+    current: String,
+    first_date: chrono::NaiveDate,
+    rolling_start: Option<DateTime<Local>>,
+}
+
+impl ComparisonWindow {
+    fn new(period: Period, now: DateTime<Local>) -> Option<Self> {
+        let days = match period {
+            Period::Today => {
+                let start = now - Duration::hours(48);
+                let middle = now - Duration::hours(24);
+                let label = |t: DateTime<Local>| t.format("%m-%d %H:%M").to_string();
+                return Some(Self {
+                    previous: format!("{} – {}", label(start), label(middle)),
+                    current: format!("{} – {}", label(middle), label(now)),
+                    first_date: start.date_naive(),
+                    rolling_start: Some(start),
+                });
+            }
+            Period::Week => 7,
+            Period::ThirtyDays => 30,
+            Period::Month => i64::from(now.day()),
+            Period::AllTime => return None,
+        };
+        let today = now.date_naive();
+        let middle = today - Duration::days(days - 1);
+        let first = middle - Duration::days(days);
+        Some(Self {
+            previous: format!("{first} – {}", middle - Duration::days(1)),
+            current: format!("{middle} – {today}"),
+            first_date: first,
+            rolling_start: None,
+        })
+    }
+
+    fn includes_previous(&self, call: &ParsedCall, now: DateTime<Local>) -> bool {
+        call.timestamp.is_some_and(|ts| {
+            let local = ts.with_timezone(&Local);
+            local <= now
+                && self.rolling_start.map_or_else(
+                    || local.date_naive() >= self.first_date,
+                    |start| local >= start,
+                )
+        })
+    }
+}
+
+#[derive(Serialize)]
+pub struct Comparison {
+    pub entities: Vec<Entity>,
+    pub rows: Vec<Row>,
+    pub prefix: String,
+    pub decimals: u8,
+    pub previous: String,
+    pub current: String,
+    pub targets: Vec<Entity>,
+    pub target: Option<String>,
+}
+
+/// None requests a period comparison. Some("") chooses a different priced
+/// model automatically. A client can only select an ID from the local book.
+pub(crate) fn compare(
+    calls: &[ParsedCall],
+    period: Period,
+    tool: Tool,
+    project: &ProjectFilter,
+    currency: &CurrencyFormatter,
+    now: DateTime<Local>,
+    simulation: Option<&str>,
+) -> Comparison {
+    let (rate, prefix, decimals) = currency.display_units();
+    let window = ComparisonWindow::new(period, now);
+    let scoped: Vec<_> = calls
+        .iter()
+        .filter(|call| {
+            if !matches_tool(call, tool) || !matches_project(call, project) {
+                return false;
+            }
+            if simulation.is_some() {
+                return in_period(call, period, now);
+            }
+            window
+                .as_ref()
+                .is_some_and(|w| in_period(call, period, now) || w.includes_previous(call, now))
+        })
+        .collect();
+    let mut targets = Vec::new();
+    if simulation.is_some() {
+        for (id, label, provider) in crate::pricing::simulation_targets() {
+            targets.push(Entity {
+                kind: Kind::Model,
+                id,
+                label,
+                provider,
+            });
+        }
+    }
+    let target = simulation
+        .and_then(|id| {
+            targets
+                .iter()
+                .find(|t| t.id == id)
+                .or_else(|| {
+                    let current = scoped
+                        .first()
+                        .map(|c| crate::models::resolve(c.tool, &c.model).display);
+                    targets.iter().find(|t| Some(&t.label) != current.as_ref())
+                })
+                .or_else(|| targets.first())
+        })
+        .map(|t| t.id.clone());
+    // Rates depend on tool and UTC billing date. Reuse them across calls,
+    // while retaining the exact token mix and web searches for each call.
+    let mut rates = HashMap::new();
+    let (entities, rows) = project_rows(scoped, rate, false, |call| {
+        if simulation.is_none() {
+            return (Some(usize::from(in_period(call, period, now))), None);
+        }
+        let cost = target.as_deref().and_then(|id| {
+            let key = (call.tool, call.timestamp.map(|time| time.date_naive()));
+            let price = rates
+                .entry(key)
+                .or_insert_with(|| crate::pricing::simulation_rate(id, call))
+                .as_ref()?;
+            Some(crate::pricing::price_cost(
+                price,
+                call,
+                crate::tools::Speed::Standard,
+            ))
+        });
+        (None, cost.map(|n| n * rate))
+    });
+    let (previous, current) = window.map(|w| (w.previous, w.current)).unwrap_or_default();
+    Comparison {
+        entities,
+        rows,
+        prefix,
+        decimals,
+        previous,
+        current,
+        targets,
+        target,
+    }
+}
+
+fn project_rows(
+    scoped: Vec<&ParsedCall>,
+    rate: f64,
+    include_capabilities: bool,
+    mut measure: impl FnMut(&ParsedCall) -> (Option<usize>, Option<f64>),
+) -> (Vec<Entity>, Vec<Row>) {
     let labels = project_label_lookup(scoped.iter().map(|call| &call.project));
     let mut entities = Vec::new();
     let mut index = HashMap::new();
-    let mut groups = BTreeMap::<Group, (Totals, i64)>::new();
+    let mut groups = BTreeMap::<(Group, bool), (Totals, i64, f64)>::new();
     let mut entity = |kind, id: String, label, provider: String| {
         *index.entry((kind, id.clone())).or_insert_with(|| {
             entities.push(Entity {
@@ -208,21 +444,25 @@ pub(crate) fn aggregate(
             )
         });
         let mut ids = vec![project, tool, model];
-        ids.extend(
-            call.tools
-                .iter()
-                .filter_map(|name| capability(name))
-                .map(|(kind, name)| entity(kind, name.clone(), name, String::new())),
-        );
-        ids[3..].sort_unstable();
+        // Replay groups the whole minute by project, tool, model and session.
+        // Capability lists only participate in Trace and Matrix breakdowns.
+        if include_capabilities {
+            ids.extend(
+                call.tools
+                    .iter()
+                    .filter_map(|name| capability(name))
+                    .map(|(kind, name)| entity(kind, name.clone(), name, String::new())),
+            );
+            ids[3..].sort_unstable();
+        }
+        let (bucket, cost) = measure(call);
         let group = Group {
             ids,
-            bucket: call
-                .timestamp
-                .and_then(|ts| bucket(ts.with_timezone(&Local), period, now, buckets.len())),
+            bucket,
             session: session_key(call),
         };
-        let (totals, last) = groups.entry(group).or_default();
+        let (totals, last, simulated) = groups.entry((group, cost.is_some())).or_default();
+        *simulated += cost.unwrap_or_default();
         totals.add(call, rate);
         if let Some(time) = call.timestamp {
             *last = (*last).max(time.timestamp());
@@ -230,30 +470,83 @@ pub(crate) fn aggregate(
     }
     let rows = groups
         .into_iter()
-        .map(|(group, (totals, last))| Row {
+        .map(|((group, priced), (totals, last, simulated))| Row {
+            simulated: priced.then_some(simulated),
             group,
             totals,
             last,
         })
         .collect();
-    Flow {
-        entities,
-        buckets,
-        rows,
-        previous,
-        input,
-        output,
-        cached,
-        written,
-        prefix,
-        decimals,
-    }
+    (entities, rows)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::Utc;
+
+    #[test]
+    fn replay_keeps_local_days_active_minutes_and_filters_separate() {
+        use chrono::TimeZone;
+        let now = Local
+            .with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+            .single()
+            .unwrap();
+        let call = |seconds: i64| ParsedCall {
+            tool: "gemini",
+            model: "gemini-4-neon-medium".into(),
+            project: "work/one".into(),
+            session_id: "one".into(),
+            timestamp: Some((now - Duration::seconds(seconds)).to_utc()),
+            input_tokens: 12,
+            cache_read_input_tokens: 20,
+            cost_usd: 0.75,
+            user_message: "private prompt".into(),
+            bash_commands: vec!["private command".into()],
+            ..Default::default()
+        };
+        let mut with_tools = call(45);
+        with_tools.tools.push("Read".into());
+        let mut other = call(1);
+        other.project = "work/two".into();
+        let mut codex = call(1);
+        codex.tool = "codex";
+        let calls = [
+            call(43201),
+            call(3),
+            call(3600),
+            with_tools,
+            other,
+            codex,
+            ParsedCall::default(),
+        ];
+        let replay = |day| {
+            day_replay(
+                &calls,
+                Period::AllTime,
+                Tool::Gemini,
+                &ProjectFilter::Selected {
+                    identity: "work/one".into(),
+                    label: "one".into(),
+                },
+                &CurrencyFormatter::usd(),
+                now,
+                day,
+            )
+        };
+        let latest = replay(None);
+        assert_eq!(latest.days, ["2026-12-11", "2026-12-10"]);
+        assert_eq!(latest.day.as_deref(), Some("2026-12-11"));
+        assert_eq!(latest.minutes.len(), 2);
+        assert_eq!(latest.rows.len(), 2);
+        assert_eq!(latest.rows[1].totals.calls, 2);
+        assert_eq!(latest.rows[1].totals.spend, 1.5);
+        assert_eq!(latest.rows[1].totals.tokens, 64);
+        assert_eq!(latest.rows[1].group.session.as_deref(), Some("gemini:one"));
+        assert!(!serde_json::to_string(&latest).unwrap().contains("private"));
+        assert_eq!(replay(Some("2026-12-10")).rows.len(), 1);
+        assert!(replay(Some("2026-12-09")).rows.is_empty());
+    }
 
     #[test]
     fn combines_calls_without_losing_capabilities_sessions_or_empty_dates() {
@@ -372,5 +665,146 @@ mod tests {
         );
         assert!(week.rows.is_empty());
         assert_eq!(week.previous.calls, 0);
+    }
+
+    #[test]
+    fn comparison_covers_both_windows_and_matches_overview() {
+        use chrono::TimeZone;
+        let now = Local
+            .with_ymd_and_hms(2026, 12, 11, 14, 0, 0)
+            .single()
+            .unwrap();
+        let call = |hours| ParsedCall {
+            tool: "codex",
+            model: "gpt-5".into(),
+            project: "demo".into(),
+            timestamp: Some((now - Duration::hours(hours)).to_utc()),
+            cost_usd: 1.5,
+            input_tokens: 10,
+            session_id: format!("s{hours}"),
+            user_message: "secret".into(),
+            bash_commands: vec!["secret".into()],
+            tools: vec!["Read".into(), "Read".into()],
+            ..Default::default()
+        };
+        let mut other = call(1);
+        other.tool = "muse-code";
+        let calls = [
+            call(0),
+            call(24),
+            call(25),
+            call(48),
+            call(49),
+            call(24 * 7),
+            call(24 * 14),
+            call(24 * 45),
+            other,
+        ];
+        for period in [
+            Period::Today,
+            Period::Week,
+            Period::ThirtyDays,
+            Period::Month,
+        ] {
+            let result = compare(
+                &calls,
+                period,
+                Tool::Codex,
+                &ProjectFilter::All,
+                &CurrencyFormatter::usd(),
+                now,
+                None,
+            );
+            let overview = aggregate(
+                &calls,
+                period,
+                Tool::Codex,
+                &ProjectFilter::All,
+                &CurrencyFormatter::usd(),
+                now,
+            );
+            let count = |n| {
+                result
+                    .rows
+                    .iter()
+                    .filter(|r| r.group.bucket == Some(n))
+                    .map(|r| r.totals.calls)
+                    .sum::<u64>()
+            };
+            assert_eq!(count(0), overview.previous.calls);
+            assert_eq!(
+                count(1),
+                overview.rows.iter().map(|r| r.totals.calls).sum::<u64>()
+            );
+            if period == Period::Today {
+                assert_eq!((count(0), count(1)), (2, 2));
+            }
+            assert!(result.rows.iter().all(|r| r.group.ids.len() == 3));
+            assert!(!serde_json::to_string(&result).unwrap().contains("secret"));
+        }
+        assert!(compare(
+            &calls,
+            Period::AllTime,
+            Tool::All,
+            &ProjectFilter::All,
+            &CurrencyFormatter::usd(),
+            now,
+            None
+        )
+        .rows
+        .is_empty());
+    }
+
+    #[test]
+    fn simulation_prices_only_the_selected_scope_and_preserves_history() {
+        use crate::tools::Speed;
+        let now = Local::now();
+        let call = ParsedCall {
+            tool: "muse-code",
+            model: "muse-spark-1.3-contributor".into(),
+            input_tokens: 500,
+            output_tokens: 23,
+            cache_read_input_tokens: 40,
+            cache_creation_input_tokens: 20,
+            web_search_requests: 1,
+            cost_usd: 4.5,
+            project: "work/sample".into(),
+            speed: Speed::Fast,
+            transcript_user: Some("private".into()),
+            ..Default::default()
+        };
+        let mut other = call.clone();
+        other.project = "elsewhere".into();
+        let calls = [call.clone(), other];
+        let simulate = |id| {
+            compare(
+                &calls,
+                Period::AllTime,
+                Tool::MuseCode,
+                &ProjectFilter::Selected {
+                    identity: "work/sample".into(),
+                    label: "sample".into(),
+                },
+                &CurrencyFormatter::usd(),
+                now,
+                Some(id),
+            )
+        };
+        let result = simulate("gpt-5");
+        assert_eq!(result.target.as_deref(), Some("gpt-5"));
+        assert_eq!(result.rows.len(), 1);
+        let row = &result.rows[0];
+        assert_eq!(row.totals.spend, 4.5);
+        let expected = crate::pricing::cost("gpt-5", &call, Speed::Standard);
+        assert!(expected > 0.);
+        assert_eq!(row.simulated, Some(expected));
+        assert_eq!(row.totals.tokens, 583);
+        assert_eq!(calls[0], call);
+        assert!(!serde_json::to_string(&result).unwrap().contains("private"));
+        assert_ne!(
+            simulate("nonexistent").target.as_deref(),
+            Some("nonexistent")
+        );
+        assert_eq!(crate::pricing::simulation_rate("nonexistent", &call), None);
     }
 }

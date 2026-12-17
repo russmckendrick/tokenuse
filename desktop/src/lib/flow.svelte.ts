@@ -15,6 +15,10 @@ export const view = $state({
   bars: false,
   breakdown: 'project' as Kind,
   bucket: -1,
+  replay: false,
+  replayDay: null as string | null,
+  replayTime: null as number | null,
+  replayTop: 0,
   chosen: [] as number[],
   focus: 'project' as Kind,
   left: 'tool' as Kind,
@@ -45,6 +49,9 @@ export const flow = {
     if (!previous) {
       data = null;
       view.bucket = -1;
+      view.replayDay = null;
+      view.replayTime = null;
+      view.replayTop = 0;
       view.chosen = [];
       view.sessions = false;
       view.initialized = false;

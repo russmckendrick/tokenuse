@@ -98,6 +98,7 @@
   let codexExtraCookies = '';
   let cookieBusy = false;
   let cookieError: string | null = null;
+  let overviewPage: ReturnType<typeof OverviewPage> | undefined;
   let coachPage: CoachPage | undefined;
   let scrollbackPage: ScrollbackPage | undefined;
   let sessionView: SessionView | undefined;
@@ -589,7 +590,7 @@
       else if (router.route.page === 'session') {
         if (!sessionView?.dismiss()) closeSession();
       }
-      else if (scrollbackPage?.dismiss() || coachPage?.dismiss()) return;
+      else if (overviewPage?.dismiss() || scrollbackPage?.dismiss() || coachPage?.dismiss()) return;
       else if (router.route.model || router.route.project) void popDrill();
       return;
     }
@@ -798,7 +799,8 @@
     if (normalized.includes('claude')) return 'magenta';
     if (tool === snapshot?.copy.tools.cursor || normalized.includes('cursor')) return 'blue';
     if (normalized.includes('copilot')) return 'green';
-    if (normalized.includes('gemini')) return 'cyan';
+    if (tool === snapshot?.copy.tools.gemini || normalized.includes('gemini')) return 'cyan';
+    if (tool === snapshot?.copy.tools.muse_code || normalized === 'muse-code') return 'yellow';
     return ['cyan', 'yellow', 'magenta', 'green'][index % 4];
   }
 
@@ -1152,7 +1154,7 @@
         {#key `${router.route.page}:${router.route.tool ?? ''}:${router.route.project?.identity ?? ''}:${router.route.model?.id ?? ''}`}
           <div class="route-view" use:pageTransition>
             {#if router.route.page === 'overview'}
-              <OverviewPage {snapshot} {light} {openProjectPage} {openModelPage} {navigate} {openSession} />
+              <OverviewPage bind:this={overviewPage} {snapshot} {light} {openProjectPage} {openModelPage} {navigate} {openSession} />
             {:else if router.route.page === 'trace' || router.route.page === 'matrix'}
               <FlowPage {snapshot} matrix={router.route.page === 'matrix'} {openSession} {openProjectPage} {openModelPage} {navigate} />
             {:else if router.route.page === 'sessions'}

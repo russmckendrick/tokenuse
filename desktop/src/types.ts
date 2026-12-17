@@ -1,5 +1,5 @@
 export type PeriodId = 'today' | 'week' | 'thirty-days' | 'month' | 'all-time';
-export type ToolId = 'all' | 'claude-code' | 'cursor' | 'codex' | 'copilot' | 'gemini';
+export type ToolId = 'all' | 'claude-code' | 'cursor' | 'codex' | 'copilot' | 'gemini' | 'muse-code';
 export type SortId = 'spend' | 'date' | 'tokens';
 export type GraphMetricId = 'calls' | 'spend' | 'tokens';
 export type ReportFormatId = 'json' | 'csv' | 'svg' | 'png' | 'html' | 'pdf' | 'xlsx';
@@ -133,6 +133,21 @@ export type Flow = {
   written: number;
   prefix: string;
   decimals: number;
+};
+
+export type ComparisonRow = FlowRow & { simulated?: number };
+export type Comparison = Pick<Flow, 'entities' | 'prefix' | 'decimals'> & {
+  rows: ComparisonRow[];
+  previous: string;
+  current: string;
+  target: string | null;
+  targets: Entity[];
+};
+
+export type DayReplay = Pick<Flow, 'rows' | 'entities' | 'prefix' | 'decimals'> & {
+  days: string[];
+  day: string | null;
+  minutes: number[];
 };
 
 export type GraphRelation =

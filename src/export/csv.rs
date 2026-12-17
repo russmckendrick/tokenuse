@@ -49,10 +49,18 @@ fn write_csv(dir: &Path, name: &str, header: &[&str], rows: &[Vec<String>]) -> R
     fs::write(&path, out).wrap_err_with(|| format!("write {}", path.display()))
 }
 
-pub(super) fn csv_escape(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        let escaped = value.replace('"', "\"\"");
-        format!("\"{escaped}\"")
+/// Log-derived fields can start a formula in a spreadsheet even inside
+/// CSV quotes. Keep a leading tab inside the quoted field for those cells
+/// (OWASP CSV Injection guidance for Excel). Preserve ordinary numbers.
+pub(crate) fn csv_escape(value: &str) -> String {
+    let first = value.trim_start_matches(|c: char| {
+        c.is_whitespace() || c.is_control() || matches!(c, '\u{feff}' | '\u{200b}')
+    });
+    let formula = first.starts_with(['=', '+', '-', '@', '＝', '＋', '－', '＠'])
+        && !first.parse::<f64>().is_ok_and(f64::is_finite);
+    if formula || value.contains([',', ';', '"', '\t', '\n', '\r']) {
+        let prefix = if formula { "\t" } else { "" };
+        format!("\"{prefix}{}\"", value.replace('"', "\"\""))
     } else {
         value.to_string()
     }

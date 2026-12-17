@@ -22,7 +22,7 @@ use crate::tools::{self, LimitSnapshot, LimitWindow, ParsedCall};
 /// Tool ids and display labels for the Usage-page limit sections, in fixed
 /// display order. Shared with the desktop plan-price settings so price
 /// configuration lists exactly the tools that grow a Usage console.
-pub static LIMIT_SECTION_TOOLS: std::sync::LazyLock<[(&str, &str); 5]> =
+pub static LIMIT_SECTION_TOOLS: std::sync::LazyLock<[(&str, &str); 6]> =
     std::sync::LazyLock::new(|| {
         [
             ("codex", Tool::Codex.label()),
@@ -30,6 +30,10 @@ pub static LIMIT_SECTION_TOOLS: std::sync::LazyLock<[(&str, &str); 5]> =
             ("cursor", Tool::Cursor.label()),
             ("copilot", Tool::Copilot.label()),
             ("gemini", Tool::Gemini.label()),
+            (
+                crate::tools::muse_code::config::TOOL_ID,
+                Tool::MuseCode.label(),
+            ),
         ]
     });
 
@@ -716,6 +720,7 @@ pub(crate) fn matches_tool(call: &ParsedCall, tool: Tool) -> bool {
         Tool::Codex => call.tool == "codex",
         Tool::Copilot => call.tool == "copilot",
         Tool::Gemini => call.tool == "gemini",
+        Tool::MuseCode => call.tool == crate::tools::muse_code::config::TOOL_ID,
     }
 }
 
@@ -3428,7 +3433,7 @@ mod tests {
         assert_eq!(codex.limits[1].window, "weekly");
         assert_eq!(codex.limits[1].used, 6);
         assert_eq!(codex.limits[1].left, "94% left");
-        assert_eq!(data.sections.len(), 5);
+        assert_eq!(data.sections.len(), 6);
         assert_eq!(data.sections[0].tool, "Codex");
         assert_eq!(data.sections[1].tool, "Claude Code");
     }
@@ -3482,7 +3487,7 @@ mod tests {
             .any(|row| row.scope == "GPT-5.3-Codex-Spark"));
         assert!(claude_section.limits.is_empty());
         assert_eq!(claude.sections[0].tool, "Codex");
-        assert_eq!(claude.sections.len(), 5);
+        assert_eq!(claude.sections.len(), 6);
     }
 
     #[test]
@@ -3734,6 +3739,7 @@ mod tests {
                 mk_recent_call("cursor", 3.0, 300),
                 mk_recent_call("copilot", 4.0, 400),
                 mk_recent_call("gemini", 5.0, 500),
+                mk_recent_call("muse-code", 6.0, 600),
             ],
             limits: Vec::new(),
         };
@@ -3748,7 +3754,14 @@ mod tests {
 
         assert_eq!(
             tools,
-            vec!["Gemini", "Copilot", "Grok Build", "Claude Code", "Codex"]
+            vec![
+                "Muse Code",
+                "Antigravity",
+                "Copilot",
+                "Grok Build",
+                "Claude Code",
+                "Codex"
+            ]
         );
         assert!(data
             .sections
@@ -4428,9 +4441,9 @@ mod tests {
         );
         assert_eq!(gemini.projects.len(), 1);
         assert_eq!(gemini.projects[0].cost, "$4.00");
-        assert_eq!(gemini.projects[0].tool_mix, "Gemini $4.00");
+        assert_eq!(gemini.projects[0].tool_mix, "Antigravity $4.00");
         assert_eq!(gemini.project_tools.len(), 1);
-        assert_eq!(gemini.project_tools[0].tool, "Gemini");
+        assert_eq!(gemini.project_tools[0].tool, "Antigravity");
     }
 
     #[test]

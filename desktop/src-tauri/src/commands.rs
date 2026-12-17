@@ -223,6 +223,22 @@ pub(crate) async fn get_flow(
 }
 
 #[tauri::command]
+pub(crate) async fn get_comparison(
+    target: Option<String>,
+    state: State<'_, SharedState>,
+) -> CommandResult<tokenuse::graph::flow::Comparison> {
+    with_app(state, move |app| Ok(app.comparison(target.as_deref()))).await
+}
+
+#[tauri::command]
+pub(crate) async fn get_day_replay(
+    day: Option<String>,
+    state: State<'_, SharedState>,
+) -> CommandResult<tokenuse::graph::flow::DayReplay> {
+    with_app(state, move |app| Ok(app.day_replay(day.as_deref()))).await
+}
+
+#[tauri::command]
 pub(crate) async fn get_graph(
     metric: String,
     state: State<'_, SharedState>,

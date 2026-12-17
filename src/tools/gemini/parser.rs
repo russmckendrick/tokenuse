@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fs;
+use std::io::{BufRead, BufReader};
 
 use chrono::{DateTime, Utc};
 use color_eyre::Result;
@@ -7,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::pricing;
-use crate::tools::{jsonl, ParsedCall, SessionSource, Speed};
+use crate::tools::{jsonl, ParsedCall, SessionSource, Speed, TimestampQuality, TokenQuality};
 
 use super::config;
 
@@ -75,6 +76,9 @@ pub fn parse_session(
     source: &SessionSource,
     seen: &mut HashSet<String>,
 ) -> Result<Vec<ParsedCall>> {
+    if let Some(id) = config::conversation_id(&source.path) {
+        return parse_antigravity(source, id, seen);
+    }
     let raw = match fs::read_to_string(&source.path) {
         Ok(raw) => raw,
         Err(_) => return Ok(Vec::new()),
@@ -83,6 +87,141 @@ pub fn parse_session(
         return Ok(Vec::new());
     };
     Ok(parse_session_data(session, source, seen))
+}
+
+#[derive(Deserialize)]
+struct Step {
+    #[serde(rename = "type")]
+    kind: String,
+    source: String,
+    step_index: u64,
+    status: Option<String>,
+    created_at: Option<String>,
+    content: Option<String>,
+    model: Option<String>,
+    #[serde(default)]
+    input_tokens: u64,
+    #[serde(default)]
+    output_tokens: u64,
+    #[serde(default)]
+    cache_read_tokens: u64,
+    #[serde(default)]
+    cache_write_tokens: u64,
+    tool_calls: Option<Vec<GeminiToolCall>>,
+}
+
+fn user_request(content: &str) -> &str {
+    let text = content
+        .split("<ADDITIONAL_METADATA>")
+        .next()
+        .unwrap_or_default();
+    match text.split_once("<USER_REQUEST>") {
+        Some((_, request)) => request
+            .split("</USER_REQUEST>")
+            .next()
+            .unwrap_or_default()
+            .trim(),
+        None => text.trim(),
+    }
+}
+
+fn parse_antigravity(
+    source: &SessionSource,
+    id: &str,
+    seen: &mut HashSet<String>,
+) -> Result<Vec<ParsedCall>> {
+    let mut calls = Vec::new();
+    let mut prompt = String::new();
+    let mut prompt_time = None;
+    let reader = BufReader::new(fs::File::open(&source.path)?);
+    for line in reader.lines() {
+        let Ok(step) = serde_json::from_str::<Step>(&line?) else {
+            continue;
+        };
+        let time = step.created_at.as_deref().and_then(parse_timestamp);
+        let text = step.content.unwrap_or_default();
+        if step.kind == "USER_INPUT" && step.source == "USER_EXPLICIT" {
+            prompt = user_request(&text).to_owned();
+            prompt_time = time;
+            continue;
+        }
+        if step.kind != "PLANNER_RESPONSE"
+            || step.source != "MODEL"
+            || step
+                .status
+                .as_deref()
+                .is_some_and(|status| status != "DONE")
+            || (step.input_tokens == 0
+                && step.output_tokens == 0
+                && step.cache_read_tokens == 0
+                && step.cache_write_tokens == 0)
+        {
+            continue;
+        }
+        let Some(model) = step.model.filter(|s| !s.trim().is_empty()) else {
+            continue;
+        };
+        let dedup_key = format!("antigravity:{id}:{}", step.step_index);
+        if !seen.insert(dedup_key.clone()) {
+            continue;
+        }
+
+        let (tools, bash_commands) = extract_tools(step.tool_calls.as_deref());
+        let mut edited_files = Vec::new();
+        let mut referenced_files = Vec::new();
+        for tool in step.tool_calls.iter().flatten() {
+            let Some(path) = tool
+                .args
+                .as_ref()
+                .and_then(|args| args.get("Path"))
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            match tool.name.as_deref() {
+                Some("read_file") => referenced_files.push(path.to_owned()),
+                Some("write_file" | "edit_file" | "create_file") => {
+                    edited_files.push(path.to_owned())
+                }
+                _ => {}
+            }
+        }
+        let mut call = ParsedCall {
+            tool: config::TOOL_ID,
+            model,
+            // Antigravity reports fresh input separately, unlike Gemini CLI.
+            input_tokens: step.input_tokens,
+            output_tokens: step.output_tokens,
+            cached_input_tokens: step.cache_read_tokens,
+            cache_read_input_tokens: step.cache_read_tokens,
+            cache_creation_input_tokens: step.cache_write_tokens,
+            token_quality: TokenQuality::Exact,
+            timestamp: time,
+            timestamp_quality: if time.is_some() {
+                TimestampQuality::Exact
+            } else {
+                TimestampQuality::Unknown
+            },
+            session_id: id.to_owned(),
+            project: source.project.clone(),
+            dedup_key,
+            tools,
+            bash_commands,
+            edited_files: jsonl::dedup_files(edited_files),
+            referenced_files: jsonl::dedup_files(referenced_files),
+            user_message: jsonl::truncate_chars(&prompt, 500),
+            prompt_chars: (!prompt.is_empty()).then(|| prompt.chars().count() as u64),
+            response_chars: Some(text.chars().count() as u64),
+            elapsed_ms: jsonl::turn_elapsed_ms(time, prompt_time),
+            code_blocks: jsonl::merge_code_blocks(jsonl::extract_code_fences(&text)),
+            transcript_user: (!prompt.is_empty()).then(|| prompt.clone()),
+            transcript_assistant: (!text.is_empty()).then_some(text),
+            ..ParsedCall::default()
+        };
+        call.cost_usd = pricing::cost(&call.model, &call, Speed::Standard);
+        calls.push(call);
+    }
+    Ok(calls)
 }
 
 fn parse_raw_session(raw: &str) -> Option<GeminiSession> {
@@ -319,7 +458,7 @@ fn normalize_tool(name: &str) -> Option<String> {
         "grep_search" | "search_files" | "SearchText" => "Grep",
         "find_files" => "Glob",
         "run_command" | "Shell" => "Bash",
-        "web_search" => "WebSearch",
+        "web_search" | "search_web" => "WebSearch",
         "" => return None,
         _ => return None,
     };
@@ -333,6 +472,7 @@ fn command_arg(args: Option<&Value>) -> Option<String> {
             .get("command")
             .and_then(|v| v.as_str())
             .or_else(|| obj.get("cmd").and_then(|v| v.as_str()))
+            .or_else(|| obj.get("CommandLine").and_then(|v| v.as_str()))
             .map(ToString::to_string);
     }
     let raw = args.as_str()?;

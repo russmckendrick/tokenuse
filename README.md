@@ -38,7 +38,7 @@ Linux, Windows, and manual desktop downloads are published on GitHub Releases. S
 
 ## Desktop App
 
-The TUI remains the default app, and a Tauri v2 desktop shell lives under `desktop/` for macOS, Windows, and Linux local builds. It shares the same archive, config, currency, pricing, model registry, and report logic as the TUI. The desktop groups Overview, Analytics, Coach, Projects, Models, Tools, Trace, Matrix, Sessions and Transcript search in a collapsible sidebar. Tools compares hourly activity across the last 24 hours. Transcript search opens on recent indexed sessions and searches saved prompts and replies across all dates. Settings, per-tool pages and the 3D graph remain available. See the [desktop guide](docs/guides/desktop-usage.md).
+The TUI remains the default app, and a Tauri v2 desktop shell lives under `desktop/` for macOS, Windows, and Linux local builds. It shares the same archive, config, currency, pricing, model registry, and report logic as the TUI. The desktop groups Overview, Analytics, Coach, Projects, Models, Tools, Trace, Matrix, Sessions and Transcript search in a collapsible sidebar. On Overview, choose **Replay day** to step through active minutes, jump to peak spend and open a session. Tools compares hourly activity across the last 24 hours. Transcript search opens on recent indexed sessions and searches saved prompts and replies across all dates. Settings, per-tool pages and the 3D graph remain available. See the [desktop guide](docs/guides/desktop-usage.md).
 
 ```bash
 cd desktop
@@ -55,6 +55,8 @@ See [desktop app usage](docs/guides/desktop-usage.md) for shared-data behavior, 
 | Claude Code | `~/.claude/projects/` and Claude Desktop local agent sessions | Exact token/cache usage, tool calls, Bash commands, MCP tools |
 | [Grok Build](docs/development/tools/cursor.md) (formerly Cursor) | `state.vscdb` and `~/.cursor` | Exact tokens when present; `chars / 4` estimates for Agent KV and zero-token rows |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Per-turn `token_count` events, cached input, reasoning output, tool calls |
+| [Antigravity](docs/development/tools/gemini.md) | Local Antigravity transcripts and legacy Gemini CLI chat files under `~/.gemini` | Per-call input, cache reads, output and tool calls |
+| [Muse Code](docs/development/tools/muse-code.md) | Local session and subagent logs under `~/.local/share/muse/sessions` | Per-call input, cache reads and writes, output, reasoning and tool calls |
 | GitHub Copilot | `~/.copilot/session-state/` and VS Code Copilot Chat transcripts | Legacy output tokens when present; transcript usage is estimated |
 
 Details for each parser live under [docs/development/tools](docs/development/tools/README.md).
@@ -72,6 +74,8 @@ The dashboard shows:
 - spend by model
 - spend by task category (By Activity)
 - core tool calls, shell command heads, and MCP server usage
+
+In [desktop Analytics](docs/guides/desktop-usage.md#analytics), **What changed?** explains cost, call and token differences between periods. **Model simulator** reprices the same usage with another model locally.
 
 Beyond Overview and Deep Dive, dedicated pages cover rolling 24-hour usage and rate limits (`u`), a Coach practice report card (`k`), and Scrollback full-text search across archived session transcripts (`/`).
 

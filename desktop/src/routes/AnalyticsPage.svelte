@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  const tabs = ['timeline', 'distribution', 'rankings', 'activity', 'commands'] as const;
+  const tabs = ['timeline', 'distribution', 'rankings', 'activity', 'commands', 'changes', 'simulator'] as const;
   type Tab = (typeof tabs)[number];
   let active = $state<Tab>('timeline');
   const views = $state<Record<Tab, number>>({
@@ -7,12 +7,15 @@
     distribution: 0,
     rankings: 0,
     activity: 0,
-    commands: 0
+    commands: 0,
+    changes: 0,
+    simulator: 0
   });
 </script>
 <script lang="ts">
-  import { ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight } from '@lucide/svelte';
+  import { ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight, ArrowLeftRight, Calculator } from '@lucide/svelte';
   import { api } from '../api';
+  import ComparisonPanel from '../components/ComparisonPanel.svelte';
   import QueryStatus from '../components/QueryStatus.svelte';
   import DashboardLoader from '../components/DashboardLoader.svelte';
   import ActivityPulse from '../components/ActivityPulse.svelte';
@@ -39,7 +42,7 @@
     openProject: (name: string) => void;
     openModel: (id: string, name: string) => void;
   } = $props();
-  const icons = [ChartSpline, ChartPie, ChartBar, Activity, Terminal];
+  const icons = [ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowLeftRight, Calculator];
   const copy = $derived(snapshot.copy),
     d = $derived(copy.desktop),
     p = $derived(copy.panels);
@@ -48,7 +51,9 @@
     distribution: [d.by_provider, d.by_tool],
     rankings: [p.by_project, p.model_efficiency, p.project_spend_by_tool],
     activity: [copy.categories.heading, p.top_sessions],
-    commands: [p.core_tools, p.shell_commands, p.mcp_servers]
+    commands: [p.core_tools, p.shell_commands, p.mcp_servers],
+    changes: [],
+    simulator: []
   });
   const view = $derived(views[active]);
   const chartTab = $derived(active === 'timeline' || active === 'distribution');
@@ -100,7 +105,11 @@
     <button aria-pressed={active===tab} onclick={()=>active=tab}><Icon size={15}/>{d[tab]}</button>
   {/each}
 </nav>
-{#if chartTab}
+{#if active === 'changes' || active === 'simulator'}
+  {#key active}
+    <ComparisonPanel {snapshot} {openSession} simulation={active === 'simulator'}/>
+  {/key}
+{:else if chartTab}
   {#if response?.key===scope}
     {#await response.promise}
       <QueryStatus {copy} error="" retry={()=>request(scope)}/>

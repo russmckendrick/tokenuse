@@ -33,7 +33,7 @@
           "cost": "$6.58",
           "avg_per_session": "$6.58",
           "sessions": 1,
-          "tool_mix": "Copilot $2.6  Claude $1.9  Gemini $2.0",
+          "tool_mix": "Copilot $2.6  Claude $1.9  Antigravity $2.0",
           "value": 75
         },
         {
@@ -84,7 +84,7 @@
         },
         {
           "project": "brightlane/docs",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$2.04",
           "calls": 44,
           "sessions": 1,
@@ -366,7 +366,7 @@
           "cost": "$16.66",
           "avg_per_session": "$4.17",
           "sessions": 4,
-          "tool_mix": "Grok Build $6.3  Copilot $4.3  Gemini $6.1",
+          "tool_mix": "Grok Build $6.3  Copilot $4.3  Antigravity $6.1",
           "value": 62
         },
         {
@@ -382,7 +382,7 @@
           "cost": "$12.19",
           "avg_per_session": "$4.06",
           "sessions": 3,
-          "tool_mix": "Claude $4.9  Codex $2.8  Gemini $4.5",
+          "tool_mix": "Claude $4.9  Codex $2.8  Antigravity $4.5",
           "value": 45
         }
       ],
@@ -434,7 +434,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$6.10",
           "calls": 134,
           "sessions": 3,
@@ -461,7 +461,7 @@
         },
         {
           "project": "harbor/data-tools",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$4.45",
           "calls": 98,
           "sessions": 2,
@@ -794,7 +794,7 @@
           "cost": "$44.16",
           "avg_per_session": "$5.52",
           "sessions": 8,
-          "tool_mix": "Grok Build $17  Copilot $12  Gemini $15",
+          "tool_mix": "Grok Build $17  Copilot $12  Antigravity $15",
           "value": 71
         },
         {
@@ -810,7 +810,7 @@
           "cost": "$31.73",
           "avg_per_session": "$7.93",
           "sessions": 4,
-          "tool_mix": "Codex $13  Claude $7.8  Gemini $11",
+          "tool_mix": "Codex $13  Claude $7.8  Antigravity $11",
           "value": 51
         },
         {
@@ -861,7 +861,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$15.20",
           "calls": 322,
           "sessions": 7,
@@ -915,7 +915,7 @@
         },
         {
           "project": "launchpad/api",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$10.80",
           "calls": 230,
           "sessions": 5,
@@ -1223,7 +1223,7 @@
           "cost": "$39.32",
           "avg_per_session": "$5.62",
           "sessions": 7,
-          "tool_mix": "Grok Build $16  Copilot $11  Gemini $12",
+          "tool_mix": "Grok Build $16  Copilot $11  Antigravity $12",
           "value": 68
         },
         {
@@ -1239,7 +1239,7 @@
           "cost": "$31.34",
           "avg_per_session": "$5.22",
           "sessions": 6,
-          "tool_mix": "Claude $15  Codex $7.6  Gemini $8.9",
+          "tool_mix": "Claude $15  Codex $7.6  Antigravity $8.9",
           "value": 54
         },
         {
@@ -1308,7 +1308,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$12.30",
           "calls": 262,
           "sessions": 6,
@@ -1335,7 +1335,7 @@
         },
         {
           "project": "harbor/data-tools",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$8.90",
           "calls": 188,
           "sessions": 4,
@@ -1646,7 +1646,7 @@
           "cost": "$133.00",
           "avg_per_session": "$6.33",
           "sessions": 21,
-          "tool_mix": "Grok Build $51  Copilot $34  Gemini $48",
+          "tool_mix": "Grok Build $51  Copilot $34  Antigravity $48",
           "value": 72
         },
         {
@@ -1670,7 +1670,7 @@
           "cost": "$58.41",
           "avg_per_session": "$7.30",
           "sessions": 8,
-          "tool_mix": "Copilot $13  Grok Build $9.8  Gemini $36",
+          "tool_mix": "Copilot $13  Grok Build $9.8  Antigravity $36",
           "value": 32
         },
         {
@@ -1721,7 +1721,7 @@
         },
         {
           "project": "orbit/mobile-app",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$48.10",
           "calls": 1000,
           "sessions": 22,
@@ -1757,7 +1757,7 @@
         },
         {
           "project": "meadow/site",
-          "tool": "Gemini",
+          "tool": "Antigravity",
           "cost": "$35.50",
           "calls": 730,
           "sessions": 16,
@@ -2296,7 +2296,7 @@
         ]
       },
       {
-        "tool": "Gemini",
+        "tool": "Antigravity",
         "limits": [],
         "usage": {
           "buckets": [

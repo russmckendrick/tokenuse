@@ -153,6 +153,7 @@ fn filter_slug(period: Period, tool: Tool, project_filter: &ProjectFilter) -> St
         Tool::Codex => "codex",
         Tool::Copilot => "copilot",
         Tool::Gemini => "gemini",
+        Tool::MuseCode => crate::tools::muse_code::config::TOOL_ID,
     };
     let project = match project_filter {
         ProjectFilter::All => "allprojects".to_string(),
@@ -232,7 +233,7 @@ mod tests {
             filter_slug(Period::Week, Tool::Gemini, &ProjectFilter::All),
             "week-gemini-allprojects"
         );
-        assert_eq!(labels::tool_label(Tool::Gemini), "Gemini");
+        assert_eq!(labels::tool_label(Tool::Gemini), "Antigravity");
     }
 
     fn context<'a>(
@@ -476,6 +477,8 @@ mod tests {
     #[test]
     fn csv_escape_handles_commas_and_quotes() {
         assert_eq!(csv::csv_escape("simple"), "simple");
+        assert_eq!(csv::csv_escape("=1+2"), "\"\t=1+2\"");
+        assert_eq!(csv::csv_escape("\u{feff}=1"), "\"\t\u{feff}=1\"");
         assert_eq!(csv::csv_escape("a,b"), "\"a,b\"");
         assert_eq!(
             csv::csv_escape("she said \"hi\""),
