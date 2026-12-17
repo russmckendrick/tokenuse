@@ -53,7 +53,12 @@
 </script>
 
 <div class="viewport" bind:this={viewport} bind:clientHeight={size} use:restore role="list" aria-label={label}
-  onscroll={()=>{top=viewport.scrollTop;remember?.(top)}}>
+  onscroll={(event)=>{
+    // Focusing a row can queue a scroll just before navigation detaches the list.
+    if (event.currentTarget !== viewport) return;
+    top = event.currentTarget.scrollTop;
+    remember?.(top);
+  }}>
   <div role="presentation" style:height={length*height+'px'}>
     <div role="presentation" style:padding-top={start*height+'px'}>
       {#each Array.from({length:Math.max(0,end-start)},(_,i)=>i+start) as index (index)}

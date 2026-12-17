@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowUpDown, SlidersHorizontal, FolderGit2, Wrench } from '@lucide/svelte';
+  import { view } from '../lib/flow.svelte';
   import type { CopyDeck, DesktopSnapshot, PeriodId, SortId, ToolId } from '../types';
 
   export let copy: CopyDeck;
@@ -29,7 +30,8 @@
   if (expanded && event.key === 'Escape') { event.preventDefault(); expanded = false; }
 }}/>
 {#if showPeriod || showTool || showProject || showSort}
-<header class="page-header" class:overview bind:this={root}>
+{@const floating = overview && !view.replay}
+<header class="page-header" class:overview={floating} bind:this={root}>
   <div class="page-header-row">
     <div class="page-heading-cluster">
 
@@ -55,7 +57,7 @@
         <button class="filters" aria-expanded={expanded} title={d.filters} class:filtered={!!filtered} onclick={() => expanded = !expanded}>
           <SlidersHorizontal size={14}/>{d.filters}
         </button>
-        {#if filtered && !overview}
+        {#if filtered && !floating}
           <span class="scope">{[showTool && snapshot.tool !== 'all' && snapshot.tools.find(t => t.value === snapshot.tool)?.label, showProject && snapshot.project.identity && snapshot.project.label].filter(Boolean).join(' · ')}</span>
         {/if}
         {#if expanded}
@@ -107,7 +109,7 @@
       {/if}
     </div>
   </div>
-  {#if filtered && overview}
+  {#if filtered && floating}
     <span class="scope">{[snapshot.tool !== 'all' && snapshot.tools.find(t => t.value === snapshot.tool)?.label, snapshot.project.identity && snapshot.project.label].filter(Boolean).join(' · ')}</span>
   {/if}
 </header>

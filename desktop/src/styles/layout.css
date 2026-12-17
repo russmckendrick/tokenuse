@@ -220,6 +220,9 @@
 }
 
 .page-scroll.overview {padding:0}
+.page-scroll.overview > .route-view:has(> .replay) {
+  height: 100%;
+}
 .page-scroll {
   grid-row:2;
   min-width:0;

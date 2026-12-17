@@ -128,8 +128,37 @@ test('replay totals group simultaneous calls, skip gaps and count a session once
   assert.deepEqual(ordered.map(r => r.last), [15, 26, 3710]);
   assert.deepEqual(frames.map(f => [f.time, f.calls, f.activity, f.end, f.sessions, f.spend, f.tokens]),
     [[0, 4, 4, 2, 2, 13, 98], [3660, 5, 1, 3, 2, 14, 102]]);
+  assert.deepEqual(frames.map(f => f.minuteSpend), [13, 1]);
   assert.deepEqual(replayFrames([], []).frames, []);
   assert.equal(replayFrames([0], [{...rows[1], session:null}]).frames[0].sessions, 0);
+});
+
+test('replay uses stable project colours and reconciles all minutes including other projects', () => {
+  const row = (id, bucket, spend, calls) =>
+    ({ ...flow.rows[0], ids:[id, 1, 2], bucket, spend, calls });
+  const { projects, frames } = replayFrames([60, 120, 240], [
+    row(0, 1, 20, 1), row(1, 0, 12, 6), row(0, 1, 2, 5), row(0, 2, 1, 6),
+    row(2, 0, 10, 1), row(3, 2, 9, 3), row(4, 1, 7, 5), row(5, 1, 1, 3),
+    row(5, 0, 2, 7), row(6, null, 1000, 50)
+  ]);
+  assert.deepEqual(projects.map(p => p.id), [0, 1, 2, 3, null]);
+  assert.deepEqual(projects[0].spend, [0, 22, 23]);
+  assert.equal(projects[0].busiest, 1);
+  assert.deepEqual(projects[4].calls, [7, 8, 0]);
+  assert.equal(projects[4].busiest, 1);
+  frames.forEach((frame, i) => {
+    assert.equal(projects.reduce((sum, p) => sum + p.spend[i], 0), frame.spend);
+    assert.equal(projects.reduce((sum, p) => sum + p.calls[i], 0), frame.activity);
+  });
+});
+
+test('sparse replay keeps unpriced projects and only groups a real overflow', () => {
+  const rows = Array.from({ length: 5 }, (_, id) =>
+    ({ ...flow.rows[0], ids: [id, 1, 2], calls: id + 1, spend: 0 }));
+  const { projects } = replayFrames([60], rows);
+  assert.deepEqual(projects.map(p => p.id), [4, 3, 2, 1, 0]);
+  assert.equal(projects[0].busiest, 0);
+  assert.deepEqual(replayFrames([], []).projects, []);
 });
 
 test('peak spend selects the earliest most expensive minute and ignores a zero-cost day', () => {

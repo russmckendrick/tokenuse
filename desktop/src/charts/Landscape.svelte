@@ -88,7 +88,7 @@
   <canvas bind:this={canvas} aria-hidden="true"></canvas>
   {#if point}
     {#if !view.bars && !reduced.current}
-      <OverviewMotion {width} {height} {light} {points} bind:ready paused={motionPaused || playing || hover>=0 || view.bucket>=0}/>
+      <OverviewMotion {width} {height} {light} {points} bind:ready paused={motionPaused || playing}/>
     {/if}
     <button class="hit" onmousemove={move} onmouseleave={()=>{if(!playing) hover=-1;}}
       onblur={()=>{if(!playing) hover=-1;}} onkeydown={keys}

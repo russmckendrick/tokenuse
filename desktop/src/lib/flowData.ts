@@ -219,9 +219,39 @@ export function replayFrames(minutes: number[], rows: FlowRow[]) {
       peak = index;
       peakSpend = spend;
     }
-    return { ...running, time, end, sessions: seen.size, activity: running.calls - before };
+    return { ...running, time, end, sessions: seen.size, activity: running.calls - before, minuteSpend: spend };
   });
-  return { frames, ordered, peak, peakSpend };
+  return { frames, ordered, peak, peakSpend, projects: replayProjects(minutes.length, ordered) };
+}
+
+// Rank once for the whole day so a colour always refers to the same project.
+// Only the five visible series need a value per minute, even on very busy days.
+function replayProjects(length: number, rows: FlowRow[]) {
+  const totals = new Map<number, Stats>();
+  for (const row of rows) {
+    const id = row.ids[0];
+    totals.set(id, add(totals.get(id) ?? zero(), row));
+  }
+  const ranked = [...totals].sort(([, a], [, b]) => b.spend - a.spend || b.calls - a.calls);
+  const lanes = ranked.slice(0, 5).map(([id], i) => ({
+    id: i === 4 && ranked.length > 5 ? null : id,
+    spend: Array<number>(length).fill(0),
+    calls: Array<number>(length).fill(0),
+    busiest: 0
+  }));
+  const byId = new Map(lanes.map(lane => [lane.id, lane]));
+  for (const row of rows) {
+    const lane = byId.get(row.ids[0]) ?? byId.get(null)!;
+    lane.spend[row.bucket!] += row.spend;
+    lane.calls[row.bucket!] += row.calls;
+  }
+  for (const lane of lanes) {
+    for (let i = 1; i < length; i++) {
+      lane.spend[i] += lane.spend[i - 1];
+      if (lane.calls[i] > lane.calls[lane.busiest]) lane.busiest = i;
+    }
+  }
+  return lanes;
 }
 
 export type ComparisonAxis = 'project' | 'model' | 'tool' | 'session';

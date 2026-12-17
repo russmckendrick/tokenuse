@@ -7200,7 +7200,7 @@ dependencies = [
 
 [[package]]
 name = "tokenuse"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "chrono",
  "color-eyre",
@@ -7223,7 +7223,7 @@ dependencies = [
 
 [[package]]
 name = "tokenuse-desktop"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "color-eyre",
  "serde",
