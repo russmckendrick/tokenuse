@@ -14,22 +14,25 @@ use std::{
     time::Duration,
 };
 
-const MIB: u64 = 1024 * 1024;
+pub(super) const MIB: u64 = 1024 * 1024;
 const EPOCH: &str = "https://epoch.ai/data/benchmark_data.zip";
 const ARENA: &str = "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest";
 const CONFIG: &str = include_str!("../../../costs/benchmark-sources.json");
 
 #[derive(Deserialize)]
-struct Sources {
-    livebench_release: String,
-    livebench_notes_sha256: String,
-    livebench: BTreeMap<String, Mapping>,
+pub(super) struct Sources {
+    pub(super) livebench_reviewed_notes: Vec<String>,
+    pub(super) livebench: BTreeMap<String, Mapping>,
     mirrorcode: BTreeMap<String, Mapping>,
     arena_code: BTreeMap<String, Mapping>,
+    terminal: BTreeMap<String, Mapping>,
+    aider: BTreeMap<String, Mapping>,
+    frontier: BTreeMap<String, Mapping>,
 }
 
 #[derive(Deserialize)]
-struct Mapping {
+pub(super) struct Mapping {
+    harness: Option<String>,
     target: String,
     effort: String,
     organization: String,
@@ -47,6 +50,7 @@ impl Mapping {
             stderr: None,
             run: None,
             sessions: None,
+            harness: self.harness.clone(),
             interval: None,
         }
     }
@@ -59,8 +63,7 @@ pub(in crate::pricing) fn fetch(date: NaiveDate) -> Result<Book> {
         .timeout_global(Some(Duration::from_secs(45)))
         .build()
         .into();
-    let mut hashes = BTreeMap::new();
-    let mut get = |url: &str, limit| -> Result<Vec<u8>> {
+    let read = |url: &str, limit| -> Result<Vec<u8>> {
         let mut response = agent
             .get(url)
             .call()
@@ -71,21 +74,72 @@ pub(in crate::pricing) fn fetch(date: NaiveDate) -> Result<Book> {
             .with_config()
             .limit(limit)
             .read_to_vec()?;
-        hashes.insert(url.to_owned(), format!("{:x}", Sha256::digest(&raw)));
         Ok(raw)
     };
     let sources: Sources = serde_json::from_str(CONFIG)?;
-    let release = &sources.livebench_release;
-    let day = NaiveDate::parse_from_str(release, "%Y%m%d")?;
-    let base = format!("https://livebench.ai/data/{release}");
-    let notes = get(&format!("{base}/notes.json"), MIB)?;
-    ensure!(
-        format!("{:x}", Sha256::digest(&notes)) == sources.livebench_notes_sha256,
-        "LiveBench scoring notes changed, review release and effort mappings"
-    );
-    let mut scores = livebench(&get(&format!("{base}/table.csv"), MIB)?, &sources, day)
-        .wrap_err("parse LiveBench")?;
-    scores.extend(mirrorcode(&get(EPOCH, 12 * MIB)?, &sources).wrap_err("parse MirrorCode")?);
+    let previous = super::super::PriceTable::embedded()
+        .benchmarks
+        .as_ref()
+        .context("missing embedded benchmarks")?;
+    let super::live::Snapshot {
+        rows: mut scores,
+        history: livebench_history,
+        mut hashes,
+    } = super::live::update(date, &sources, previous, read).unwrap_or_else(|error| {
+        eprintln!(
+            "::warning::LiveBench refresh blocked. Keeping the last validated edition for review."
+        );
+        eprintln!(
+            "LiveBench diagnostics: {:?}",
+            error.to_string().chars().take(180).collect::<String>()
+        );
+        super::live::Snapshot {
+            rows: previous
+                .scores
+                .iter()
+                .filter(|s| s.suite.live())
+                .cloned()
+                .collect(),
+            history: previous.livebench_history.clone(),
+            hashes: previous
+                .input_sha256
+                .iter()
+                .filter(|(k, _)| k.starts_with("https://livebench.ai/"))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        }
+    });
+    let mut get = |url: &str, limit| -> Result<Vec<u8>> {
+        let raw = read(url, limit)?;
+        hashes.insert(url.to_owned(), format!("{:x}", Sha256::digest(&raw)));
+        Ok(raw)
+    };
+    let epoch = get(EPOCH, 12 * MIB)?;
+    scores.extend(mirrorcode(&epoch, &sources).wrap_err("parse MirrorCode")?);
+    let mut additional_scores = Vec::new();
+    for (suite, file, mappings) in [
+        (
+            Suite::Terminal,
+            "terminalbench_external.csv",
+            &sources.terminal,
+        ),
+        (Suite::Aider, "aider_polyglot_external.csv", &sources.aider),
+        (
+            Suite::Frontier,
+            "frontiercode_external.csv",
+            &sources.frontier,
+        ),
+    ] {
+        let extra = external(&member(&epoch, file)?, suite, mappings, date)
+            .wrap_err_with(|| format!("parse {file}"))?;
+        ensure!(
+            !extra.is_empty() && extra.len() * 4 >= mappings.len() * 3,
+            "review coverage for {suite:?}"
+        );
+        additional_scores.extend(extra);
+    }
+    additional_scores
+        .sort_by(|a, b| (a.suite, &a.target, &a.effort).cmp(&(b.suite, &b.target, &b.effort)));
     scores.extend(
         arena(&sources, |offset| {
             let raw = get(&format!("{ARENA}&offset={offset}&length=100"), 2 * MIB)?;
@@ -95,6 +149,8 @@ pub(in crate::pricing) fn fetch(date: NaiveDate) -> Result<Book> {
     );
     scores.sort_by(|a, b| (a.suite, &a.target, &a.effort).cmp(&(b.suite, &b.target, &b.effort)));
     let book = Book {
+        additional_scores,
+        livebench_history,
         checked_at: date,
         input_sha256: hashes,
         scores,
@@ -129,7 +185,7 @@ fn csv<'a>(raw: &'a [u8], required: &[&str]) -> Result<csv::Reader<&'a [u8]>> {
     Ok(reader)
 }
 
-fn livebench(raw: &[u8], sources: &Sources, day: NaiveDate) -> Result<Vec<Score>> {
+pub(super) fn livebench(raw: &[u8], sources: &Sources, day: NaiveDate) -> Result<Vec<Score>> {
     #[derive(Deserialize)]
     struct Row {
         model: String,
@@ -156,6 +212,130 @@ fn livebench(raw: &[u8], sources: &Sources, day: NaiveDate) -> Result<Vec<Score>
     Ok(data)
 }
 
+fn member(raw: &[u8], name: &str) -> Result<Vec<u8>> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(raw))?;
+    ensure!(zip.len() <= 1024, "too many Epoch ZIP members");
+    let file = zip.by_name(name)?;
+    let size = file.size();
+    ensure!(
+        size <= 2 * MIB && file.is_file(),
+        "invalid benchmark file size or type"
+    );
+    let mut bytes = Vec::new();
+    file.take(2 * MIB + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 == size, "unexpected benchmark size");
+    Ok(bytes)
+}
+
+fn external(
+    raw: &[u8],
+    suite: Suite,
+    mappings: &BTreeMap<String, Mapping>,
+    today: NaiveDate,
+) -> Result<Vec<Score>> {
+    let required: &[&str] = match suite {
+        Suite::Terminal => &["Agent", "Accuracy mean", "Accuracy SE", "Run date"],
+        Suite::Aider => &["Percent correct", "Date of evaluation", "Edit format"],
+        Suite::Frontier => &["Main score", "Harness", "Aggregation", "Reasoning effort"],
+        _ => return Err(color_eyre::eyre::eyre!("unsupported external benchmark")),
+    };
+    let mut columns = vec!["Model version", "Organization", "Source"];
+    columns.extend_from_slice(required);
+    let mut reader = csv(raw, &columns)?;
+    let header = reader.headers()?.clone();
+    let mut rows = Vec::new();
+    let mut seen = BTreeSet::new();
+    for record in reader.records() {
+        let record = record?;
+        let field = |column: &str| {
+            header
+                .iter()
+                .position(|h| h == column)
+                .and_then(|i| record.get(i))
+                .unwrap_or_default()
+                .trim()
+        };
+        let model = field("Model version");
+        let Some(mapping) = mappings.get(model) else {
+            continue;
+        };
+        // The ZIP also contains rounded duplicates and other agent runs.
+        if suite == Suite::Terminal
+            && (field("Agent") != "Terminus 2"
+                || field("Source") != "https://www.tbench.ai/leaderboard/terminal-bench/2.0")
+        {
+            continue;
+        }
+        ensure!(
+            field("Organization") == mapping.organization && seen.insert(model.to_owned()),
+            "unreviewed or duplicate benchmark configuration"
+        );
+        let parse_date = |name: &str| NaiveDate::parse_from_str(field(name), "%Y-%m-%d");
+        let row = match suite {
+            Suite::Terminal => {
+                let mut row = mapping.score(
+                    suite,
+                    model,
+                    parse_date("Run date")?,
+                    field("Accuracy mean").parse::<f64>()? * 100.,
+                );
+                row.harness = Some("Terminus 2".into());
+                if !field("Accuracy SE").is_empty() {
+                    row.stderr = Some(field("Accuracy SE").parse::<f64>()? * 100.);
+                }
+                row
+            }
+            Suite::Aider => {
+                ensure!(
+                    matches!(
+                        field("Source"),
+                        "https://aider.chat/docs/leaderboards/" | "Aider LLM Leaderboards"
+                    ),
+                    "unexpected Aider source"
+                );
+                let mut row = mapping.score(
+                    suite,
+                    model,
+                    parse_date("Date of evaluation")?,
+                    field("Percent correct").parse()?,
+                );
+                row.harness = Some(field("Edit format").to_string());
+                row
+            }
+            Suite::Frontier => {
+                ensure!(
+                    field("Source") == "https://cognition.com/frontiercode"
+                        && field("Aggregation") == "Mean@5"
+                        && Some(field("Harness")) == mapping.harness.as_deref()
+                        && field("Reasoning effort")
+                            == if mapping.effort.is_empty() {
+                                "none"
+                            } else {
+                                &mapping.effort
+                            },
+                    "FrontierCode configuration changed"
+                );
+                // This source publishes no evaluation dates. Display snapshot date instead.
+                mapping.score(
+                    suite,
+                    model,
+                    today,
+                    field("Main score").parse::<f64>()? * 100.,
+                )
+            }
+            _ => unreachable!(),
+        };
+        ensure!(
+            row.date <= today
+                && (0.0..=100.).contains(&row.score)
+                && row.stderr.is_none_or(|s| (0.0..=100.).contains(&s)),
+            "invalid external result"
+        );
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
 fn mirrorcode(raw: &[u8], sources: &Sources) -> Result<Vec<Score>> {
     #[derive(Deserialize)]
     struct Run {
@@ -170,17 +350,7 @@ fn mirrorcode(raw: &[u8], sources: &Sources) -> Result<Vec<Score>> {
         stderr: Option<f64>,
     }
 
-    let mut zip = zip::ZipArchive::new(Cursor::new(raw))?;
-    ensure!(zip.len() <= 1024, "too many Epoch ZIP members");
-    let file = zip.by_name("mirrorcode.csv")?;
-    let size = file.size();
-    ensure!(
-        size <= 2 * MIB && file.is_file(),
-        "invalid MirrorCode file size or type"
-    );
-    let mut bytes = Vec::new();
-    file.take(2 * MIB + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() as u64 == size, "unexpected MirrorCode size");
+    let bytes = member(raw, "mirrorcode.csv")?;
     let mut reader = csv(
         &bytes,
         &[
@@ -339,6 +509,34 @@ mod tests {
             &config()
         )
         .is_err());
+    }
+
+    #[test]
+    fn keep_only_canonical_terminal_runs_and_reject_malformed_scores() {
+        let header = "Model version,Organization,Source,Agent,Accuracy mean,Accuracy SE,Run date\n";
+        let row="gpt-5.3-codex,OpenAI,https://www.tbench.ai/leaderboard/terminal-bench/2.0,Terminus 2,0.64,0.01,2026-02-05\n";
+        let parse = |s: &str| {
+            external(
+                format!("{header}{s}").as_bytes(),
+                Suite::Terminal,
+                &config().terminal,
+                NaiveDate::from_ymd_opt(2026, 12, 17).unwrap(),
+            )
+        };
+        let other = row.replace("Terminus 2", "Other harness");
+        let result = parse(&format!("{other}{row}")).unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].score, 64.);
+        assert_eq!(result[0].stderr, Some(1.));
+        for bad in [
+            row.repeat(2),
+            row.replace("0.64", "NaN"),
+            row.replace("0.64", "1.02"),
+            row.replace("OpenAI", "Other"),
+            row.replace("2026-", "2027-"),
+        ] {
+            assert!(parse(&bad).is_err());
+        }
     }
 
     fn page(offset: usize) -> Page {

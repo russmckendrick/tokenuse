@@ -243,9 +243,12 @@ pub fn run(output_dir: &Path) -> Result<RefreshOutput> {
         "sources": {
             "LiveBench": "https://livebench.ai/",
             "Epoch AI, Capabilities & benchmarking (MirrorCode with METR)": "https://epoch.ai/benchmarks/use-this-data",
+            "Terminal-Bench 2 (Terminus 2), via Epoch AI": "https://www.tbench.ai/leaderboard/terminal-bench/2.0",
+            "Aider Polyglot, via Epoch AI": "https://aider.chat/docs/leaderboards/",
+            "FrontierCode, Cognition, via Epoch AI": "https://cognition.com/frontiercode",
             "Arena, Leaderboard Dataset": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset"
         },
-        "changes": "Selected configurations, normalized fields, converted MirrorCode fractions to percentages."
+        "changes": "Selected configurations, normalized fields, converted fractions to percentages. External benchmark results retain their original terms."
     });
     let upstream_path = output_dir.join(UPSTREAM_FILE_NAME);
     let overrides_path = output_dir.join(OVERRIDES_FILE_NAME);

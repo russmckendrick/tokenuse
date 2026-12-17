@@ -46,6 +46,8 @@ Long tables and result lists have bounded heights, sticky column headings, and t
 
 Select **Estimated spend** to switch between spend, calls and tokens. The chart follows this choice. Use the mountain or bars control to change how it is drawn. The back ridge shows the selected metric at each interval. The contours below add depth. Hover, replay or use the arrow keys to inspect an interval. Selecting one shows its linked sessions in place of Plan limits. Clear the selection to return to limits.
 
+On Overview, only the foreground contours move. The measured values, date markers and pointer targets stay in place. Hover over an interval, inspect one with the keyboard or start playback to hold the landscape still. The wave button beside Replay period pauses or resumes ambient motion and saves your preference on this device. The animation stops off screen. With reduced motion enabled or WebGL unavailable you get the static landscape. Bars and the other screens keep their existing charts.
+
 The chart uses hourly intervals for 24h, daily intervals for 7d, 30d and Month, and monthly intervals for All time. The comparison uses the preceding window of equal length where it has a nonzero baseline. Undated usage counts towards All time totals only. Switch between Projects, Models and Tools below the chart. Each row opens its detail page.
 
 Choose **Replay period** to move through the chart intervals. For a closer look, select a date on a daily chart and choose **Replay day**. Without a selected date, playback starts on the latest active day in scope. Use the date menu to switch days. Choose **All time** to reach older dates. In **24h**, only the part of each local day inside the rolling window appears.
@@ -73,6 +75,15 @@ Analytics keeps cost, calls, sessions and cache hit in view. Each tab remembers 
 ### Compare cost and quality
 
 In **Model simulator**, choose the test closest to the work you do. [LiveBench](https://livebench.ai/) separates fixes to existing repositories (**Coding**) from multi-step development (**Long Agentic**). [MirrorCode](https://epoch.ai/benchmarks/mirrorcode) measures how well agents recreate programs. [Arena Coding](https://arena.ai/leaderboard/agent/code) measures performance in real coding sessions. Arena reports index points. The other charts use a 100-point scale. Compare results within one chart.
+
+**Read the scorecard.** The seven gauges follow the selected model. Hover or focus a chart point to preview its scorecard. Choose **Coding**, **Agentic** or **Terminal** for a relevant test with coverage where possible. Select any gauge to switch tests. A dash means no matched score. The count below each gauge includes distinct models with a published score and complete prices for the selected calls. A score can still appear on a gauge when the chart cannot price that model.
+
+- **Terminal-Bench 2** compares command-line tasks using the same Terminus 2 agent.
+- **Aider Polyglot** compares edits across six programming languages. Check the edit format in the inspector.
+- **FrontierCode** shows the mean of five runs with the indicated agent. The date is the snapshot check date.
+- **LiveBench edition** changes the two LiveBench gauges together. Use one edition at a time. Task difficulty can change between releases.
+
+The Arena gauge scales to the highest matched index in the book. Other gauges run to 100. Gauges default to the highest available effort until you select a specific run. They measure different tasks, so compare models within one test.
 
 1. Start with **All models** or narrow the calls with **From**. Each dot represents one tested model and effort setting. The chart requires a price for every selected call. The **To** menu still includes models with incomplete pricing or no benchmark.
 2. Follow the green line to read the highest score available at each cost. Hover or tab to a point for the date, cost and score. The inspector shows MirrorCode standard errors and Arena confidence intervals when available. Filter effort to compare like settings.

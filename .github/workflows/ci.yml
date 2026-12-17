@@ -212,18 +212,11 @@ jobs:
 
   build:
     name: "📦 Build (${{ matrix.artifact }})"
-    # Ordered after the Windows desktop job: the Windows leg signs with the
-    # same Certum account, and a TOTP code is single-use, so two overlapping
-    # SimplySign logins make the later one fail. A concurrency group cannot
-    # do this for a matrix (only one job per group may be pending, so queued
-    # legs are cancelled).
-    needs: [check, desktop-check, rust-audit, frontend-audit, release-version, desktop-build-windows]
+    needs: [check, desktop-check, rust-audit, frontend-audit, release-version]
     if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
     runs-on: ${{ matrix.os }}
-    env:
-      # A flag, never the seed itself: job env is visible to every step,
-      # third-party actions included. Unset secrets mean an unsigned build.
-      SIGN_WINDOWS: ${{ secrets.CERTUM_OTP_URI != '' }}
     strategy:
       matrix:
         include:
@@ -239,9 +232,6 @@ jobs:
           - target: aarch64-apple-darwin
             os: macos-latest
             artifact: tokenuse-darwin-arm64
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
-            artifact: tokenuse-windows-amd64.exe
 
     steps:
       - name: "📥 Check out repository"
@@ -260,47 +250,13 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: "🏗️ Build release binary"
-        run: cargo build --release --target ${{ matrix.target }}
-
-      - name: "🔏 Open the SimplySign session"
-        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
-        shell: pwsh
-        env:
-          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
-          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
-          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
-        run: ./.github/scripts/Connect-SimplySign.ps1
-
-      - name: "🔏 Sign the Windows executable"
-        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
-        shell: pwsh
-        env:
-          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
-        run: |
-          $exe = "target/${{ matrix.target }}/release/tokenuse.exe"
-          signtool sign /sha1 $env:CERTUM_CERT_SHA1 /fd SHA256 /tr http://time.certum.pl /td SHA256 $exe
-          if ($LASTEXITCODE -ne 0) { throw "signtool could not sign $exe" }
-          signtool verify /pa /v $exe
-          if ($LASTEXITCODE -ne 0) { throw "$exe does not carry a valid signature" }
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: "🏷️ Rename binary (Unix)"
-        if: matrix.os != 'windows-latest'
         run: cp target/${{ matrix.target }}/release/tokenuse ${{ matrix.artifact }}
 
-      - name: "🏷️ Rename binary (Windows)"
-        if: matrix.os == 'windows-latest'
-        run: cp target/${{ matrix.target }}/release/tokenuse.exe ${{ matrix.artifact }}
-
       - name: "🔐 Generate checksum (Unix)"
-        if: matrix.os != 'windows-latest'
         run: shasum -a 256 ${{ matrix.artifact }} > ${{ matrix.artifact }}.sha256
-
-      - name: "🔐 Generate checksum (Windows)"
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          $hash = (Get-FileHash -Algorithm SHA256 ${{ matrix.artifact }}).Hash.ToLower()
-          "$hash  ${{ matrix.artifact }}" | Out-File -Encoding ascii ${{ matrix.artifact }}.sha256
 
       - name: "⬆️ Upload artifact"
         uses: actions/upload-artifact@v6
@@ -309,6 +265,106 @@ jobs:
           path: |
             ${{ matrix.artifact }}
             ${{ matrix.artifact }}.sha256
+
+  # Compile in parallel with the installers. Only signing needs the shared
+  # SimplySign login. Never promote a staging artifact to the release.
+  windows-cli:
+    name: "📦 Compile Windows terminal"
+    needs: [check, desktop-check, rust-audit, frontend-audit, release-version]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      artifact: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+      - id: hash
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 target/x86_64-pc-windows-msvc/release/tokenuse.exe).Hash
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+      - id: stage
+        uses: actions/upload-artifact@v6
+        with:
+          name: staging-windows-cli-${{ github.run_attempt }}
+          path: target/x86_64-pc-windows-msvc/release/tokenuse.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-cli-sign:
+    name: "🔏 Sign Windows terminal"
+    needs: [windows-cli, desktop-build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: certum-simplysign
+      cancel-in-progress: false
+    env:
+      SIGN_WINDOWS: ${{ secrets.CERTUM_OTP_URI != '' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.windows-cli.outputs.artifact }}
+          merge-multiple: true
+          path: staging
+      - name: Match the exact binary from this run before signing
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ needs.windows-cli.outputs.sha256 }}
+        run: |
+          $exe = 'staging/tokenuse.exe'
+          if ($env:EXPECTED_SHA -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -Algorithm SHA256 $exe).Hash -ne $env:EXPECTED_SHA) {
+            throw 'Windows executable failed integrity check'
+          }
+          Move-Item $exe tokenuse-windows-amd64.exe
+
+      - name: "🔏 Open the SimplySign session"
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        env:
+          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+        run: ./.github/scripts/Connect-SimplySign.ps1
+
+      - name: "🔏 Sign the Windows executable"
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        env:
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+        run: |
+          $exe = "tokenuse-windows-amd64.exe"
+          signtool sign /sha1 $env:CERTUM_CERT_SHA1 /fd SHA256 /tr http://time.certum.pl /td SHA256 $exe
+          if ($LASTEXITCODE -ne 0) { throw "signtool could not sign $exe" }
+          signtool verify /pa /v $exe
+          if ($LASTEXITCODE -ne 0) { throw "$exe does not carry a valid signature" }
+
+      - name: "🔐 Generate checksum (Windows)"
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 tokenuse-windows-amd64.exe).Hash.ToLower()
+          "$hash  tokenuse-windows-amd64.exe" | Out-File -Encoding ascii tokenuse-windows-amd64.exe.sha256
+
+      - name: "⬆️ Upload artifact"
+        uses: actions/upload-artifact@v6
+        with:
+          name: tokenuse-windows-amd64.exe
+          path: |
+            tokenuse-windows-amd64.exe
+            tokenuse-windows-amd64.exe.sha256
 
   desktop-build:
     name: "🖥️ Build Desktop DMG"
@@ -767,7 +823,7 @@ jobs:
 
   release:
     name: "🚀 Release"
-    needs: [build, desktop-build, desktop-build-windows, desktop-build-linux]
+    needs: [build, windows-cli-sign, desktop-build, desktop-build-windows, desktop-build-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
@@ -778,16 +834,24 @@ jobs:
       - name: "🧪 Test updater manifest generator"
         run: node --test .github/scripts/generate-tauri-latest-json.test.mjs
 
-      - name: "📦 Download all artifacts"
+      - name: "📦 Download only final packages"
         uses: actions/download-artifact@v8
         with:
+          pattern: 'tokenuse-*'
           path: artifacts
 
       - name: "🗂️ Collect release files"
         run: |
           mkdir -p release
           find artifacts -type f -exec cp {} release/ \;
-          ls -la release/
+          cd release
+          for file in tokenuse-{linux,darwin}-{amd64,arm64} tokenuse-windows-amd64.exe \
+            tokenuse-desktop-macos-arm64.dmg tokenuse-desktop-windows-amd64{.msi,-setup.exe} \
+            tokenuse-desktop-linux-{amd64,arm64}.{AppImage,deb,rpm}; do
+            test -s "$file" && test -s "$file.sha256" || exit 1
+            echo "$(awk 'NR==1 {print $1}' "$file.sha256")  $file" | sha256sum --check -
+          done
+          test "$(find . -type f | wc -l)" -eq 31
 
       - name: "📝 Generate desktop updater manifest"
         run: |
@@ -815,6 +879,26 @@ jobs:
           overwrite_files: true
           name: ${{ steps.release-notes.outputs.name }}
           body_path: ${{ steps.release-notes.outputs.path }}
+
+  release-timings:
+    name: "Release build times"
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: context.runId, per_page: 100
+            })
+            const completed = jobs.filter(j => j.started_at && j.completed_at)
+            const durations = completed.map(j => [j.name,
+              String(Math.round((Date.parse(j.completed_at)-Date.parse(j.started_at))/1000))])
+            await core.summary.addHeading('Release timings').addTable([
+              [{ data: 'Job', header: true }, { data: 'Seconds', header: true }], ...durations
+            ]).write()
 
   trigger-site-rebuild:
     name: "🌐 Trigger Website Rebuild"

@@ -37,6 +37,9 @@ jobs:
           cargo test pricing::
           cargo test graph::flow::tests::simulation
 
+      - name: Summarise benchmark coverage
+        run: node .github/scripts/benchmark-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+
       - name: "🚀 Commit updated pricing books"
         run: |
           if git diff --quiet -- costs/pricing-upstream.json costs/pricing-overrides.json; then

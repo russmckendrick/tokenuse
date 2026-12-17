@@ -66,11 +66,16 @@ The optional `benchmarks` section of the upstream book contains normalized score
 
 | Source | Input and interpretation |
 | --- | --- |
-| [LiveBench](https://livebench.ai/) | The release CSV supplies Coding and Long Agentic means on a 0–100 scale. Review the dated `notes.json`, changed suites and effort exceptions before advancing `livebench_release` and its notes digest. Run `shasum -a 256 notes.json` on the downloaded file. |
-| [Epoch AI, Capabilities & benchmarking](https://epoch.ai/benchmarks/use-this-data) | Read only `mirrorcode.csv` from the public ZIP. MirrorCode was developed with METR. Convert each run’s mean and standard error from fractions into percentage points. The date is the run start. Other projects in the archive have their own terms. |
+| [LiveBench](https://livebench.ai/) | The release CSV supplies Coding and Long Agentic means on a 0–100 scale. The maintainer job reads the website’s same-origin entry bundle as text, accepts a single ordered list of calendar dates and checks the newest edition. |
+| [Epoch AI, Capabilities & benchmarking](https://epoch.ai/benchmarks/use-this-data) | The ZIP supplies MirrorCode with METR. Convert mean and standard error to percentage points. The date is the run start. |
+| [Terminal-Bench 2](https://www.tbench.ai/leaderboard/terminal-bench/2.0) | Use only canonical Terminus 2 rows in `terminalbench_external.csv` from Epoch. Exclude duplicate rounded rows. Report the run date and convert accuracy and standard error into percentage points. |
+| [Aider Polyglot](https://aider.chat/docs/leaderboards/) | Report percent correct, evaluation date and edit format from `aider_polyglot_external.csv`. |
+| [FrontierCode](https://cognition.com/frontiercode) | Read `frontiercode_external.csv`. Require the reviewed harness, reasoning effort and Mean@5 aggregation. Show the refresh date because the file omits evaluation dates. |
 | [Arena Leaderboard Dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) | Page through `agent_capability` on the latest split. Keep the `code` category’s index, interval, session count and publication date. Reject partial pages, duplicate configurations and mixed dates. |
 
-Selected fields are adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The weekly job reads bounded HTTPS responses without following redirects. It keeps the ZIP in memory and never runs downloaded code. Missing suites, invalid bounds, a changed LiveBench notes digest or coverage below 75% of the reviewed mappings for a suite fail the refresh before either book is written. Review the source and mappings before retrying.
+LiveBench, MirrorCode and Arena results use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). External projects retain their own terms. The maintainer job bounds HTTPS responses and decompressed files, rejects redirects and parses the four named CSV members in memory. It never executes downloaded scripts. A malformed source or less than 75% of a suite’s reviewed mappings stops a partial update.
+
+LiveBench is isolated from the rest of the refresh. Discovery failures, changed category definitions, unreviewed scoring notes or invalid results produce a workflow warning and preserve the last validated LiveBench edition and source hashes. Prices and the other suites can still refresh. Review any scoring changes and effort exceptions before adding a SHA-256 digest to `livebench_reviewed_notes`. The check accepts the exact notes file or its compact JSON representation. No release date is configured. Up to six previous editions are kept separately in `livebench_history`. The new suites use `additional_scores` so v1.4.0 can still parse the same published pricing file. A local book without those suites uses the app’s embedded benchmark snapshot.
 
 ## Maintainer Refresh
 

@@ -12,13 +12,409 @@
     "source": "Generated from pricing-sources.json upstream sources"
   },
   "benchmarks": {
+    "additional_scores": [
+      {
+        "date": "2025-10-15",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "claude-haiku-4-5-20251001_unknown",
+        "score": 28.314606741600002,
+        "stderr": 2.8755985528,
+        "suite": "terminal",
+        "target": "claude-haiku-4-5"
+      },
+      {
+        "date": "2025-11-24",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "claude-opus-4-5-20251101_unknown",
+        "score": 57.7528089888,
+        "stderr": 2.5301893904,
+        "suite": "terminal",
+        "target": "claude-opus-4-5"
+      },
+      {
+        "date": "2026-02-05",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "claude-opus-4-6_unknown",
+        "score": 62.9213483146,
+        "stderr": 2.6609854054,
+        "suite": "terminal",
+        "target": "claude-opus-4-6"
+      },
+      {
+        "date": "2025-09-29",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "claude-sonnet-4-5-20250929_unknown",
+        "score": 42.808988764,
+        "stderr": 2.7885470434,
+        "suite": "terminal",
+        "target": "claude-sonnet-4-5"
+      },
+      {
+        "date": "2025-06-17",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gemini-2.5-flash",
+        "score": 16.8539325843,
+        "stderr": 2.3718928139,
+        "suite": "terminal",
+        "target": "gemini-2.5-flash"
+      },
+      {
+        "date": "2025-06-17",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gemini-2.5-pro",
+        "score": 32.6404494382,
+        "stderr": 3.0215762425,
+        "suite": "terminal",
+        "target": "gemini-2.5-pro"
+      },
+      {
+        "date": "2025-12-17",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gemini-3-flash-preview",
+        "score": 51.685393258400005,
+        "stderr": 3.1299813473,
+        "suite": "terminal",
+        "target": "gemini-3-flash-preview"
+      },
+      {
+        "date": "2025-08-07",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gpt-5-2025-08-07_unknown",
+        "score": 35.1685393258,
+        "stderr": 3.0554939746,
+        "suite": "terminal",
+        "target": "gpt-5"
+      },
+      {
+        "date": "2025-09-15",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gpt-5-codex",
+        "score": 43.4269662921,
+        "stderr": 2.8734895694,
+        "suite": "terminal",
+        "target": "gpt-5-codex"
+      },
+      {
+        "date": "2025-08-07",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gpt-5-mini-2025-08-07_unknown",
+        "score": 24.0449438202,
+        "stderr": 2.5301893904,
+        "suite": "terminal",
+        "target": "gpt-5-mini"
+      },
+      {
+        "date": "2025-11-12",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gpt-5.1-2025-11-13_unknown",
+        "score": 47.5842696629,
+        "stderr": 2.7616039281,
+        "suite": "terminal",
+        "target": "gpt-5.1"
+      },
+      {
+        "date": "2025-12-11",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gpt-5.2-2025-12-11_unknown",
+        "score": 54.0449438202,
+        "stderr": 2.8910174223,
+        "suite": "terminal",
+        "target": "gpt-5.2"
+      },
+      {
+        "date": "2026-02-05",
+        "effort": "",
+        "harness": "Terminus 2",
+        "model": "gpt-5.3-codex",
+        "score": 64.7191011236,
+        "stderr": 2.7151126845,
+        "suite": "terminal",
+        "target": "gpt-5.3-codex"
+      },
+      {
+        "date": "2025-05-25",
+        "effort": "",
+        "harness": "diff",
+        "model": "claude-opus-4-20250514",
+        "score": 70.7,
+        "suite": "aider",
+        "target": "claude-opus-4"
+      },
+      {
+        "date": "2025-05-24",
+        "effort": "",
+        "harness": "diff",
+        "model": "claude-sonnet-4-20250514",
+        "score": 56.4,
+        "suite": "aider",
+        "target": "claude-sonnet-4"
+      },
+      {
+        "date": "2025-04-14",
+        "effort": "",
+        "harness": "diff",
+        "model": "gpt-4.1-2025-04-14",
+        "score": 52.4,
+        "suite": "aider",
+        "target": "gpt-4.1"
+      },
+      {
+        "date": "2025-04-14",
+        "effort": "",
+        "harness": "diff",
+        "model": "gpt-4.1-mini-2025-04-14",
+        "score": 32.4,
+        "suite": "aider",
+        "target": "gpt-4.1-mini"
+      },
+      {
+        "date": "2025-04-14",
+        "effort": "",
+        "harness": "whole",
+        "model": "gpt-4.1-nano-2025-04-14",
+        "score": 8.9,
+        "suite": "aider",
+        "target": "gpt-4.1-nano"
+      },
+      {
+        "date": "2024-12-30",
+        "effort": "",
+        "harness": "diff",
+        "model": "gpt-4o-2024-11-20",
+        "score": 18.2,
+        "suite": "aider",
+        "target": "gpt-4o"
+      },
+      {
+        "date": "2024-12-21",
+        "effort": "",
+        "harness": "whole",
+        "model": "gpt-4o-mini-2024-07-18",
+        "score": 3.6,
+        "suite": "aider",
+        "target": "gpt-4o-mini"
+      },
+      {
+        "date": "2025-08-23",
+        "effort": "high",
+        "harness": "diff",
+        "model": "gpt-5-2025-08-07_high",
+        "score": 88.0,
+        "suite": "aider",
+        "target": "gpt-5"
+      },
+      {
+        "date": "2025-08-25",
+        "effort": "low",
+        "harness": "diff",
+        "model": "gpt-5-2025-08-07_low",
+        "score": 81.3,
+        "suite": "aider",
+        "target": "gpt-5"
+      },
+      {
+        "date": "2025-08-25",
+        "effort": "medium",
+        "harness": "diff",
+        "model": "gpt-5-2025-08-07_medium",
+        "score": 86.7,
+        "suite": "aider",
+        "target": "gpt-5"
+      },
+      {
+        "date": "2025-06-25",
+        "effort": "high",
+        "harness": "diff",
+        "model": "o3-2025-04-16_high",
+        "score": 81.3,
+        "suite": "aider",
+        "target": "o3"
+      },
+      {
+        "date": "2025-04-16",
+        "effort": "high",
+        "harness": "diff",
+        "model": "o4-mini-2025-04-16_high",
+        "score": 72.0,
+        "suite": "aider",
+        "target": "o4-mini"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "xhigh",
+        "harness": "claude-code",
+        "model": "claude-fable-5_unknown",
+        "score": 53.480000000000004,
+        "suite": "frontier",
+        "target": "claude-fable-5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "medium",
+        "harness": "claude-code",
+        "model": "claude-fable-5-1_medium",
+        "score": 50.91,
+        "suite": "frontier",
+        "target": "claude-fable-5-1"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "max",
+        "harness": "claude-code",
+        "model": "claude-haiku-5-5_max",
+        "score": 46.36,
+        "suite": "frontier",
+        "target": "claude-haiku-5-5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "high",
+        "harness": "claude-code",
+        "model": "claude-opus-4-6_unknown",
+        "score": 26.640000000000004,
+        "suite": "frontier",
+        "target": "claude-opus-4-6"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "max",
+        "harness": "claude-code",
+        "model": "claude-opus-4-7_unknown",
+        "score": 38.54,
+        "suite": "frontier",
+        "target": "claude-opus-4-7"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "max",
+        "harness": "claude-code",
+        "model": "claude-opus-4-8_unknown",
+        "score": 46.5,
+        "suite": "frontier",
+        "target": "claude-opus-4-8"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "medium",
+        "harness": "claude-code",
+        "model": "claude-opus-5-5_medium",
+        "score": 54.64,
+        "suite": "frontier",
+        "target": "claude-opus-5-5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "max",
+        "harness": "claude-code",
+        "model": "claude-sonnet-4-6_unknown",
+        "score": 24.310000000000002,
+        "suite": "frontier",
+        "target": "claude-sonnet-4-6"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "xhigh",
+        "harness": "claude-code",
+        "model": "claude-sonnet-5_unknown",
+        "score": 42.730000000000004,
+        "suite": "frontier",
+        "target": "claude-sonnet-5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "xhigh",
+        "harness": "claude-code",
+        "model": "claude-sonnet-5-5_xhigh",
+        "score": 52.09,
+        "suite": "frontier",
+        "target": "claude-sonnet-5-5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "max",
+        "harness": "devin-cli",
+        "model": "glm-5.3_max",
+        "score": 40.14,
+        "suite": "frontier",
+        "target": "glm-5.3"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "max",
+        "harness": "devin-cli",
+        "model": "glm-5.3-flash_max",
+        "score": 31.830000000000002,
+        "suite": "frontier",
+        "target": "glm-5.3-flash"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "xhigh",
+        "harness": "codex",
+        "model": "gpt-5.5_unknown",
+        "score": 42.96,
+        "suite": "frontier",
+        "target": "gpt-5.5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "high",
+        "harness": "grok-build",
+        "model": "grok-4.5_unknown",
+        "score": 42.44,
+        "suite": "frontier",
+        "target": "grok-4.5"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "high",
+        "harness": "grok-build",
+        "model": "grok-4.6_unknown",
+        "score": 48.010000000000005,
+        "suite": "frontier",
+        "target": "grok-4.6"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "high",
+        "harness": "grok-build",
+        "model": "grok-4.7_unknown",
+        "score": 47.589999999999996,
+        "suite": "frontier",
+        "target": "grok-4.7"
+      },
+      {
+        "date": "2026-12-17",
+        "effort": "",
+        "harness": "mini-swe-agent",
+        "model": "kimi-k3_unknown",
+        "score": 44.17,
+        "suite": "frontier",
+        "target": "kimi-k3"
+      }
+    ],
     "attribution": {
-      "changes": "Selected configurations, normalized fields, converted MirrorCode fractions to percentages.",
+      "changes": "Selected configurations, normalized fields, converted fractions to percentages. External benchmark results retain their original terms.",
       "license": "https://creativecommons.org/licenses/by/4.0/",
       "sources": {
+        "Aider Polyglot, via Epoch AI": "https://aider.chat/docs/leaderboards/",
         "Arena, Leaderboard Dataset": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset",
         "Epoch AI, Capabilities & benchmarking (MirrorCode with METR)": "https://epoch.ai/benchmarks/use-this-data",
-        "LiveBench": "https://livebench.ai/"
+        "FrontierCode, Cognition, via Epoch AI": "https://cognition.com/frontiercode",
+        "LiveBench": "https://livebench.ai/",
+        "Terminal-Bench 2 (Terminus 2), via Epoch AI": "https://www.tbench.ai/leaderboard/terminal-bench/2.0"
       }
     },
     "checked_at": "2026-12-17",
@@ -27,10 +423,208 @@
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=100&length=100": "010a2948e5fb5290f2a9c9d6c4c95df490a44d754eebf0b3a4497c7e154e79d2",
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=200&length=100": "95780ef67cb7ef6a19ceea0d9ab6530e7ffeca383f49b13fae38572ba7b9b0a1",
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=300&length=100": "3ae076c8edac4483123d5e4eed60cc6d79aafbd9edbde1eb27dbcefa0961d2b5",
-      "https://epoch.ai/data/benchmark_data.zip": "785d6710a2cdfb55081a54f725a27d3edc616cc75b6f9a746d530b676dd8b8c5",
+      "https://epoch.ai/data/benchmark_data.zip": "6dccb184ec843815cca906d5d4b7ca36c76bccfc56038ce311ad5ffdda2f9d85",
+      "https://livebench.ai/": "d72948570785bcc01a4b0200f0975e018d98cb0dbed6c76296114b9435f55898",
+      "https://livebench.ai/data/20261106/table.csv": "fac59a6e40afb43e0b3d42ece648547bdb7ff4e64b415399dba159a7415f4434",
+      "https://livebench.ai/data/20261216/categories.json": "b5366a69719445fa91e970de6f248c666115bbc5d8b8d134f33bb5fcc399a7ce",
       "https://livebench.ai/data/20261216/notes.json": "1589923cbd2d25caef3f19158a70417645a080ed0a631707c3b65f0e61811694",
-      "https://livebench.ai/data/20261216/table.csv": "fc76405dbaf78ea579fec085f33eaa438f04db2480f4c3bed4c08d2b76464514"
+      "https://livebench.ai/data/20261216/table.csv": "fc76405dbaf78ea579fec085f33eaa438f04db2480f4c3bed4c08d2b76464514",
+      "https://livebench.ai/static/js/main.66801f8e.js": "e97bed84b0dc6c4f71b442561cc8b37db66d20bf1c69b464b0672ea0924baa30"
     },
+    "livebench_history": [
+      {
+        "date": "2026-11-06",
+        "effort": "xhigh",
+        "model": "claude-fable-5.2",
+        "score": 79.2,
+        "suite": "coding",
+        "target": "claude-fable-5-2"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "xhigh",
+        "model": "claude-fable-5.2",
+        "score": 82.9,
+        "suite": "long_agentic",
+        "target": "claude-fable-5-2"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "claude-haiku-5.5",
+        "score": 77.6,
+        "suite": "coding",
+        "target": "claude-haiku-5-5"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "claude-haiku-5.5",
+        "score": 47.9,
+        "suite": "long_agentic",
+        "target": "claude-haiku-5-5"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "claude-opus-5.5",
+        "score": 87.1,
+        "suite": "coding",
+        "target": "claude-opus-5-5"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "claude-opus-5.5",
+        "score": 72.8,
+        "suite": "long_agentic",
+        "target": "claude-opus-5-5"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "claude-sonnet-5.5",
+        "score": 77.2,
+        "suite": "coding",
+        "target": "claude-sonnet-5-5"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "claude-sonnet-5.5",
+        "score": 62.5,
+        "suite": "long_agentic",
+        "target": "claude-sonnet-5-5"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "",
+        "model": "deepseek-v4.1-flash-1017",
+        "score": 80.4,
+        "suite": "coding",
+        "target": "deepseek-v4.1-flash-1017"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "",
+        "model": "deepseek-v4.1-flash-1017",
+        "score": 38.8,
+        "suite": "long_agentic",
+        "target": "deepseek-v4.1-flash-1017"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "",
+        "model": "deepseek-v4.1-flash-1214",
+        "score": 81.1,
+        "suite": "coding",
+        "target": "deepseek-v4.1-flash-1214"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "",
+        "model": "deepseek-v4.1-flash-1214",
+        "score": 45.8,
+        "suite": "long_agentic",
+        "target": "deepseek-v4.1-flash-1214"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "",
+        "model": "glm-5.3-flash",
+        "score": 70.9,
+        "suite": "coding",
+        "target": "glm-5.3-flash"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "",
+        "model": "glm-5.3-flash",
+        "score": 20.7,
+        "suite": "long_agentic",
+        "target": "glm-5.3-flash"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "glm-5.4",
+        "score": 74.5,
+        "suite": "coding",
+        "target": "glm-5.4"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "glm-5.4",
+        "score": 41.3,
+        "suite": "long_agentic",
+        "target": "glm-5.4"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "xhigh",
+        "model": "grok-4.7",
+        "score": 73.1,
+        "suite": "coding",
+        "target": "grok-4.7"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "xhigh",
+        "model": "grok-4.7",
+        "score": 45.3,
+        "suite": "long_agentic",
+        "target": "grok-4.7"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "kimi-k3.1-pro",
+        "score": 67.8,
+        "suite": "coding",
+        "target": "kimi-k3.1-pro"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "kimi-k3.1-pro",
+        "score": 38.7,
+        "suite": "long_agentic",
+        "target": "kimi-k3.1-pro"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "muse-ember-1.1",
+        "score": 78.2,
+        "suite": "coding",
+        "target": "muse-ember-1.1"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "muse-ember-1.1",
+        "score": 40.1,
+        "suite": "long_agentic",
+        "target": "muse-ember-1.1"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "muse-spark-1.3",
+        "score": 84.4,
+        "suite": "coding",
+        "target": "muse-spark-1.3"
+      },
+      {
+        "date": "2026-11-06",
+        "effort": "max",
+        "model": "muse-spark-1.3",
+        "score": 47.9,
+        "suite": "long_agentic",
+        "target": "muse-spark-1.3"
+      }
+    ],
     "scores": [
       {
         "date": "2026-12-16",
@@ -383,6 +977,46 @@
         "stderr": 4.561939004190449,
         "suite": "mirrorcode",
         "target": "gemini-3.1-pro-preview"
+      },
+      {
+        "date": "2026-10-21",
+        "effort": "high",
+        "model": "gpt-5-2025-08-07_high",
+        "run": "Th39ihgvLFnsDGMed7Q55b",
+        "score": 4.444444444444445,
+        "stderr": 3.4375250520170986,
+        "suite": "mirrorcode",
+        "target": "gpt-5"
+      },
+      {
+        "date": "2026-10-21",
+        "effort": "xhigh",
+        "model": "gpt-5.2-2025-12-11_xhigh",
+        "run": "MtySoyHFRZQcrHpzg89ic9",
+        "score": 32.22222222222222,
+        "stderr": 9.955810654328078,
+        "suite": "mirrorcode",
+        "target": "gpt-5.2"
+      },
+      {
+        "date": "2026-08-10",
+        "effort": "high",
+        "model": "gpt-5.4-2026-03-05_high",
+        "run": "mirrorcode-ml-2l-gpt-5-4",
+        "score": 15.555555555555555,
+        "stderr": 7.7094504410037406,
+        "suite": "mirrorcode",
+        "target": "gpt-5.4"
+      },
+      {
+        "date": "2026-10-29",
+        "effort": "xhigh",
+        "model": "gpt-5.4-2026-03-05_xhigh",
+        "run": "RBdTQudLgW7a5iaooxsGeg",
+        "score": 23.333333333333332,
+        "stderr": 8.099905283919412,
+        "suite": "mirrorcode",
+        "target": "gpt-5.4"
       },
       {
         "date": "2026-08-10",

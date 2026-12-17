@@ -41,3 +41,15 @@ These results are licensed under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). Token Use selects model
 configurations, normalizes fields, and converts MirrorCode scores and standard
 errors to a 100-point scale. The pricing book records source and retrieval dates.
+
+Additional coding scores are selected from the following projects via the
+Epoch AI benchmarking archive. Their original terms apply.
+- Terminal-Bench 2, Laude Institute and contributors, Terminus 2 agent
+  https://www.tbench.ai/leaderboard/terminal-bench/2.0
+- Aider Polyglot, Paul Gauthier and Aider contributors
+  https://aider.chat/docs/leaderboards/
+- FrontierCode, Cognition
+  https://cognition.com/frontiercode
+
+Token Use converts fractions to percentages and retains the evaluated model,
+agent or edit format, and reported effort where available.

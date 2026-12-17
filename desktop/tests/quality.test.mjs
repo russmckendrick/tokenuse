@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { annotations, frontier, qualityPoints } from '../src/lib/quality.ts';
+import { annotations, editionRows, frontier, pricedScores, qualityPoints, scorecard } from '../src/lib/quality.ts';
 
 const targets = ['a', 'b', 'c', 'unscored'];
 const sample = {
@@ -57,4 +57,32 @@ test('labels avoid dense neighbours and stay inside the plot', () => {
       assert.ok(x<label.x || x>label.x+label.size || y<label.y || y>label.y+18);
     }
   }
+});
+
+test('scorecard shows exact model results independently of missing prices and efforts', () => {
+  const rows = editionRows(sample, '');
+  const points = pricedScores(sample, rows, -1, -1);
+  const card = (id, run) => scorecard(rows, points, id, run);
+  assert.equal(card('a').length, 7);
+  assert.equal(card('a')[0].run.score, 60);
+  assert.equal(card('a', points.find(p=>p.target==='a' && p.effort==='high'))[0].run.score, 70);
+  assert.equal(card('b')[0].priced, false);
+  assert.equal(card('b')[0].count, 2);
+  assert.equal(card('b')[0].run.score, 90);
+  assert.ok(card('unscored').every(d => !d.run));
+  assert.equal(card('a').find(d => d.suite==='arena').maximum, 1055);
+});
+
+test('historical LiveBench pairs replace both current suites without changing other scores', () => {
+  const data = { quality: { scores: [
+    ...sample.quality.scores, { suite:'long_agentic', score:84 }, { suite:'aider', score:0 }
+  ], history: [
+    { suite:'coding', date:'2026-11-06', score:66 },
+    { suite:'coding', date:'2026-10-25', score:56 },
+    { suite:'long_agentic', date:'2026-11-06', score:71 }
+  ] } };
+  const rows = editionRows(data,'2026-11-06');
+  assert.deepEqual(rows.map(r=>r.score), [1055,0,66,71]);
+  assert.equal(editionRows(data,'').length, data.quality.scores.length);
+  assert.deepEqual(editionRows({},''), []);
 });

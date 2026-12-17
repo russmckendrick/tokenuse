@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "refresh-prices")]
 pub(crate) mod download;
+#[cfg(feature = "refresh-prices")]
+mod live;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -14,6 +16,15 @@ pub enum Suite {
     LongAgentic,
     Mirrorcode,
     Arena,
+    Terminal,
+    Aider,
+    Frontier,
+}
+
+impl Suite {
+    pub(crate) fn live(self) -> bool {
+        matches!(self, Self::Coding | Self::LongAgentic)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,6 +43,8 @@ pub struct Score {
     pub interval: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sessions: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -39,6 +52,11 @@ pub(super) struct Book {
     pub checked_at: NaiveDate,
     pub input_sha256: BTreeMap<String, String>,
     pub scores: Vec<Score>,
+    // v1.4.0 reads the same book and knows only the original four suite IDs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_scores: Vec<Score>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub livebench_history: Vec<Score>,
 }
 
 impl Book {
@@ -47,7 +65,10 @@ impl Book {
         let mut dates = BTreeMap::new();
         let mut suites = BTreeSet::new();
         let valid_text = |s: &str| !s.is_empty() && s.len() <= 160 && !s.contains(char::is_control);
-        if self.scores.len() > 4096
+        let extra = |s: &Score| matches!(s.suite, Suite::Terminal | Suite::Aider | Suite::Frontier);
+        if self.scores.len() + self.additional_scores.len() + self.livebench_history.len() > 4096
+            || self.scores.iter().any(extra)
+            || !self.additional_scores.iter().all(extra)
             || self.input_sha256.is_empty()
             || self
                 .input_sha256
@@ -56,7 +77,14 @@ impl Book {
         {
             return Err("invalid benchmark snapshot".into());
         }
-        for row in &self.scores {
+        let mut archived = BTreeMap::<NaiveDate, BTreeSet<Suite>>::new();
+        for (row, historical) in self
+            .scores
+            .iter()
+            .chain(&self.additional_scores)
+            .map(|r| (r, false))
+            .chain(self.livebench_history.iter().map(|r| (r, true)))
+        {
             let valid = match row.suite {
                 Suite::Arena => {
                     row.interval.is_some_and(|[lo, hi]| {
@@ -67,6 +95,11 @@ impl Book {
                             && lo >= 0.
                             && hi <= 100_000.
                     }) && row.sessions.is_some_and(|n| n > 0 && n <= 1_000_000_000)
+                }
+                Suite::Terminal | Suite::Aider | Suite::Frontier => {
+                    (0.0..=100.).contains(&row.score)
+                        && row.stderr.is_none_or(|v| (0.0..=100.).contains(&v))
+                        && row.harness.as_deref().is_some_and(valid_text)
                 }
                 Suite::Mirrorcode => {
                     (0.0..=100.).contains(&row.score)
@@ -83,32 +116,65 @@ impl Book {
                     row.effort.as_str(),
                     "" | "max" | "xhigh" | "high" | "medium" | "low"
                 )
-                || !seen.insert((row.suite, &row.target, &row.effort))
+                || row.harness.as_deref().is_some_and(|s| !valid_text(s))
+                || !seen.insert((
+                    row.suite,
+                    &row.target,
+                    &row.effort,
+                    historical.then_some(row.date),
+                ))
             {
                 return Err("invalid or duplicate benchmark result".into());
             }
             // MirrorCode records individual experiment dates. Both LiveBench
             // suites must describe the exact same release.
-            if row.suite != Suite::Mirrorcode
+            if historical {
+                if !row.suite.live() || dates.get(&false).is_none_or(|date| row.date >= *date) {
+                    return Err("invalid LiveBench history".into());
+                }
+                archived.entry(row.date).or_default().insert(row.suite);
+                continue;
+            }
+            if (row.suite.live() || row.suite == Suite::Arena)
                 && *dates.entry(row.suite == Suite::Arena).or_insert(row.date) != row.date
             {
                 return Err("mixed benchmark releases".into());
             }
             suites.insert(row.suite);
         }
-        if suites.len() != 4 {
+        if archived.len() > 6
+            || archived.values().any(|s| s.len() != 2)
+            || suites.len()
+                != if self.additional_scores.is_empty() {
+                    4
+                } else {
+                    7
+                }
+        {
             return Err("missing benchmark suite".into());
         }
         Ok(())
     }
 }
 
-pub(crate) fn scores() -> Vec<Score> {
+pub(crate) fn scores() -> (Vec<Score>, Vec<Score>) {
     super::with_configured(|book| {
         book.benchmarks
             .as_ref()
+            // A previously downloaded v1.4.0 book can have the same checked
+            // date as this build. Keep its rates and use the complete scores.
+            .filter(|b| !b.additional_scores.is_empty())
             .or_else(|| super::PriceTable::embedded().benchmarks.as_ref())
-            .map(|b| b.scores.clone())
+            .map(|b| {
+                (
+                    b.scores
+                        .iter()
+                        .chain(&b.additional_scores)
+                        .cloned()
+                        .collect(),
+                    b.livebench_history.clone(),
+                )
+            })
             .unwrap_or_default()
     })
 }
@@ -125,6 +191,18 @@ mod tests {
                 .benchmarks
                 .unwrap();
         book.validate().unwrap();
+        // Books published before extended coverage remain usable.
+        let extra = std::mem::take(&mut book.additional_scores);
+        book.validate().unwrap();
+        book.additional_scores = extra;
+        let mut archived = book.scores.iter().find(|s| s.suite.live()).unwrap().clone();
+        book.livebench_history.push(archived.clone());
+        assert!(book.validate().is_err());
+        book.livebench_history.pop();
+        archived.suite = Suite::Terminal;
+        book.scores.push(archived);
+        assert!(book.validate().is_err());
+        book.scores.pop();
         book.scores.push(book.scores[0].clone());
         assert!(book.validate().is_err());
         book.scores.pop();

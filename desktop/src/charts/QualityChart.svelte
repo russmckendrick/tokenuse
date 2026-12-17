@@ -2,7 +2,8 @@
   import { scaleLinear, scaleLog } from 'd3';
   import { ArrowRight, ChartScatter, Check, TrendingDown, TrendingUp } from '@lucide/svelte';
   import EntityMark from '../components/EntityMark.svelte';
-  import { annotations, frontier, qualityPoints, type Point } from '../lib/quality';
+  import ModelScorecard from './ModelScorecard.svelte';
+  import { annotations, editionRows, effortOrder, frontier, pricedScores, type Point } from '../lib/quality';
   import { money } from '../lib/flowData';
   import { count } from '../format';
   import type { Comparison, CopyDeck, QualitySuite } from '../types';
@@ -14,7 +15,19 @@
 
   const d = $derived(copy.desktop);
   const uid = $props.id();
-  const suites: QualitySuite[] = ['coding','long_agentic','mirrorcode','arena'];
+  let edition = $state('');
+  const dates = $derived([...new Set((data.quality?.history ?? []).map(s=>s.date))].sort().reverse());
+  const latest = $derived(data.quality?.scores.find(s=>s.suite==='coding')?.date);
+  const historical = $derived(dates.includes(edition) ? edition : '');
+  const rows = $derived(editionRows(data,historical));
+  const allPoints = $derived(pricedScores(data,rows,source,focus));
+  const target = $derived(data.targets.find(t=>t.id===data.target));
+  function change(id:QualitySuite) {
+    suite=id;
+    effort='any';
+    minimum=null;
+    preview=pinned='';
+  }
   let suite = $state<QualitySuite>('coding');
   let effort = $state('any');
   let minimum = $state<number | null>(null);
@@ -23,8 +36,8 @@
   let width = $state(700);
   let height = $state(264);
   const arena = $derived(suite === 'arena');
-  const points = $derived(qualityPoints(data, suite, source, focus));
-  const efforts = $derived(['max','xhigh','high','medium','low','unknown'].filter(e =>
+  const points = $derived(allPoints.filter(p=>p.suite===suite));
+  const efforts = $derived(effortOrder.filter(e =>
     points.some(p => (p.effort || 'unknown') === e)));
   const filter = $derived(efforts.includes(effort) ? effort : 'any');
   const visible = $derived(points.filter(p => filter === 'any' || (p.effort || 'unknown') === filter));
@@ -41,6 +54,7 @@
   const current = $derived(matched.find(p=>p.key===pinned) ??
     efforts.map(e=>matched.find(p=>(p.effort || 'unknown')===e)).find(Boolean));
   const active = $derived(visible.find(p=>p.key===preview) ?? current ?? best ?? visible[0]);
+  const inspecting = $derived(visible.find(p=>p.key===preview));
   const comparing = $derived(current != null && active !== current);
   const original = $derived(current && !comparing && current.effort
     ? visible.find(p=>p.original && p.target!==current?.target && p.effort===current?.effort)
@@ -84,13 +98,14 @@
 <section class="quality" aria-label={d.quality_title}>
   <div class="quality-tools">
     <h2><ChartScatter size={17}/>{d.quality_title}</h2>
-    <div class="analysis-switch" role="group" aria-label={d.quality_suite}>
-      {#each suites as id}
-        <button aria-pressed={suite===id} onclick={()=>{suite=id; effort='any'; minimum=null; preview='';}}>
-          {d['quality_'+id]}
-        </button>
-      {/each}
-    </div>
+    {#if dates.length}
+      <label class="edition">{d.quality_version}
+        <select aria-label={d.quality_version} value={historical} onchange={e=>{ edition=e.currentTarget.value; change(suite); }}>
+          <option value="">{latest}</option>
+          {#each dates as date}<option value={date}>{date}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if efforts.length>1}
       <select aria-label={d.quality_effort} value={filter} onchange={e=>{effort=e.currentTarget.value;minimum=null;preview='';}}>
         <option value="any">{d.quality_any}</option>
@@ -98,6 +113,9 @@
       </select>
     {/if}
   </div>
+  <ModelScorecard {d} {rows} points={allPoints} {suite} target={inspecting?.entity ?? target}
+    run={inspecting ?? current} preview={!!inspecting && inspecting.target!==data.target} {change}/>
+  {#if historical}<p class="archive">{d.quality_previous}</p>{/if}
   {#if plot}
     {@const chart = plot}
     {@const diff = active.cost-recorded}
@@ -105,7 +123,7 @@
       <div class="graph">
         <div class="legend">
           <span>{arena ? d.quality_index : d.quality_score} ↑</span>
-          <span class="frontier">{d.quality_frontier}</span>
+          <span class="frontier">{d.quality_best_line}</span>
           {#if current}<span class="target">{d.quality_target}</span>{/if}
         </div>
         <div class="canvas" bind:clientWidth={width} bind:clientHeight={height}>
@@ -155,10 +173,10 @@
       </div>
       <div class="readout" style:--ink={tone(active)} aria-live="polite">
         <div class="kicker">{active===current?d.quality_target:d.quality_preview}
-          <span>{active.date}</span>
+          <span>{suite==='frontier'?d.quality_snapshot:''} {active.date}</span>
         </div>
         <div class="model" title={active.model}><EntityMark entity={active.entity} size={20}/>{active.entity.label}</div>
-        <div class="effort">{d.quality_effort} · {setting(active)}</div>
+        <div class="effort">{d.quality_effort} · {setting(active)}{#if active.harness} · {active.harness}{/if}</div>
         <div class="numbers">
           <div>{arena?d.quality_index:d.quality_score}<b class="mono">{score(active.score)}</b></div>
           <div>{d.sim_estimate}<b class="mono" title={cost(active.cost)}>{cost(active.cost)}</b></div>
@@ -209,7 +227,7 @@
         </button>
       {:else}<span>{d.quality_none}</span>{/if}
     </div>
-    <div class="foot"><span>{d['quality_note_'+suite]} {d.quality_credit}</span>
+    <div class="foot"><span>{d['quality_note_'+suite]} {['aider','terminal','frontier'].includes(suite) ? d.quality_data : d.quality_credit}</span>
       <span>{unique} / {data.targets.length} {d.quality_coverage}</span>
     </div>
     <p>{d.quality_tip}</p>
@@ -222,6 +240,8 @@
   .quality-tools,h2,.model,.legend,.legend span,.delta,.status,.threshold,.threshold label,.foot,.kicker {
     display:flex; align-items:center; gap:7px;
   }
+  .edition { white-space:nowrap; display:flex; align-items:center; gap:8px; color:var(--color-muted) }
+  .archive { color:var(--color-warning) }
   .quality-tools,.threshold,.foot { flex-wrap:wrap; gap:10px 16px }
   h2 { font-size:17px; letter-spacing:-.035em; font-weight:600; margin:0 auto 0 0 }
   h2 :global(svg) { color:var(--color-primary) }
@@ -283,7 +303,6 @@
   .foot { margin-top:10px; justify-content:space-between; row-gap:4px }
   p { margin:3px 0 0 }
   @container (max-width:960px) {
-    .analysis-switch button { font-size:11px; padding-inline:6px }
     .quality-tools { gap:8px }
     .field { gap:10px; grid-template-columns:minmax(0,1fr) 200px }
     .readout { padding-left:12px }
@@ -298,7 +317,7 @@
     .numbers,.status,.delta { padding:0; margin:0 }
     .kicker { grid-column:1/-1 }
     .numbers { grid-row:2/4; grid-column:2 }
-    .analysis-switch { flex-wrap:wrap }
+
     .threshold button { justify-content:flex-start }
     .threshold button span { text-align:left }
   }

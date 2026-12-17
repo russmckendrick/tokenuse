@@ -1,7 +1,9 @@
 <script lang="ts">
   import { ticks, bucketAt } from '../lib/chartMath';
   import { landscape } from './landscape';
-  import { Pause, Play } from '@lucide/svelte';
+  import OverviewMotion from './OverviewMotion.svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { Pause, Play, Waves } from '@lucide/svelte';
   import { view } from '../lib/flow.svelte';
   import type { CopyDeck } from '../types';
   let {
@@ -19,6 +21,14 @@
     copy: CopyDeck;
     replayDay: () => void;
   } = $props();
+  const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
+  const motionKey = 'tokenuse.overview.motion';
+  let motionPaused = $state(localStorage.getItem(motionKey)==='paused');
+  let ready = $state(false);
+  function toggleMotion() {
+    motionPaused=!motionPaused;
+    localStorage.setItem(motionKey, motionPaused?'paused':'playing');
+  }
   let canvas: HTMLCanvasElement;
   let width = $state(0),
     height = $state(0);
@@ -77,6 +87,9 @@
 <div class="landscape" bind:clientWidth={width} bind:clientHeight={height}>
   <canvas bind:this={canvas} aria-hidden="true"></canvas>
   {#if point}
+    {#if !view.bars && !reduced.current}
+      <OverviewMotion {width} {height} {light} {points} bind:ready paused={motionPaused || playing || hover>=0 || view.bucket>=0}/>
+    {/if}
     <button class="hit" onmousemove={move} onmouseleave={()=>{if(!playing) hover=-1;}}
       onblur={()=>{if(!playing) hover=-1;}} onkeydown={keys}
       aria-label={`${labels[active]} · ${amounts[active]} · ${copy.desktop.select_interval}`}
@@ -97,6 +110,12 @@
       {/if}
     {/each}
     <div class="replay">
+      {#if ready && !view.bars && !reduced.current}
+        {@const action=motionPaused?copy.desktop.landscape_resume:copy.desktop.landscape_pause}
+        <button class="motion" title={action} aria-label={action} onclick={toggleMotion}>
+          <Waves size={13}/>{#if motionPaused}<Play size={10}/>{:else}<Pause size={10}/>{/if}
+        </button>
+      {/if}
       <button onclick={() => {if(!playing) hover=0; playing=!playing}}>
         {#if playing}<Pause size={12}/>{copy.desktop.pause}{:else}<Play size={12}/>{copy.desktop.replay_period}{/if}
       </button>
@@ -196,6 +215,8 @@
     display: flex;
     gap: 6px;
   }
+  .replay .motion { display:flex; align-items:center; gap:4px }
+  .replay .motion:hover { color:var(--color-primary) }
   .replay button {
     background: var(--color-surface);
     border: 1px solid var(--color-border-soft);

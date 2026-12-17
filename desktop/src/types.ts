@@ -136,7 +136,7 @@ export type Flow = {
   decimals: number;
 };
 
-export type QualitySuite = 'coding' | 'long_agentic' | 'mirrorcode' | 'arena';
+export type QualitySuite = 'coding' | 'long_agentic' | 'mirrorcode' | 'arena' | 'terminal' | 'aider' | 'frontier';
 export type BenchmarkScore = {
   suite: QualitySuite;
   target: string;
@@ -145,12 +145,14 @@ export type BenchmarkScore = {
   date: string;
   score: number;
   run?: string;
+  harness?: string;
   stderr?: number;
   interval?: [number, number];
   sessions?: number;
 };
 export type Quality = {
   scores: BenchmarkScore[];
+  history?: BenchmarkScore[];
   targets: string[];
   quotes: { ids: [number, number, number]; costs: (number | null)[]; source_target: number | null }[];
 };

@@ -6,7 +6,7 @@
 
 [![The desktop simulator compares the cost of the same sample calls against Arena coding scores. At a minimum score of 1,300, Sonnet 5.5 is the cheapest qualifying model.](.github/model-simulator.png)](docs/guides/desktop-usage.md#compare-cost-and-quality)
 
-*Model simulator with sample calls. Move the minimum score to find the lowest-cost model that clears it. Select a point to see how the switch would affect each project.*
+*The model scorecard with sample calls. Move the minimum score to find the lowest-cost model that clears it. Select a point to see how the switch would affect each project.*
 
 ## Install
 
@@ -24,7 +24,7 @@ Open **Token Use** or run `tokenuse` in a terminal at least 120 columns wide and
 | --- | --- |
 | Why did spending jump this week? | In **Analytics → What changed?**, compare periods by project, model, tool or session. Switch from cost to calls and tokens to see what drove the difference. |
 | What happened yesterday afternoon? | Choose **Overview → Replay day**. Skip quiet minutes, jump to peak spend and open a session at that point. |
-| Could I spend less on bug fixes? | In **Analytics → Model simulator**, choose LiveBench Coding. For longer tasks try Long Agentic, MirrorCode or Arena Coding. Compare reasoning settings and inspect the cost ribbons. |
+| Could I spend less on bug fixes? | Open **Analytics → Model simulator**. Choose Coding, Agentic or Terminal, then select a scorecard gauge to compare prices on that test. |
 | Which tool did the work? | Follow a project through **Trace**, or select a cell in **Matrix** to inspect the sessions behind it. |
 | Where did I solve this before? | Search local prompts and replies in **Transcript search**, then open a matching session and step through its calls. |
 

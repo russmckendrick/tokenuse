@@ -103,6 +103,8 @@ Refresh the embedded pricing books and [model benchmarks](pricing.md#model-bench
 cargo run -- --refresh-prices
 cargo test pricing::
 cargo test graph::flow::tests::simulation
+node .github/scripts/benchmark-summary.mjs
+node --test .github/scripts/generate-tauri-latest-json.test.mjs
 ```
 
 Refresh the checked-in Frankfurter-derived currency snapshot:

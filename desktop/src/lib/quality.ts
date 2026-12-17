@@ -2,9 +2,43 @@ import type { BenchmarkScore, Comparison, Entity, QualitySuite } from '../types'
 
 export type Point = BenchmarkScore & { entity: Entity; cost: number; key: string; original: boolean };
 
+export const suites: QualitySuite[] = ['coding', 'long_agentic', 'mirrorcode', 'arena', 'terminal', 'aider', 'frontier'];
+export const effortOrder = ['max', 'xhigh', 'high', 'medium', 'low', 'unknown'];
+export const workloads = {
+  develop: ['coding', 'aider', 'mirrorcode'],
+  agent: ['long_agentic', 'frontier', 'arena'],
+  shell: ['terminal']
+} satisfies Record<string, QualitySuite[]>;
+
+export function editionRows(data: Comparison, edition: string): BenchmarkScore[] {
+  const q = data.quality;
+  if (!q) return [];
+  if (!edition) return q.scores;
+  return [...q.scores.filter(s=>s.suite !== 'coding' && s.suite !== 'long_agentic'),
+    ...(q.history ?? []).filter(s=>s.date === edition)];
+}
+
+// A model may have a score even if some of the user's calls are unpriced.
+// Pick its configuration by effort, never by the best observed outcome.
+export function scorecard(rows: BenchmarkScore[], points: Point[], target: string | null, selected?: Point) {
+  return suites.map(suite=>{
+    const all = rows.filter(s=>s.suite === suite);
+    const runs = all.filter(s=>s.target === target);
+    const run = selected?.suite === suite && selected.target === target ? selected :
+      effortOrder.map(e=>runs.find(r=>(r.effort || 'unknown')===e)).find(Boolean);
+    const priced = new Set(points.filter(p=>p.suite===suite).map(p=>p.target));
+    return { suite, run, priced: run && priced.has(run.target), count: priced.size,
+      maximum: suite === 'arena' ? Math.max(1, ...all.map(r=>r.score)) : 100 };
+  });
+}
+
+export function qualityPoints(data: Comparison, suite: QualitySuite, source: number, focus: number) {
+  return pricedScores(data, data.quality?.scores ?? [], source, focus).filter(row=>row.suite===suite);
+}
+
 // Use the same source and drill-down predicates as compareRows. Null means at
 // least one call lacked a rate. A real zero is a comparable cost.
-export function qualityPoints(data: Comparison, suite: QualitySuite, source: number, focus: number) {
+export function pricedScores(data: Comparison, rows: BenchmarkScore[], source: number, focus: number): Point[] {
   const q = data.quality;
   if (!q) return [];
   const groups = q.quotes.filter(({ ids }) =>
@@ -24,8 +58,7 @@ export function qualityPoints(data: Comparison, suite: QualitySuite, source: num
     if (Number.isFinite(cost)) costs.set(id, cost);
   });
   const points: Point[] = [];
-  for (const row of q.scores) {
-    if (row.suite !== suite) continue;
+  for (const row of rows) {
     const cost = costs.get(row.target);
     const entity = data.targets.find(t => t.id === row.target);
     if (entity && cost != null) {

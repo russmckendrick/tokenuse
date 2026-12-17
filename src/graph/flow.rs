@@ -327,6 +327,7 @@ pub struct Quote {
 #[derive(Serialize)]
 pub struct Quality {
     pub scores: Vec<crate::pricing::benchmarks::Score>,
+    pub history: Vec<crate::pricing::benchmarks::Score>,
     pub targets: Vec<String>,
     pub quotes: Vec<Quote>,
 }
@@ -369,9 +370,10 @@ pub(crate) fn compare(
             });
         }
     }
-    let mut scores = Vec::new();
+    let (mut scores, mut history) = (Vec::new(), Vec::new());
     if simulation.is_some() {
-        scores = crate::pricing::benchmarks::scores();
+        (scores, history) = crate::pricing::benchmarks::scores();
+        history.retain(|score| targets.iter().any(|t| t.id == score.target));
         scores.retain(|score| targets.iter().any(|t| t.id == score.target));
     }
     let target = simulation
@@ -403,7 +405,7 @@ pub(crate) fn compare(
     // while retaining the exact token mix and web searches for each call.
     let mut quoted: Vec<_> = targets
         .iter()
-        .filter(|t| scores.iter().any(|s| s.target == t.id))
+        .filter(|t| scores.iter().chain(&history).any(|s| s.target == t.id))
         .map(|t| t.id.clone())
         .collect();
     // A model without a score is still a valid cost-only simulation.
@@ -464,6 +466,7 @@ pub(crate) fn compare(
         target,
         quality: simulation.map(|_| Quality {
             scores,
+            history,
             targets: quoted,
             quotes: quotes.into_values().collect(),
         }),
