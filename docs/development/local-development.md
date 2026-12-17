@@ -59,6 +59,28 @@ The frontend tests import TypeScript directly. Use Node.js with native TypeScrip
 
 For UI changes, check the [desktop design guidance](../../DESIGN.md#desktop-track) and [desktop guide](../guides/desktop-usage.md). Try light and dark mode, compact and wide windows, a filter with no results, and a trip through detail and Back. Transcript search reads the local archive even in sample mode. Use synthetic data for fixtures and shared screenshots.
 
+### Linux GTK 3 backport
+
+The Tauri 2 desktop depends on GTK 3 and `glib` 0.18. Upstream [ended maintenance of 0.18](https://github.com/gtk-rs/gtk-rs-core/pull/1991#issuecomment-4786302302). The desktop manifest patches crates.io to use a local copy of the published 0.18.5 crate with the two-line [upstream iterator fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343) for [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html). The writable output pointer in `VariantStrIter::impl_get` must be passed by mutable reference.
+
+Cargo Audit does not check this local path against the registry advisory. Review new advisories for `glib` separately. To verify every file against the original archive, run these commands from the repository root. The script checks the SHA-256 from the pre-patch lockfile before comparing the sources.
+
+```bash
+cargo info --registry crates-io glib@0.18.5
+python3 desktop/scripts/verify-glib.py "${CARGO_HOME:-$HOME/.cargo}"/registry/cache/index.crates.io-*/glib-0.18.5.crate
+cargo tree --locked --manifest-path desktop/src-tauri/Cargo.toml --target x86_64-unknown-linux-gnu -i glib
+```
+
+On a machine with the GLib development libraries installed, run the crate's iterator tests in a temporary copy to keep its generated lockfile and build artifacts outside the vendor directory.
+
+```bash
+scratch=$(mktemp -d)
+cp -R desktop/src-tauri/vendor/glib "$scratch/glib"
+cargo test --release --manifest-path "$scratch/glib/Cargo.toml" --lib variant_iter
+```
+
+Once the desktop dependency tree supports a fixed upstream release, remove the patch, local copy and verifier together. Regenerate the desktop lockfile with Cargo and rerun the audits and Linux checks.
+
 ## Website
 
 The [tokenuse-app repository](https://github.com/russmckendrick/tokenuse-app#local-development) builds [tokenuse.app](https://tokenuse.app/) with Astro. Follow its setup instructions for Node.js, pnpm, Rust, Chromium and FFmpeg. With both repositories checked out side by side, preview changes from the app repository root.

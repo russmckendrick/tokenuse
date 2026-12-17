@@ -1,1 +1,4 @@
 graphify-out/graph.json merge=graphify
+
+# Preserve the published crate bytes for desktop/scripts/verify-glib.py.
+desktop/src-tauri/vendor/glib/** -text

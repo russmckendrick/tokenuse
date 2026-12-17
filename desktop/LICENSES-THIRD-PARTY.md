@@ -1,5 +1,9 @@
 # Third-party software and assets
 
+## Linux GLib bindings
+
+Linux desktop builds use [glib 0.18.5](https://crates.io/crates/glib/0.18.5) from the gtk-rs Project with [the upstream iterator fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343). The vendored source includes the project's [copyright notice](src-tauri/vendor/glib/COPYRIGHT) and [MIT license](src-tauri/vendor/glib/LICENSE).
+
 ## 3D relationship graph
 
 The desktop relationship explorer uses

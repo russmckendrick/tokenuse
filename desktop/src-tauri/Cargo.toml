@@ -33,3 +33,8 @@ default = ["refresh-currency", "refresh-prices", "quota-sync"]
 refresh-currency = ["tokenuse/refresh-currency"]
 refresh-prices = ["tokenuse/refresh-prices"]
 quota-sync = ["tokenuse/quota-sync"]
+
+# Tauri 2 uses GTK 3, which requires glib 0.18. Backport gtk-rs-core#1343
+# until the desktop stack can use a fixed release (RUSTSEC-2024-0429).
+[patch.crates-io]
+glib = { path = "vendor/glib" }
