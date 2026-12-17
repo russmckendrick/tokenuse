@@ -2,6 +2,14 @@
 
 The desktop app is a Tauri v2 and Svelte frontend over the same local Rust core as the TUI. It shares the archive, configuration, currency and pricing books, sample data, refresh worker, session details, quota snapshots, and report generator. It does not send usage telemetry or require provider API keys.
 
+## Try the desktop demo
+
+Open the [interactive demo](https://tokenuse.app/#dashboard) to explore a week of sample activity before installing. The tour runs once when it comes into view. Select **Pause** or use any view to take over. With reduced motion enabled, choose **Play demo** to start the tour.
+
+In **Overview**, select a project to see how its spend splits across tools and models in **Trace**. Switch to **Matrix** to compare project and tool pairs. In **Transcript search**, try `calendar` and open the first match. Step through the calls in **Call Detail** to see which commands ran and what each call cost.
+
+The website searches synthetic examples in your browser. The installed app searches your local archive even in sample mode.
+
 ## Install And Open
 
 Install on Apple Silicon macOS with Homebrew Cask:

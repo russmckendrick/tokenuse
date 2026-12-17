@@ -16,9 +16,9 @@
 - [Coach engine](development/coach.md): the desktop Coach page's rule catalog, scoring, flow/pace/timeline/output algorithms, and attribution.
 - [Model normalisation](development/models.md): shared registry schema, resolution order, provider grouping, and contributor workflow.
 - [Pricing and cache rates](development/pricing.md): evidence, provider cache-read rates, parser caveats, and pricing refresh behavior.
-- [Local development](development/local-development.md): commands for Rust, TUI, desktop, pricing, currency, and generated assets.
+- [Local development](development/local-development.md) covers Rust, TUI, desktop, website previews, pricing, currency, and generated assets.
 - [Source control](development/source-control.md): branch hygiene, generated files, version bumps, and release-prep notes.
-- [Deployments](development/deployments.md): release workflows, binary assets, desktop notarization, and Homebrew tap updates.
+- [Deployments](development/deployments.md) covers releases, website rebuilds, binary assets, desktop notarization, and Homebrew tap updates.
 - [Tool parsers](development/tools/README.md): parser contracts for Claude Code, Codex, Grok Build, GitHub Copilot, Gemini, plus opt-in subscription-quota adapters for Claude.ai and ChatGPT (Codex).
 
 ## Project

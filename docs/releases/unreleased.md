@@ -4,7 +4,7 @@ Changes that should be included in the next release go here. Keep this file curr
 
 ## Added
 
-No additions recorded yet.
+- Try the [interactive desktop demo](https://tokenuse.app/#dashboard) with synthetic data. Follow project spend through Trace and Matrix, then search a transcript and inspect individual calls.
 
 ## Changed
 

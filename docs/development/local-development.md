@@ -59,6 +59,20 @@ The frontend tests import TypeScript directly. Use Node.js with native TypeScrip
 
 For UI changes, check the [desktop design guidance](../../DESIGN.md#desktop-track) and [desktop guide](../guides/desktop-usage.md). Try light and dark mode, compact and wide windows, a filter with no results, and a trip through detail and Back. Transcript search reads the local archive even in sample mode. Use synthetic data for fixtures and shared screenshots.
 
+## Website
+
+The [tokenuse-app repository](https://github.com/russmckendrick/tokenuse-app#local-development) builds [tokenuse.app](https://tokenuse.app/) with Astro. Follow its setup instructions for Node.js, pnpm, Rust, Chromium and FFmpeg. With both repositories checked out side by side, preview changes from the app repository root.
+
+```bash
+cd ../tokenuse-app
+export TOKENUSE_SOURCE_DIR=../tokenuse
+pnpm run dev
+```
+
+Edit guides and development pages in the app's `docs/` directory. Restart the dev server to copy edits into the preview. Keep diagrams in Mermaid fences so Pele can render them in both themes and readers can download the original Markdown.
+
+From the website directory with the same environment, run `pnpm run check` and `pnpm run build`. The build regenerates screenshots and recordings from the selected checkout using isolated sample data. To refresh cached media during development, run `pnpm run record`. See [website deployment](deployments.md#website) to publish the changes.
+
 ## Generated Pricing And Currency Data
 
 Refresh the embedded pricing books:

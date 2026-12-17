@@ -36,9 +36,15 @@
 - Update the relevant guide in `docs/guides/desktop-usage.md` or `docs/guides/tui-usage.md` alongside workflow changes. Keep `DESIGN.md` current for layout, chart and interaction patterns. Document routing and ingestion changes in `docs/development/architecture.md`, adapter formats in `docs/development/tools/<name>.md` and check commands in `docs/development/local-development.md`.
 - Update `docs/README.md` whenever a new top-level doc lands so the index stays current.
 
+## Website
+
+- Edit guides and development docs in this repository. The [tokenuse-app](https://github.com/russmckendrick/tokenuse-app) build copies `docs/` except `docs/releases/`. Release pages come from GitHub Releases. Keep Mermaid source in fenced blocks for themed SVG rendering and Markdown downloads.
+- For website previews and media checks, follow [local development](docs/development/local-development.md#website) and the website's `AGENTS.md`. Point `TOKENUSE_SOURCE_DIR` at this checkout. Use the recorder's synthetic data for screenshots and transcript examples. The installed app can read the local archive even in sample mode.
+- When publishing docs between releases, follow [website deployment](docs/development/deployments.md#website). App pushes to `main` do not trigger a site rebuild. Release dispatches select the tagged app revision.
+
 ## Tool Adapter Conventions
 
-- User-facing docs and UI call Claude Code, Cursor, Codex, Copilot and Gemini **tools**. The Rust adapter trait is named `ToolAdapter` and lives under `src/tools/`.
+- User-facing docs and UI call Claude Code, Grok Build, Codex, Copilot and Gemini **tools**. Grok Build retains the `cursor` adapter ID and paths for compatibility. The Rust adapter trait is named `ToolAdapter` and lives under `src/tools/`.
 - Each tool adapter lives in `src/tools/<name>/{mod,config,discovery,parser}.rs`. **All paths, env vars, globs, and SQL queries belong in that adapter's `config.rs`** - not in a shared top-level config.
 - Adding a tool: write the four adapter files, register it in `tools::registry()` (`src/tools/mod.rs`), add a variant to `app::Tool`, update `ingest::matches_tool`, update display labels such as `tool_short_label`, and write `docs/development/tools/<name>.md`.
 - Limits-only adapters (e.g. `claude_subscription`, `codex_subscription`) may omit `discovery.rs` and `parser.rs` and instead inline a minimal sidecar discovery in `mod.rs`; they emit only `LimitSnapshot` rows and tag them with the existing display tool ID (e.g. `"claude-code"`, `"codex"`) so the gauges appear in the same section as that tool's spend. No `app::Tool` variant, `matches_tool` arm, or session ingestion is needed for those.

@@ -10,6 +10,18 @@ Every release must pass the root formatting, compilation, Clippy, and test check
 
 The tag version must match all four package/config versions and have a non-empty `docs/releases/<version>.md`. GitHub Releases use that file's first heading as the release title and its contents as the release notes. After publication, check the assets and updater manifest along with the Homebrew, WinGet, and website dispatch jobs.
 
+## Website
+
+After a tagged release, `trigger-site-rebuild` sends a `tokenuse-release` event with the release tag to [tokenuse-app](https://github.com/russmckendrick/tokenuse-app). Its [deployment workflow](https://github.com/russmckendrick/tokenuse-app/actions/workflows/deploy.yml) uses that tag for both documentation and app captures, then deploys the site to Cloudflare Workers. Release pages come from GitHub Releases.
+
+Pushing to this app's `main` branch alone leaves the live site unchanged. To publish [previewed documentation](local-development.md#website) between releases, push the docs to `main` and run the website workflow manually. This builds the current `main` branches of both repositories.
+
+```bash
+gh workflow run deploy.yml --repo russmckendrick/tokenuse-app --ref main
+```
+
+Check the workflow result and open the changed page on [tokenuse.app](https://tokenuse.app/docs/). Request the same URL with `Accept: text/markdown` to verify the downloadable guide.
+
 ## Release Assets
 
 The release workflow builds and uploads these TUI binaries:
@@ -43,7 +55,7 @@ The macOS desktop release job builds the Apple Silicon DMG, signs it with a Deve
 
 ## Required Secrets
 
-The macOS desktop release job requires:
+The release and distribution jobs use the following secrets.
 
 | Secret | Purpose |
 | --- | --- |
@@ -57,6 +69,7 @@ The macOS desktop release job requires:
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Optional Tauri updater private key password |
 | `HOMEBREW_TAP_TOKEN` | Token with push access to `russmckendrick/homebrew-tap` |
 | `WINGET_CREATE_GITHUB_TOKEN` | Classic PAT with `public_repo` and `workflow` scopes and push access to the `russmckendrick/winget-pkgs` fork |
+| `TOKENUSE_APP_DISPATCH_TOKEN` | Allows the release workflow to dispatch a rebuild in `russmckendrick/tokenuse-app` |
 
 The Windows release jobs also read these optional secrets; when all are set they turn on Authenticode signing:
 
