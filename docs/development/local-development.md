@@ -97,10 +97,12 @@ From the website directory with the same environment, run `pnpm run check` and `
 
 ## Generated Pricing And Currency Data
 
-Refresh the embedded pricing books:
+Refresh the embedded pricing books and [model benchmarks](pricing.md#model-benchmarks) together. Test the downloaded snapshots and the simulator against sample calls.
 
 ```bash
 cargo run -- --refresh-prices
+cargo test pricing::
+cargo test graph::flow::tests::simulation
 ```
 
 Refresh the checked-in Frankfurter-derived currency snapshot:

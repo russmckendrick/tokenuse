@@ -3,12 +3,9 @@
   import QueryStatus from '../components/QueryStatus.svelte';
   import ToolIndex from '../views/ToolIndex.svelte';
   import UsageConsole from '../components/UsageConsole.svelte';
-  import ModelTable from '../components/tables/ModelTable.svelte';
-  import ProjectTable from '../components/tables/ProjectTable.svelte';
-  import SessionTable from '../components/tables/SessionTable.svelte';
+  import DetailBreakdown from '../components/DetailBreakdown.svelte';
   import ProviderIcon from '../icons/ProviderIcon.svelte';
   import { countUp, staggeredReveal } from '../motion';
-  import Panel from '../Panel.svelte';
   import type { Route, RouteToolId } from '../lib/router.svelte';
   import type { DesktopSnapshot, ToolPageData } from '../types';
 
@@ -88,18 +85,8 @@
       <UsageConsole {section} tone={usageTone(section.tool, 0)} copy={snapshot.copy} />
     {/if}
 
-    <section class="duo-grid">
-      <Panel title={snapshot.copy.desktop.top_projects} tone="green" scrollable>
-        <ProjectTable rows={toolPage.dashboard.projects} copy={snapshot.copy} {openProject} />
-      </Panel>
-      <Panel title={snapshot.copy.desktop.top_models} tone="magenta" scrollable>
-        <ModelTable rows={toolPage.dashboard.models} copy={snapshot.copy} {openModel} />
-      </Panel>
-    </section>
-
-    <Panel title={snapshot.copy.panels.top_sessions} tone="red" scrollable>
-      <SessionTable rows={toolPage.dashboard.sessions} copy={snapshot.copy} {openSession} />
-    </Panel>
+    <DetailBreakdown page="tool" scope={toolPageKey} dashboard={toolPage.dashboard} copy={snapshot.copy}
+      {openProject} {openModel} {openSession}/>
   </section>
 {:else}
   <QueryStatus copy={snapshot.copy} error={loadError} retry={() => tool && loadToolPage(tool)}/>

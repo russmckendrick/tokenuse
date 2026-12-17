@@ -8,6 +8,7 @@ export function browseTranscripts(index: TranscriptBucket[], tool: string, proje
   const rows = new Map<string, Row>();
   const months = new Map<number, number>();
   const days = new Map<number, number>();
+  const byTool = new Map<string, Map<number, number>>();
   const projects = new Set<string>();
   const tools = new Set<string>();
   let entries = 0;
@@ -28,22 +29,42 @@ export function browseTranscripts(index: TranscriptBucket[], tool: string, proje
     if (date) {
       row.hours[date.getHours()] += bucket.entries;
       const month = date.getFullYear() * 12 + date.getMonth();
+      let dates = byTool.get(bucket.tool);
+      if (!dates) byTool.set(bucket.tool, (dates = new Map()));
+      const day = month * 32 + date.getDate();
+      dates.set(day, (dates.get(day) ?? 0) + bucket.entries);
       months.set(month, (months.get(month) ?? 0) + bucket.entries);
       days.set(date.getDate(), (days.get(date.getDate()) ?? 0) + bucket.entries);
     }
   }
   const labels: string[] = [],
     values: number[] = [];
+  const series: { tool: string; history: number[] }[] = [];
   if (months.size) {
     const daily = months.size === 1;
     const counts = daily ? days : months;
     const pad = (n: number) => String(n).padStart(2, '0');
     const monthLabel = (m: number) => Math.floor(m / 12) + '-' + pad((m % 12) + 1);
     const start = monthLabel(Math.min(...months.keys()));
-    for (let i = Math.min(...counts.keys()); i <= Math.max(...counts.keys()); i++) {
+    const first = Math.min(...counts.keys());
+    const last = Math.max(...counts.keys());
+    for (let i = first; i <= last; i++) {
       labels.push(daily ? start + '-' + pad(i) : monthLabel(i));
       values.push(counts.get(i) ?? 0);
     }
+    for (const [tool, dates] of byTool) {
+      const history = labels.map(() => 0);
+      for (const [day, n] of dates) history[(daily ? day % 32 : Math.floor(day / 32)) - first] += n;
+      series.push({ tool, history });
+    }
   }
-  return { rows: [...rows.values()], entries, labels, values, tools: tools.size, projects: projects.size };
+  return {
+    series,
+    rows: [...rows.values()],
+    entries,
+    labels,
+    values,
+    tools: tools.size,
+    projects: projects.size
+  };
 }

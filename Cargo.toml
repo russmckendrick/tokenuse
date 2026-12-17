@@ -1,6 +1,6 @@
 [package]
 name = "tokenuse"
-version = "1.3.0"
+version = "1.4.0"
 edition = "2021"
 description = "A terminal dashboard for AI token usage analytics."
 license = "MIT"
@@ -16,6 +16,9 @@ dirs = "7.0.0"
 walkdir = "2.5.0"
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 ureq = { version = "3.4.1", features = ["json"], optional = true }
+csv = { version = "1.4", optional = true }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"], optional = true }
+sha2 = { version = "0.10.9", optional = true }
 # Fulgur's font stack enables yeslogic-fontconfig-sys/dlopen on Linux; keep
 # Plotters/font-kit in the same mode so fontconfig bindings compile there.
 plotters = { version = "0.3.7", default-features = false, features = ["svg_backend", "bitmap_backend", "bitmap_encoder", "line_series", "ttf", "fontconfig-dlopen"] }
@@ -29,6 +32,6 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 
 [features]
 default = ["refresh-prices", "refresh-currency", "quota-sync"]
-refresh-prices = ["ureq"]
+refresh-prices = ["ureq", "dep:csv", "dep:zip", "dep:sha2"]
 refresh-currency = ["ureq"]
 quota-sync = ["ureq", "keyring"]

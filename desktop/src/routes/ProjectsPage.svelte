@@ -88,7 +88,9 @@
     <IndexHeader title={copy.nav.projects} length={matches.rows.length} placeholder={d.filter_projects} bind:query={search}/>
     {#if matches.rows.length}
       {#if dated}
-        <IndexTrend {index} {copy} totals={matches} quantity={count(matches.sessions)} secondary={matches.sessions===1?copy.nav.session:copy.metrics.sessions}/>
+        <IndexTrend {index} {copy}
+          series={matches.rows.map(r=>({label:r.name,history:r.history}))}
+          totals={matches} quantity={count(matches.sessions)} secondary={matches.sessions===1?copy.nav.session:copy.metrics.sessions}/>
       {/if}
       <div class="row labels">
         <span>{copy.tables.project}</span>

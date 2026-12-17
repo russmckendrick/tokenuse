@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TrendSeries } from '../lib/trendLayers';
   import FocusTrend from '../charts/FocusTrend.svelte';
   import type { Ramp } from '../charts/landscape';
   import { count } from '../format';
@@ -8,12 +9,14 @@
   let {
     index,
     totals,
+    series,
     copy,
     secondary,
     quantity,
     ramp = 'pulse'
   }: {
     index: DatedIndex<unknown>;
+    series: TrendSeries[];
     totals: { spend: number; calls: number; history: number[] };
     copy: CopyDeck;
     secondary: string;
@@ -23,7 +26,7 @@
   const format = (value: number) => money(index, value);
 </script>
 
-<FocusTrend labels={index.buckets} values={totals.history} {format} {copy} {ramp}
+<FocusTrend {series} labels={index.buckets} values={totals.history} {format} {copy} {ramp}
   total={format(totals.spend)} label={copy.graph.weight_spend}>
   <span class="summary"><b class="mono">{count(totals.calls)}</b> {totals.calls===1?copy.desktop.single_call:copy.metrics.calls}
     <span>·</span> <b class="mono">{quantity}</b> {secondary}

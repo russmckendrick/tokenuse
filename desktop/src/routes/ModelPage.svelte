@@ -5,8 +5,7 @@
   let loadError = '';
   import Donut from '../charts/Donut.svelte';
   import ActivityPulse from '../components/ActivityPulse.svelte';
-  import ActivityCategoryTable from '../components/tables/ActivityCategoryTable.svelte';
-  import ProjectTable from '../components/tables/ProjectTable.svelte';
+  import DetailBreakdown from '../components/DetailBreakdown.svelte';
   import { count } from '../format';
   import SessionHistory from '../components/SessionHistory.svelte';
   import ProviderIcon from '../icons/ProviderIcon.svelte';
@@ -226,14 +225,7 @@
       </Panel>
     </section>
 
-    <section class="duo-grid">
-      <Panel title={snapshot.copy.panels.by_project} tone="magenta" scrollable>
-        <ProjectTable rows={data.dashboard.projects} copy={snapshot.copy} {openProject} />
-      </Panel>
-      <Panel title={snapshot.copy.categories.heading} tone="cyan" scrollable>
-        <ActivityCategoryTable rows={data.dashboard.by_activity} copy={snapshot.copy} />
-      </Panel>
-    </section>
+    <DetailBreakdown page="model" scope={pageKey} dashboard={data.dashboard} copy={snapshot.copy} {openProject}/>
   </section>
 {:else}
   <QueryStatus copy={snapshot.copy} error={loadError} retry={loadPage}/>

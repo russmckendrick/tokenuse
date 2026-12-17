@@ -418,6 +418,7 @@ mod tests {
         data.projects.insert(
             0,
             ProjectMetric {
+                calls: 1,
                 name: "<project & \"quoted\">",
                 cost: "$0.10",
                 avg_per_session: "$0.10",

@@ -13,18 +13,14 @@
   });
 </script>
 <script lang="ts">
-  import { ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight, ArrowLeftRight, Calculator } from '@lucide/svelte';
+  import { Coins, Radio, History, Database, ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight, ArrowLeftRight, Calculator } from '@lucide/svelte';
   import { api } from '../api';
   import ComparisonPanel from '../components/ComparisonPanel.svelte';
   import QueryStatus from '../components/QueryStatus.svelte';
   import DashboardLoader from '../components/DashboardLoader.svelte';
   import ActivityPulse from '../components/ActivityPulse.svelte';
-  import ActivityCategoryTable from '../components/tables/ActivityCategoryTable.svelte';
-  import CountTable from '../components/tables/CountTable.svelte';
-  import ModelTable from '../components/tables/ModelTable.svelte';
-  import ProjectTable from '../components/tables/ProjectTable.svelte';
-  import ProjectToolTable from '../components/tables/ProjectToolTable.svelte';
-  import SessionTable from '../components/tables/SessionTable.svelte';
+  import RankExplorer from '../components/RankExplorer.svelte';
+  import type { Ranking } from '../lib/rankData';
   import Donut from '../charts/Donut.svelte';
   import Heatmap from '../charts/Heatmap.svelte';
   import StackedBars from '../charts/StackedBars.svelte';
@@ -42,6 +38,7 @@
     openProject: (name: string) => void;
     openModel: (id: string, name: string) => void;
   } = $props();
+  const summaryIcons = [Coins, Radio, History, Database];
   const icons = [ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowLeftRight, Calculator];
   const copy = $derived(snapshot.copy),
     d = $derived(copy.desktop),
@@ -55,10 +52,16 @@
     changes: [],
     simulator: []
   });
+  const rankings: Partial<Record<Tab, Ranking[]>> = {
+    rankings: ['projects','models','project_tools'],
+    activity: ['by_activity','sessions'],
+    commands: ['tools','commands','mcp_servers']
+  };
   const view = $derived(views[active]);
   const chartTab = $derived(active === 'timeline' || active === 'distribution');
   const scope = $derived(
     JSON.stringify([
+      snapshot.source,
       snapshot.period,
       snapshot.tool,
       snapshot.project.identity,
@@ -76,9 +79,10 @@
 </script>
 
 {#snippet totals(s:Summary)}
-  <div class="analysis-stats">
-    {#each [[copy.metrics.cost,s.cost],[copy.metrics.calls,s.calls],[copy.metrics.sessions,s.sessions],[copy.metrics.cache_hit,s.cache_hit]] as [label,value]}
-      <div><span>{label}</span><strong title={value}>{value}</strong></div>
+  <div class="analysis-stats analytics-summary">
+    {#each [[copy.metrics.cost,s.cost],[copy.metrics.calls,s.calls],[copy.metrics.sessions,s.sessions],[copy.metrics.cache_hit,s.cache_hit]] as [label,value], i}
+      {@const Icon=summaryIcons[i]}
+      <div><span><Icon size={14}/>{label}</span><strong title={value}>{value}</strong></div>
     {/each}
   </div>
 {/snippet}
@@ -136,24 +140,22 @@
   <DashboardLoader {snapshot} let:dashboard>
     {@render totals(dashboard.summary)}
     {@render modesBar()}
-    <div class="analytics-table">
-      {#if active==='rankings'}
-        {#if view===0}
-          <ProjectTable rows={dashboard.projects} {copy} {openProject}/>
-        {:else if view===1}
-          <ModelTable rows={dashboard.models} {copy} {openModel}/>
-        {:else}
-          <ProjectToolTable rows={dashboard.project_tools} {copy} {openProject}/>
-        {/if}
-      {:else if active==='activity'}
-        {#if view===0}
-          <ActivityCategoryTable rows={dashboard.by_activity} {copy}/>
-        {:else}
-          <SessionTable rows={dashboard.sessions} {copy} {openSession}/>
-        {/if}
-      {:else}
-        <CountTable rows={[dashboard.tools,dashboard.commands,dashboard.mcp_servers][view]} {copy}/>
-      {/if}
-    </div>
+    {#if rankings[active]?.[view]}
+      {@const mode=rankings[active]![view]}
+      {@const rankScope=JSON.stringify([scope,snapshot.sort,mode])}
+      {#key rankScope}
+        <RankExplorer {dashboard} {copy} {mode} scope={rankScope} {openSession} {openProject} {openModel}/>
+      {/key}
+    {/if}
   </DashboardLoader>
 {/if}
+
+<style>
+  .analytics-summary { --tone:var(--color-primary) }
+  .analytics-summary div:nth-child(2) { --tone:var(--color-cyan) }
+  .analytics-summary div:nth-child(3) { --tone:var(--color-secondary) }
+  .analytics-summary div:nth-child(4) { --tone:var(--color-tertiary) }
+  .analytics-summary span { display:flex; gap:7px; align-items:center; font-size:12px }
+  .analytics-summary span :global(svg) { color:var(--tone) }
+  .analytics-summary > div > strong { font-size:clamp(20px,2vw,33px); font-weight:550; letter-spacing:-.05em }
+</style>

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::tools::{ParsedCall, Speed};
 
+pub mod benchmarks;
 #[cfg(feature = "refresh-prices")]
 pub mod refresh;
 
@@ -134,6 +135,7 @@ pub struct PriceProvenance {
 
 #[derive(Debug, Deserialize)]
 struct UpstreamBook {
+    benchmarks: Option<benchmarks::Book>,
     #[serde(default)]
     models: HashMap<String, ModelPrice>,
 }
@@ -160,6 +162,7 @@ struct LegacySnapshot {
 
 #[derive(Debug)]
 pub struct PriceTable {
+    benchmarks: Option<benchmarks::Book>,
     models: HashMap<String, Vec<ModelPrice>>,
     tool_models: HashMap<String, HashMap<String, Vec<ModelPrice>>>,
     aliases: HashMap<String, String>,
@@ -305,7 +308,11 @@ impl PriceTable {
             return Err("pricing fallback cannot be empty".into());
         }
 
+        if let Some(benchmarks) = &upstream.benchmarks {
+            benchmarks.validate()?;
+        }
         let mut table = PriceTable {
+            benchmarks: upstream.benchmarks,
             models: HashMap::new(),
             tool_models: HashMap::new(),
             aliases: normalize_aliases(overrides.aliases),
@@ -333,6 +340,7 @@ impl PriceTable {
             serde_json::from_str(raw).map_err(|e| format!("parse legacy pricing snapshot: {e}"))?;
         let fallback_key = canonicalize(&snap.fallback);
         let mut table = PriceTable {
+            benchmarks: None,
             models: HashMap::new(),
             tool_models: HashMap::new(),
             aliases: normalize_aliases(snap.aliases),

@@ -10,7 +10,18 @@ use crate::{
 };
 
 #[derive(Debug, Clone, Serialize)]
+pub struct RankTotals {
+    pub calls: u64,
+    pub tools: u64,
+    pub commands: u64,
+    pub mcp_servers: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct DashboardData {
+    /// Full populations before display limits. Sample fixtures only contain ranked rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank_totals: Option<RankTotals>,
     pub summary: Summary,
     pub daily: Vec<DailyMetric>,
     pub activity_timeline: Vec<ActivityMetric>,
@@ -121,8 +132,8 @@ pub struct DailyMetric {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ActivityMetric {
-    /// Unrounded live spend for chart geometry. Sample data and relative
-    /// category rankings use the terminal's scaled value instead.
+    /// Unrounded live spend for chart geometry. Sample timelines can
+    /// fall back to the terminal's scaled value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
     pub label: &'static str,
@@ -133,6 +144,7 @@ pub struct ActivityMetric {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectMetric {
+    pub calls: u64,
     pub name: &'static str,
     pub cost: &'static str,
     pub avg_per_session: &'static str,
@@ -1253,6 +1265,7 @@ impl From<WireDashboardData> for DashboardData {
     fn from(wire: WireDashboardData) -> Self {
         let daily: Vec<DailyMetric> = wire.daily.into_iter().map(Into::into).collect();
         Self {
+            rank_totals: None,
             summary: wire.summary.into(),
             activity_timeline: daily.iter().map(ActivityMetric::from_daily).collect(),
             activity_weeks: Vec::new(),
@@ -1396,6 +1409,7 @@ impl ActivityMetric {
 impl From<WireProjectMetric> for ProjectMetric {
     fn from(wire: WireProjectMetric) -> Self {
         Self {
+            calls: 0,
             name: leak(wire.name),
             cost: leak(wire.cost),
             avg_per_session: leak(wire.avg_per_session),
@@ -1557,7 +1571,7 @@ fn sample_by_activity(summary: &Summary) -> Vec<ActivityMetric> {
     WEIGHTS
         .iter()
         .map(|(category, weight)| ActivityMetric {
-            cost_usd: None,
+            cost_usd: Some((total_units * weight / 100) as f64 / 10_000.0),
             label: category.label(),
             cost: leak(
                 CurrencyFormatter::usd()
@@ -1669,6 +1683,14 @@ pub fn dashboard_data(
     apply_model_filter(&mut data, model_filter, period);
     data.activity_timeline = sample_activity_timeline(&data.daily, period);
     data.by_activity = sample_by_activity(&data.summary);
+    for project in &mut data.projects {
+        project.calls = data
+            .project_tools
+            .iter()
+            .filter(|pair| pair.project == project.name)
+            .map(|pair| pair.calls)
+            .sum();
+    }
     apply_sample_sort(&mut data, sort);
     apply_currency(&mut data, currency);
 
@@ -2317,6 +2339,7 @@ fn apply_model_filter(data: &mut DashboardData, model_filter: &ModelFilter, peri
                 .collect::<Vec<_>>()
                 .join("  ");
             ProjectMetric {
+                calls: 0,
                 name: project.name,
                 cost: leak(CurrencyFormatter::usd().format_money(project.units as f64 / 10_000.0)),
                 avg_per_session: leak(CurrencyFormatter::usd().format_money(

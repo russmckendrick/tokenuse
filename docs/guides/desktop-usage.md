@@ -64,11 +64,24 @@ Analytics keeps cost, calls, sessions and cache hit in view. Each tab remembers 
 
 - **Timeline** switches between Trends, Tool mix and Activity by hour. Trends opens on peak spend. Move over a point to preview it, click to keep it selected or use the arrow keys. Spend rises above the timeline and calls extend below it. Each track has its own scale. Use Landscape or Bars to change the view while keeping the same date selected. Tool mix stacks spend by tool, hourly for 24 Hours and daily otherwise. The weekday grid shows exact activity token counts.
 - **Distribution** compares providers or tools. Select a segment or a legend row to inspect spend, calls and share.
-- **Rankings** compares projects, models or project spend by tool.
-- **Activity** switches between activity categories and Top Sessions.
-- **Commands** compares core tools, shell commands or MCP servers.
-- **What changed?** ranks increases and decreases by the size of the change. Choose **Cost**, **Calls** or **Tokens**. Switch between projects, models, tools and sessions to see the same totals from different angles. Select a row to see its sessions, then open a live session for the details. Arrow keys move between rows and Enter selects one.
-- **Model simulator** uses the selected period, tool and project. Choose one source model or **All models** under **From**, then choose a priced alternative under **To**. Compare recorded and estimated cost and follow the largest differences to individual sessions.
+- **Rankings** maps calls by project, model or project and tool. Larger rectangles represent more calls. Select one to open its detail page. The adjacent ranking retains costs, session averages or cache metrics.
+- **Activity** compares each category’s share of calls in the outer ring with its share of spend in the inner ring. Focus a row or select a segment to inspect both shares. Switch to **Top Sessions** for a map of session calls.
+- **Commands** sizes rectangles by invocations of core tools, shell commands or MCP servers. One model call can invoke several commands. Hover to preview a share or select a rectangle to keep it highlighted.
+- **What changed?** ranks increases and decreases by the size of the change. Read the waterfall from left to right to see how the largest changes add up to the new total. Choose **Cost**, **Calls** or **Tokens**. Switch between projects, models, tools and sessions to see the same totals from different angles. Select a row to see its sessions, then open a live session for the details. Arrow keys move between rows and Enter selects one.
+- **Model simulator** uses the selected period, tool and project. Choose one source model or **All models** under **From**, then choose a priced alternative under **To**. Read each ribbon from recorded cost on the left to estimated cost on the right. A narrower end means a smaller estimate. Select a ribbon or its label to follow a group into its sessions.
+
+### Compare cost and quality
+
+In **Model simulator**, choose the test closest to the work you do. [LiveBench](https://livebench.ai/) separates fixes to existing repositories (**Coding**) from multi-step development (**Long Agentic**). [MirrorCode](https://epoch.ai/benchmarks/mirrorcode) measures how well agents recreate programs. [Arena Coding](https://arena.ai/leaderboard/agent/code) measures performance in real coding sessions. Arena reports index points. The other charts use a 100-point scale. Compare results within one chart.
+
+1. Start with **All models** or narrow the calls with **From**. Each dot represents one tested model and effort setting. The chart requires a price for every selected call. The **To** menu still includes models with incomplete pricing or no benchmark.
+2. Follow the green line to read the highest score available at each cost. Hover or tab to a point for the date, cost and score. The inspector shows MirrorCode standard errors and Arena confidence intervals when available. Filter effort to compare like settings.
+3. Raise **Minimum score** and choose the lowest-cost match, or select a point with a click or Enter. The cost ribbons and session estimates follow the new target.
+4. When a single exact source ID has a result at the same known effort, the inspector can show the score difference. Otherwise it shows the best score within the target cost. A benchmark reflects its particular test and agent. The cost calculation keeps your recorded token counts fixed, even when comparing different efforts.
+
+The app includes an offline snapshot. Confirm a pricing download in Settings to update it. See [benchmark sources and matching](../development/pricing.md#model-benchmarks) for the data and attribution.
+
+The charts include the full filtered population. **Other** combines contributions outside the labelled groups. **Other or unassigned** also includes calls without a session ID. A map with many items groups smaller rectangles under **Remaining groups** while keeping their individual rows in the ranking. Use the arrow keys to inspect rows and Enter to follow a link.
 
 **Comparison windows.** For 24 Hours, the baseline is the 24 hours immediately before the selected window. For 7 Days and 30 Days, the comparison uses the preceding 7 or 30 local dates. This Month uses the same number of preceding dates as the month has covered so far. Choose a shorter period than All time for **What changed?**. New and stopped rows refer to recorded calls in those two windows. A missing baseline can also mean older logs were unavailable.
 
@@ -107,6 +120,12 @@ Coach grades interactive work only. Scripted runs (`claude -p`, Agent SDK apps, 
 
 Findings respect the header tool and project filters. Rules only count tools that can actually produce a signal — a tool whose logs lack, say, cancellation events never inflates a cancellation rate. Older archived calls whose source files are gone are excluded from rule denominators rather than counted as clean.
 
+### Reading the trends above lists
+
+Projects and Sessions split dated spend by project. Models splits it by model. Tools shows hourly tokens by tool over the last 24 hours. Transcript search shows indexed entries by tool while browsing. The chart uses every matching row and includes quiet intervals. When several groups contribute, the largest appear as coloured layers and **Other** combines the rest. A single series keeps the landscape view.
+
+Move across the plot to see the total and each layer’s value at that time. Click or use the arrow keys to keep an interval selected. Hover or focus a legend entry to highlight its layer. Select it to keep the highlight and select it again to release it. Highlighting leaves the list and its filters intact.
+
 ### Sessions
 
 Search the current period’s sessions by project, tool, model, date, time or session key. Dates work as displayed or in `YYYY-MM-DD` format. The chart and average cost per session cover all matching sessions. A model search includes the whole session, even when several models handled its calls.
@@ -141,7 +160,7 @@ Each row shows calls, share of calls, tokens, cost and last use. Select it to op
 
 When a subscription price is available, **Plan limits** and the tool console compare this calendar month’s API-equivalent spend with the monthly plan price and show the multiple. Enter prices in USD in **Settings** under **Plan Value**. The display uses your chosen currency. Detected ChatGPT Plus, ChatGPT Pro, Copilot Pro and Copilot Pro+ plans have built-in defaults. Organisation-paid tiers use only prices you enter.
 
-The direct tool entries open dedicated pages with the selected time range. Each page has larger cost, call, session, and cache summaries, the tool's current utilisation console, top projects, top models, and sessions. Session rows open the full session view, and closing it returns to the tool page. Tool marks are displayed without decorative icon boxes so the summary row has more room for data.
+The direct tool entries open dedicated pages with the selected time range. Each page has larger cost, call, session and cache summaries and the tool’s current utilisation console. In **Activity**, switch between top projects, models and sessions to see their call shares. Session rows open the full session view, and closing it returns to the tool page. Tool marks are displayed without decorative icon boxes so the summary row has more room for data.
 
 Copilot AI Credits rows show exact used and remaining/total credits, reset time, plan, and additional-usage status. Business or Enterprise payloads that hide per-seat credits show an organization-managed row rather than a blank console. A limit whose reset has passed, or whose reset-less snapshot is over a week old, dims as stale and is hidden one week later.
 
@@ -153,7 +172,7 @@ Compare costs and calls across all five periods. Select a period heading to upda
 
 Model rows are links everywhere the shared model table appears — Overview's Top Models, Analytics, the tool pages, and a project page's Top Models all open the model's page.
 
-The model page scopes everything to that one canonical model across all tools, honouring the period and sort selectors: a KPI band (cost, calls, sessions, cache hit, average cost per call, and output tokens), the chronological activity pulse, the model's session list, a token-composition panel (input, output, cache-read, and cache-write totals), the per-tool split donut, a pricing panel with the model's effective per-Mtok rates, cache rates, and average cost per call, plus which projects and By Activity task categories its spend comes from. When the model's cost was computed via the pricing book's fallback row, the pricing panel says so — the numbers are estimates until a pricing alias lands. Session rows open the full session view; project rows jump to the project page.
+The **Activity** switch on a model page moves between category rings and projects. The model page scopes everything to that one canonical model across all tools, honouring the period and sort selectors: a KPI band (cost, calls, sessions, cache hit, average cost per call, and output tokens), the chronological activity pulse, the model's session list, a token-composition panel (input, output, cache-read, and cache-write totals), the per-tool split donut, a pricing panel with the model's effective per-Mtok rates, cache rates, and average cost per call, plus which projects and By Activity task categories its spend comes from. When the model's cost was computed via the pricing book's fallback row, the pricing panel says so — the numbers are estimates until a pricing alias lands. Session rows open the full session view; project rows jump to the project page.
 
 ### Projects
 
@@ -161,7 +180,7 @@ Projects lists every project in the selected period with cost, average cost per 
 
 Project and model pages open with a back chip showing the page you came from; clicking it (or pressing `Esc`) returns there with your scroll position restored, unwinding chained drill-ins (project → model → project) one step at a time. Navigating via the sidebar or nav keys ends the trail.
 
-The project page scopes everything to that one project across all tools, honouring the period and sort selectors: a KPI band (cost, calls, sessions, cache hit, AI code output, and estimated active hours with the observed work pattern), the chronological activity pulse, the full session list, a per-tool split donut (switchable between cost, calls, sessions, and avg/session), top models, By Activity task categories, core tools, shell commands, MCP servers, and a Sources panel listing the raw per-tool paths discovery found. The session list renders incrementally as you scroll, and each row opens the full session view — call details there include the full stored prompt, model, token buckets, pricing rates, tools, reasoning/web-search counts, shell commands, interaction mode, and exact/estimated timestamp and token quality when those fields were available locally. Modern Grok Build Agent sessions appear as one call per user request rather than separate overlapping bubble, AgentKv, and transcript rows.
+In **Activity** on a project page, switch between categories, core tools, shell commands and MCP servers. The project page scopes everything to that one project across all tools, honouring the period and sort selectors: a KPI band (cost, calls, sessions, cache hit, AI code output, and estimated active hours with the observed work pattern), the chronological activity pulse, the full session list, a per-tool split donut (switchable between cost, calls, sessions, and avg/session), top models, By Activity task categories, core tools, shell commands, MCP servers, and a Sources panel listing the raw per-tool paths discovery found. The session list renders incrementally as you scroll, and each row opens the full session view — call details there include the full stored prompt, model, token buckets, pricing rates, tools, reasoning/web-search counts, shell commands, interaction mode, and exact/estimated timestamp and token quality when those fields were available locally. Modern Grok Build Agent sessions appear as one call per user request rather than separate overlapping bubble, AgentKv, and transcript rows.
 
 The project picker in the header can still narrow the index to one normalized project identity. Project labels use the shortest unique path suffix, while the archive retains the raw project value for debugging and reports.
 

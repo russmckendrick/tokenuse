@@ -30,3 +30,14 @@ SOFTWARE.
 "AI Engineer Coach" is the name of the upstream project; Token Use is not
 affiliated with or endorsed by Microsoft, and no Microsoft trademarks or
 branding are used.
+
+Model benchmark data
+
+Token Use adapts results from LiveBench (https://livebench.ai/), Epoch AI's
+Capabilities & benchmarking dataset (https://epoch.ai/benchmarks/use-this-data,
+MirrorCode with METR), and Arena's Leaderboard Dataset
+(https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset).
+These results are licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Token Use selects model
+configurations, normalizes fields, and converts MirrorCode scores and standard
+errors to a 100-point scale. The pricing book records source and retrieval dates.

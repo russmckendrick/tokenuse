@@ -156,7 +156,7 @@ pub(crate) fn aggregate(
     }
 
     let buckets = buckets(period, now, &scoped);
-    let (entities, rows) = project_rows(scoped, rate, true, |call| {
+    let (entities, rows) = project_rows(scoped, rate, true, |call, _| {
         (
             call.timestamp
                 .and_then(|ts| bucket(ts.with_timezone(&Local), period, now, buckets.len())),
@@ -229,7 +229,7 @@ pub(crate) fn day_replay(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let (entities, rows) = project_rows(scoped, rate, false, |call| {
+    let (entities, rows) = project_rows(scoped, rate, false, |call, _| {
         (
             call.timestamp
                 .and_then(|ts| minutes.binary_search(&minute(ts)).ok()),
@@ -300,6 +300,8 @@ impl ComparisonWindow {
 
 #[derive(Serialize)]
 pub struct Comparison {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<Quality>,
     pub entities: Vec<Entity>,
     pub rows: Vec<Row>,
     pub prefix: String,
@@ -308,6 +310,25 @@ pub struct Comparison {
     pub current: String,
     pub targets: Vec<Entity>,
     pub target: Option<String>,
+}
+
+/// One quote per project/tool/source, independent of the number of sessions or
+/// benchmark settings. An unavailable rate invalidates the whole group for
+/// that alternative, so the chart never ranks partially priced workloads.
+#[derive(Serialize)]
+pub struct Quote {
+    pub ids: [usize; 3],
+    pub costs: Vec<Option<f64>>,
+    // The raw model ID must match throughout. A billing alias, revision or
+    // mixed source must not inherit a benchmark from its canonical family.
+    pub source_target: Option<usize>,
+}
+
+#[derive(Serialize)]
+pub struct Quality {
+    pub scores: Vec<crate::pricing::benchmarks::Score>,
+    pub targets: Vec<String>,
+    pub quotes: Vec<Quote>,
 }
 
 /// None requests a period comparison. Some("") chooses a different priced
@@ -348,6 +369,11 @@ pub(crate) fn compare(
             });
         }
     }
+    let mut scores = Vec::new();
+    if simulation.is_some() {
+        scores = crate::pricing::benchmarks::scores();
+        scores.retain(|score| targets.iter().any(|t| t.id == score.target));
+    }
     let target = simulation
         .and_then(|id| {
             targets
@@ -357,31 +383,74 @@ pub(crate) fn compare(
                     let current = scoped
                         .first()
                         .map(|c| crate::models::resolve(c.tool, &c.model).display);
-                    targets.iter().find(|t| Some(&t.label) != current.as_ref())
+                    let alternatives = targets
+                        .iter()
+                        .filter(|t| Some(&t.label) != current.as_ref());
+                    alternatives
+                        .clone()
+                        .find(|t| {
+                            scores.iter().any(|s| {
+                                s.target == t.id
+                                    && s.suite == crate::pricing::benchmarks::Suite::Coding
+                            })
+                        })
+                        .or_else(|| alternatives.into_iter().next())
                 })
                 .or_else(|| targets.first())
         })
         .map(|t| t.id.clone());
     // Rates depend on tool and UTC billing date. Reuse them across calls,
     // while retaining the exact token mix and web searches for each call.
+    let mut quoted: Vec<_> = targets
+        .iter()
+        .filter(|t| scores.iter().any(|s| s.target == t.id))
+        .map(|t| t.id.clone())
+        .collect();
+    // A model without a score is still a valid cost-only simulation.
+    if let Some(id) = &target {
+        if !quoted.contains(id) {
+            quoted.push(id.clone());
+        }
+    }
+    let selected = quoted.iter().position(|id| Some(id) == target.as_ref());
+    let indices: HashMap<_, _> = quoted
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.as_str(), i))
+        .collect();
     let mut rates = HashMap::new();
-    let (entities, rows) = project_rows(scoped, rate, false, |call| {
+    let mut quotes = BTreeMap::new();
+    let (entities, rows) = project_rows(scoped, rate, false, |call, ids| {
         if simulation.is_none() {
             return (Some(usize::from(in_period(call, period, now))), None);
         }
-        let cost = target.as_deref().and_then(|id| {
-            let key = (call.tool, call.timestamp.map(|time| time.date_naive()));
-            let price = rates
-                .entry(key)
-                .or_insert_with(|| crate::pricing::simulation_rate(id, call))
-                .as_ref()?;
-            Some(crate::pricing::price_cost(
-                price,
-                call,
-                crate::tools::Speed::Standard,
-            ))
+        let key = (call.tool, call.timestamp.map(|time| time.date_naive()));
+        let prices = rates.entry(key).or_insert_with(|| {
+            quoted
+                .iter()
+                .map(|id| crate::pricing::simulation_rate(id, call))
+                .collect::<Vec<_>>()
         });
-        (None, cost.map(|n| n * rate))
+        let origin = indices.get(call.model.as_str()).copied();
+        let quote = quotes.entry(ids).or_insert_with(|| Quote {
+            ids,
+            costs: vec![Some(0.); quoted.len()],
+            source_target: origin,
+        });
+        if quote.source_target != origin {
+            quote.source_target = None;
+        }
+        let mut cost = None;
+        for (i, (price, total)) in prices.iter().zip(&mut quote.costs).enumerate() {
+            let value = price
+                .as_ref()
+                .map(|p| crate::pricing::price_cost(p, call, crate::tools::Speed::Standard) * rate);
+            *total = total.zip(value).map(|(a, b)| a + b);
+            if Some(i) == selected {
+                cost = value;
+            }
+        }
+        (None, cost)
     });
     let (previous, current) = window.map(|w| (w.previous, w.current)).unwrap_or_default();
     Comparison {
@@ -393,6 +462,11 @@ pub(crate) fn compare(
         current,
         targets,
         target,
+        quality: simulation.map(|_| Quality {
+            scores,
+            targets: quoted,
+            quotes: quotes.into_values().collect(),
+        }),
     }
 }
 
@@ -400,7 +474,7 @@ fn project_rows(
     scoped: Vec<&ParsedCall>,
     rate: f64,
     include_capabilities: bool,
-    mut measure: impl FnMut(&ParsedCall) -> (Option<usize>, Option<f64>),
+    mut measure: impl FnMut(&ParsedCall, [usize; 3]) -> (Option<usize>, Option<f64>),
 ) -> (Vec<Entity>, Vec<Row>) {
     let labels = project_label_lookup(scoped.iter().map(|call| &call.project));
     let mut entities = Vec::new();
@@ -455,7 +529,7 @@ fn project_rows(
             );
             ids[3..].sort_unstable();
         }
-        let (bucket, cost) = measure(call);
+        let (bucket, cost) = measure(call, [project, tool, model]);
         let group = Group {
             ids,
             bucket,
@@ -756,6 +830,30 @@ mod tests {
     }
 
     #[test]
+    fn simulation_quality_matches_the_selected_model_on_every_sample_call() {
+        let app = crate::app::App::default();
+        let result = app.comparison(Some(""));
+        let quality = result.quality.unwrap();
+        assert!(!quality.quotes.is_empty());
+        assert!(app.comparison(None).quality.is_none());
+        for (index, id) in quality.targets.iter().enumerate() {
+            let selected = app.comparison(Some(id));
+            for quote in &quality.quotes {
+                let prices: Option<f64> = selected
+                    .rows
+                    .iter()
+                    .filter(|r| r.group.ids == quote.ids)
+                    .map(|r| r.simulated)
+                    .sum();
+                match (prices, quote.costs[index]) {
+                    (Some(a), Some(b)) => assert!((a - b).abs() < 1e-8, "{id}"),
+                    (a, b) => assert_eq!(a, b, "{id}"),
+                }
+            }
+        }
+    }
+
+    #[test]
     fn simulation_prices_only_the_selected_scope_and_preserves_history() {
         use crate::tools::Speed;
         let now = Local::now();
@@ -792,6 +890,9 @@ mod tests {
         };
         let result = simulate("gpt-5");
         assert_eq!(result.target.as_deref(), Some("gpt-5"));
+        assert!(result.quality.as_ref().unwrap().quotes[0]
+            .source_target
+            .is_none());
         assert_eq!(result.rows.len(), 1);
         let row = &result.rows[0];
         assert_eq!(row.totals.spend, 4.5);

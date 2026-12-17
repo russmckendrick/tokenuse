@@ -71,7 +71,9 @@
     <IndexHeader title={copy.metrics.sessions} length={rows.length} placeholder={d.filter_sessions} bind:query={search}/>
     {#if rows.length}
       {#if index?.buckets.length}
-        <IndexTrend {index} {copy} {totals} quantity={money(index,totals.spend/rows.length)}
+        <IndexTrend {index} {copy}
+          series={liveRows.map(r=>({label:r.project,history:r.history}))}
+          {totals} quantity={money(index,totals.spend/rows.length)}
           secondary={copy.tables.avg_per_session} ramp="flow"/>
       {/if}
       <div class="row labels" class:sample={!index}>

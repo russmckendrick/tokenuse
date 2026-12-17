@@ -73,6 +73,7 @@
   {:else}
     {#if tokens}
       <FocusTrend values={hourly} {labels} {copy} format={count} total={compact.format(tokens)} label={copy.metrics.tokens}
+        series={rows.map(r=>({label:r.tool,history:r.usage.hourly_tokens??[],ink:toolColor(toolId(r.tool)??'')}))}
         bind:pinned bind:preview tickWidth={98}>
         <span class="context">{d.rolling_hours} · <b class="mono">{count(calls)}</b> {calls===1?d.single_call:copy.metrics.calls}</span>
       </FocusTrend>

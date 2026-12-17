@@ -1,4 +1,4 @@
-name: "💵 Generate pricing books"
+name: "💵 Generate pricing books and model benchmarks"
 
 on:
   schedule:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   generate:
-    name: "💾 Generate and commit pricing books"
+    name: "💾 Generate and commit prices and benchmarks"
     runs-on: ubuntu-latest
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -29,11 +29,13 @@ jobs:
         with:
           shared-key: pricing-books
 
-      - name: "💵 Generate pricing books"
+      - name: "💵 Generate pricing books and model benchmarks"
         run: cargo run --features refresh-prices -- --refresh-prices
 
       - name: "🧪 Validate pricing refresh"
-        run: "cargo test pricing::"
+        run: |
+          cargo test pricing::
+          cargo test graph::flow::tests::simulation
 
       - name: "🚀 Commit updated pricing books"
         run: |
@@ -45,5 +47,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add costs/pricing-upstream.json costs/pricing-overrides.json
-          git commit -m "Update pricing books"
+          git commit -m "Update prices and model benchmarks"
           git push

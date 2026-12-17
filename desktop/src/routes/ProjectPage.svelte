@@ -5,7 +5,7 @@
   let loadError = '';
   import Donut from '../charts/Donut.svelte';
   import ActivityPulse from '../components/ActivityPulse.svelte';
-  import ActivityCategoryTable from '../components/tables/ActivityCategoryTable.svelte';
+  import DetailBreakdown from '../components/DetailBreakdown.svelte';
   import CountTable from '../components/tables/CountTable.svelte';
   import ModelTable from '../components/tables/ModelTable.svelte';
   import { count } from '../format';
@@ -213,23 +213,7 @@
       </Panel>
     </section>
 
-    <section class="duo-grid">
-      <Panel title={snapshot.copy.categories.heading} tone="cyan" scrollable>
-        <ActivityCategoryTable rows={data.dashboard.by_activity} copy={snapshot.copy} />
-      </Panel>
-      <Panel title={snapshot.copy.panels.core_tools} tone="cyan" scrollable>
-        <CountTable rows={data.dashboard.tools} copy={snapshot.copy} />
-      </Panel>
-    </section>
-
-    <section class="duo-grid">
-      <Panel title={snapshot.copy.panels.shell_commands} tone="orange" scrollable>
-        <CountTable rows={data.dashboard.commands} copy={snapshot.copy} />
-      </Panel>
-      <Panel title={snapshot.copy.panels.mcp_servers} tone="magenta" scrollable>
-        <CountTable rows={data.dashboard.mcp_servers} copy={snapshot.copy} />
-      </Panel>
-    </section>
+    <DetailBreakdown page="project" scope={pageKey} dashboard={data.dashboard} copy={snapshot.copy}/>
 
     <Panel title={snapshot.copy.desktop.project_sources} tone="green" scrollable>
       <table class="data-table project-sources-table">

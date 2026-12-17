@@ -1,127 +1,62 @@
 # Token Use
 
-`tokenuse` is a Rust TUI for exploring AI coding tool token and cost usage. It reads session files already written on your machine, appends normalized records to its own archive, and renders a dense terminal dashboard for spend by day, project, tool, model, shell command, and MCP server.
+**See where your AI coding budget goes.** Token Use reads the session files your coding tools already write. Explore them on the desktop, check spending in the terminal or export a report. Both apps share one local archive.
 
-[Website](https://tokenuse.app/) · [Interactive desktop demo](https://tokenuse.app/#dashboard) · [Documentation](https://tokenuse.app/docs/)
+[Try the interactive demo](https://tokenuse.app/#dashboard) · [Download the latest release](https://github.com/russmckendrick/tokenuse/releases/latest) · [Installation guide](docs/guides/installation.md) · [Documentation](https://tokenuse.app/docs/)
 
-There is no Anthropic / OpenAI platform API key, proxy, telemetry endpoint, daemon, or live file watcher. Usage ingestion stays local-only; outbound network is limited to explicit confirmed Config-page downloads, explicit Copilot / Claude.ai / ChatGPT quota sync, or maintainer refresh flags. The Claude.ai and ChatGPT (Codex) quota-sync features are opt-in: they call those services' user-facing usage endpoints only when you trigger a sync, using a session cookie you stored locally in the OS keychain.
+[![The desktop simulator compares the cost of the same sample calls against Arena coding scores. At a minimum score of 1,300, Sonnet 5.5 is the cheapest qualifying model.](.github/model-simulator.png)](docs/guides/desktop-usage.md#compare-cost-and-quality)
 
-## Quick Start
+*Model simulator with sample calls. Move the minimum score to find the lowest-cost model that clears it. Select a point to see how the switch would affect each project.*
 
-Install the terminal UI with Homebrew:
+## Install
 
-```bash
-brew install russmckendrick/tap/tokenuse
-tokenuse
-```
+| Platform | Desktop | Terminal |
+| --- | --- | --- |
+| macOS | `brew install --cask russmckendrick/tap/tokenuse-desktop` (Apple Silicon) | `brew install russmckendrick/tap/tokenuse` |
+| Windows | `winget install --id RussMckendrick.TokenUse -e` | [Windows binary](https://github.com/russmckendrick/tokenuse/releases/latest) |
+| Linux | [AppImage, deb or rpm](https://github.com/russmckendrick/tokenuse/releases/latest) | [Linux binaries](https://github.com/russmckendrick/tokenuse/releases/latest) |
 
-Use a terminal at least `120x40`. Smaller terminals show a resize notice instead of the full dashboard.
+Open **Token Use** or run `tokenuse` in a terminal at least 120 columns wide and 40 rows tall. If no sessions are available, the dashboard starts with labelled sample data. To try it deliberately, run `tokenuse --sample`.
 
-If no local sessions are found, or archive sync fails before any calls are loaded, the app falls back to bundled sample data and shows that status in the title bar. Press `r` to sync sessions created after startup.
+## Start with a question
 
-To explore the dashboard with bundled sample data even when local sessions exist, launch it with `tokenuse --sample`. Press `Shift-D` to switch back to the cached live data.
+| Question | Where to look |
+| --- | --- |
+| Why did spending jump this week? | In **Analytics → What changed?**, compare periods by project, model, tool or session. Switch from cost to calls and tokens to see what drove the difference. |
+| What happened yesterday afternoon? | Choose **Overview → Replay day**. Skip quiet minutes, jump to peak spend and open a session at that point. |
+| Could I spend less on bug fixes? | In **Analytics → Model simulator**, choose LiveBench Coding. For longer tasks try Long Agentic, MirrorCode or Arena Coding. Compare reasoning settings and inspect the cost ribbons. |
+| Which tool did the work? | Follow a project through **Trace**, or select a cell in **Matrix** to inspect the sessions behind it. |
+| Where did I solve this before? | Search local prompts and replies in **Transcript search**, then open a matching session and step through its calls. |
 
-Install the Apple Silicon macOS desktop app with Homebrew Cask:
+The simulator holds token counts constant and uses local prices for each call date. The chart only includes alternatives that can price every selected call. Published scores describe benchmark runs. Your tasks may need different token counts or produce different results. [How the benchmarks work](docs/development/pricing.md#model-benchmarks)
 
-```bash
-brew install --cask russmckendrick/tap/tokenuse-desktop
-open -a "Token Use"
-```
-
-Install the Windows desktop app with WinGet:
-
-```powershell
-winget install --id RussMckendrick.TokenUse -e
-```
-
-Linux, Windows, and manual desktop downloads are published on GitHub Releases. See [installation](docs/guides/installation.md) for platform-specific commands.
-
-## Desktop App
-
-The TUI remains the default app, and a Tauri v2 desktop shell lives under `desktop/` for macOS, Windows, and Linux local builds. It shares the same archive, config, currency, pricing, model registry, and report logic as the TUI. The desktop groups Overview, Analytics, Coach, Projects, Models, Tools, Trace, Matrix, Sessions and Transcript search in a collapsible sidebar. On Overview, choose **Replay day** to step through active minutes, jump to peak spend and open a session. Tools compares hourly activity across the last 24 hours. Transcript search opens on recent indexed sessions and searches saved prompts and replies across all dates. Settings, per-tool pages and the 3D graph remain available. See the [desktop guide](docs/guides/desktop-usage.md).
-
-```bash
-cd desktop
-pnpm install
-pnpm run tauri:dev
-```
-
-See [desktop app usage](docs/guides/desktop-usage.md) for shared-data behavior, and [local development](docs/development/local-development.md) for build notes.
-
-## Supported Tools
+## Supported tools
 
 | Tool | Sources | Notes |
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/` and Claude Desktop local agent sessions | Exact token/cache usage, tool calls, Bash commands, MCP tools |
-| [Grok Build](docs/development/tools/cursor.md) (formerly Cursor) | `state.vscdb` and `~/.cursor` | Exact tokens when present; `chars / 4` estimates for Agent KV and zero-token rows |
+| [Grok Build](docs/development/tools/cursor.md) (formerly Cursor) | `state.vscdb` and `~/.cursor` | Exact tokens when present. `chars / 4` estimates for Agent KV and zero-token rows |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Per-turn `token_count` events, cached input, reasoning output, tool calls |
 | [Antigravity](docs/development/tools/gemini.md) | Local Antigravity transcripts and legacy Gemini CLI chat files under `~/.gemini` | Per-call input, cache reads, output and tool calls |
 | [Muse Code](docs/development/tools/muse-code.md) | Local session and subagent logs under `~/.local/share/muse/sessions` | Per-call input, cache reads and writes, output, reasoning and tool calls |
-| GitHub Copilot | `~/.copilot/session-state/` and VS Code Copilot Chat transcripts | Legacy output tokens when present; transcript usage is estimated |
+| GitHub Copilot | `~/.copilot/session-state/` and VS Code Copilot Chat transcripts | Legacy output tokens when present. Transcript usage is estimated |
 
-Details for each parser live under [docs/development/tools](docs/development/tools/README.md).
+[Tool adapters and source formats](docs/development/tools/README.md) · [How model IDs are matched](docs/development/models.md)
 
-Raw model ids from every parser resolve through the shared [model-normalisation registry](docs/development/models.md), so dated and vendor variants fold into canonical provider and family rows before display.
+## Terminal shortcuts
 
-## Dashboard
+Use `1`–`5` to change the period, `t` to cycle tools and `p` or `m` to narrow the view to a project or model. Press `r` to sync, `Shift-D` to switch between live and sample data, and `?` for the full key reference.
 
-The dashboard shows:
+| Key | Action |
+| --- | --- |
+| `o` / `d` | Overview or Deep Dive |
+| `u` / `k` | Rolling 24-hour usage and rate limits or the Coach report |
+| `/` / `s` | Search transcripts or pick a session |
+| `e` | Export HTML, PDF, SVG, PNG, JSON, Excel or CSV |
+| `c` | Configure currency, plan prices, downloads and limits |
+| `Esc` / `q` | Go back or quit |
 
-- summary totals for cost, calls, sessions, cache hit rate, input, output, cache reads, and cache writes
-- daily cost and call activity
-- spend by project and by project/tool pair
-- top sessions
-- spend by model
-- spend by task category (By Activity)
-- core tool calls, shell command heads, and MCP server usage
-
-In [desktop Analytics](docs/guides/desktop-usage.md#analytics), **What changed?** explains cost, call and token differences between periods. **Model simulator** reprices the same usage with another model locally.
-
-Beyond Overview and Deep Dive, dedicated pages cover rolling 24-hour usage and rate limits (`u`), a Coach practice report card (`k`), and Scrollback full-text search across archived session transcripts (`/`).
-
-Project names are normalized across tools. Absolute paths are folded to the nearest existing Git root when possible, then displayed with the shortest unique suffix.
-
-## Keyboard
-
-The TUI and desktop app share the same checked-in shortcut definitions from `src/keymap/keymap.json`.
-
-- `q`: quit · `Esc`: close modal / back from sub-page
-- `1`–`5`: period (24 hours, 7 days, 30 days, this month, all time)
-- `t`: cycle tool filter · `g`: cycle sort mode (spend, latest date, token use)
-- `p`: open project picker · `m`: open model picker (type to search; Backspace to clear last char; Ctrl-U to clear)
-- `Tab` / `Shift-Tab`: cycle main tabs (Overview → Deep Dive → Usage → Coach → Scrollback)
-- `o`: Overview · `d`: Deep Dive · `u`: Usage / rate limits · `k`: Coach practice report
-- `/`: Scrollback transcript search (type a phrase, `Enter` to search, `Enter` again to open the matching session)
-- `c`: open configuration · `s`: open session picker (drill into a single session's calls)
-- `e`: generate a report (HTML, PDF, SVG, PNG, JSON, Excel, or CSV folder) to Downloads; press `f`/`b` in the report modal to choose another folder for this session
-- `r`: reload (sync archive in place; keeps prior data on failure)
-- `Shift-D`: toggle between live and sample data
-- `h` or `?`: open the keybinding reference (full list of shortcuts)
-- In the session page: `Up`/`Down`, `PgUp`/`PgDn`, `Home`/`End`, `Esc`/`d` back to the page that opened the session
-- In pickers and configuration: `Up`/`Down`, `Home`/`End`, `Enter`, `Esc`
-
-## Configuration
-
-The dashboard stores user settings and downloaded data in the platform config directory under `tokenuse`. The files are:
-
-- `config.json`: user overrides — display currency, plan prices, background alert thresholds, desktop preferences, and MCP server settings
-- `archive.db`: durable local usage archive
-- `exchange-rates.json`: latest downloaded published currency snapshot
-- `rates.json`: legacy local currency snapshot, still read when `exchange-rates.json` is absent
-- `pricing-upstream.json` and `pricing-overrides.json`: latest downloaded pricing books
-- `pricing-snapshot.json`: legacy local pricing snapshot
-- `mcp-salt` and `mcp-token`: MCP project-pseudonymisation salt and the bearer token for the opt-in HTTP endpoint
-- `limits/claude-code.json`: optional Claude Code status-line limit sidecar
-- `limits/copilot.json`: optional Copilot quota sidecar written by confirmed sync
-- `limits/claude_subscription.json` and `limits/codex_subscription.json`: optional Claude.ai / ChatGPT (Codex) quota sidecars written by opt-in sync
-
-USD remains the default. Costs are calculated and stored internally as import-time USD, then converted for display using the configured currency. Open the TUI configuration page with `c` to pick a currency, download the latest local data, sync Claude/Copilot limit sidecars, or clear and rebuild the local archive. Downloading `exchange-rates.json` asks for confirmation and updates display rates immediately; downloading pricing books asks for confirmation and applies to newly imported calls. Copilot quota sync asks for confirmation, reads existing local Copilot credentials, writes `limits/copilot.json`, and refreshes archive limits. Clear data also asks for confirmation, deletes `archive.db`, and immediately reimports from local tool history.
-
-Default TUI and desktop builds include the confirmed download and quota sync actions. Build with `--no-default-features` when you need a no-download binary; those builds keep ingestion local-only and report Config-page downloads and Copilot quota sync as unavailable.
-
-## CLI Helpers
-
-Sync the archive and answer questions without opening the TUI:
+## Command line
 
 ```bash
 tokenuse status            # one line with 24-hour and month totals (--json)
@@ -132,26 +67,26 @@ tokenuse mcp               # read-only MCP stdio server for LLM clients
 tokenuse --list-projects   # print the ingested project inventory
 ```
 
-`tokenuse mcp` exposes `status`, `overview`, `projects`, and `scrollback` (transcript search) tools. Project names are pseudonymised unless you pass `--real-names`, and `--http [--port N]` swaps stdio for a loopback-only, bearer-token-gated HTTP endpoint. See [the MCP server doc](docs/development/mcp-server.md) for registration examples.
+The [MCP server](docs/development/mcp-server.md) lets a client query usage and search transcripts. Project names are pseudonymised by default. Only connect clients you trust with the returned text. HTTP mode is opt-in, loopback-only and requires a bearer token.
 
-Maintainer snapshot refresh commands are documented in [local development](docs/development/local-development.md). Do not hand-edit generated cost books such as `costs/exchange-rates.json`, `costs/pricing-upstream.json`, or `src/pricing/snapshot.json`; use the refresh commands so generated data stays consistent.
+## What stays on your machine
 
-## Documentation
+Usage tracking needs no platform API key or proxy. Token Use checks for changed files every 15 minutes and on manual refresh. It stores usage and searchable transcripts in `archive.db` in the platform configuration directory. **Clear Data** deletes the archive and reimports available source files. History that only existed in the archive is lost.
 
-- [Documentation index](docs/README.md)
-- [Tool ingestion details](docs/development/tools/README.md)
-- [Model normalisation](docs/development/models.md)
-- [Architecture and data flow](docs/development/architecture.md)
-- [Desktop app usage](docs/guides/desktop-usage.md)
-- [TUI usage guide (pages, keyboard, Scrollback, Usage)](docs/guides/tui-usage.md)
-- [MCP server](docs/development/mcp-server.md)
-- [Release notes](docs/releases/)
+- **Prices and currency** — Costs are stored in USD when calls are imported. Display currency can change later. Confirmed downloads refresh exchange rates or the published prices and benchmark scores. The simulator runs locally.
+- **Quota sync** — Optional Claude.ai and ChatGPT sync store session cookies in the OS keychain. Copilot uses existing local credentials and a limits sidecar. Opted-in providers can refresh in the background.
+- **Other connections** — The desktop updater checks for new releases on supported platforms. The maintainer commands fetch pricing, benchmark and currency data. Token Use has no usage telemetry.
 
-## Development
+## Guides and development
+
+[Desktop guide](docs/guides/desktop-usage.md) · [Terminal guide](docs/guides/tui-usage.md) · [All documentation](docs/README.md) · [Release notes](https://github.com/russmckendrick/tokenuse/releases)
+
+To run the Rust dashboard from source, use `cargo run -- --sample`. For the desktop app, install the [platform prerequisites](docs/development/local-development.md), then run the following from the repository root.
 
 ```bash
-cargo fmt --check
-cargo test
+cd desktop
+CI=true pnpm install --frozen-lockfile
+CI=true pnpm run tauri:dev
 ```
 
-Bundled sample rows live in `src/data/sample_data.json` and are loaded through `src/data/mod.rs`. Live usage is loaded from the local archive in `src/archive.rs`, which syncs source files through the adapters in `src/tools/`.
+See [local development](docs/development/local-development.md) for checks and generated data, [architecture](docs/development/architecture.md) for the archive and UI, and [deployments](docs/development/deployments.md) for publishing.

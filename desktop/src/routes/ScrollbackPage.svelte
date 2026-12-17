@@ -212,6 +212,7 @@
   {:else}
     {#if short}<p role="status">{d.archive_hint}</p>{/if}
     <FocusTrend labels={browse.labels} values={browse.values} format={count} {copy} ramp="orchid"
+      series={browse.series.map(r=>({label:toolName(r.tool),history:r.history,ink:toolColor(r.tool)}))}
       total={count(browse.entries)} label={d.archive_entries}>
       <span class="context">
         <b class="mono">{count(browse.projects)}</b> {browse.projects===1?copy.tables.project:copy.nav.projects}

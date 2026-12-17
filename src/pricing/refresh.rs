@@ -235,7 +235,18 @@ pub fn run(output_dir: &Path) -> Result<RefreshOutput> {
         }
     }
 
-    let upstream = build_upstream_book(models, &checked_at);
+    let mut upstream = build_upstream_book(models, &checked_at);
+    upstream["benchmarks"] =
+        serde_json::to_value(super::benchmarks::download::fetch(refresh_date)?)?;
+    upstream["benchmarks"]["attribution"] = json!({
+        "license": "https://creativecommons.org/licenses/by/4.0/",
+        "sources": {
+            "LiveBench": "https://livebench.ai/",
+            "Epoch AI, Capabilities & benchmarking (MirrorCode with METR)": "https://epoch.ai/benchmarks/use-this-data",
+            "Arena, Leaderboard Dataset": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset"
+        },
+        "changes": "Selected configurations, normalized fields, converted MirrorCode fractions to percentages."
+    });
     let upstream_path = output_dir.join(UPSTREAM_FILE_NAME);
     let overrides_path = output_dir.join(OVERRIDES_FILE_NAME);
     let mut overrides = override_book_base(&overrides_path)?;

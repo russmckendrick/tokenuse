@@ -100,7 +100,9 @@
     <IndexHeader title={copy.nav.models} length={matches.length} placeholder={d.filter_models} bind:query={search}/>
     {#if matches.length}
       {#if dated}
-        <IndexTrend {index} {copy} totals={matches} quantity={count(matches.active)} secondary={matches.active===1?d.active_model:d.active_models} ramp="orchid"/>
+        <IndexTrend {index} {copy}
+          series={matches.groups.flatMap(g=>g.entries.flatMap(r=>r.ranges[period]?[{label:r.model.name,history:r.ranges[period]!.history}]:[]))}
+          totals={matches} quantity={count(matches.active)} secondary={matches.active===1?d.active_model:d.active_models} ramp="orchid"/>
       {/if}
       <div class="row labels">
         <span>{copy.tables.model}</span>

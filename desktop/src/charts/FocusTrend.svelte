@@ -2,12 +2,16 @@
   import type { Snippet } from 'svelte';
   import type { CopyDeck } from '../types';
   import Contours from './Contours.svelte';
+  import LayeredTrend from './LayeredTrend.svelte';
+  import { seriesColor } from './colors';
+  import { trendLayers, type TrendSeries } from '../lib/trendLayers';
   import PlotCursor from './PlotCursor.svelte';
   import { ridgeY, type Ramp } from './landscape';
   import { ticks, chartDate } from '../lib/chartMath';
 
   let {
     values,
+    series = [],
     labels,
     format,
     copy,
@@ -20,6 +24,7 @@
     children
   }: {
     values: number[];
+    series?: TrendSeries[];
     labels: string[];
     format: (value: number) => string;
     copy: CopyDeck;
@@ -32,6 +37,10 @@
     children: Snippet;
   } = $props();
   let width = $state(0);
+  let highlighted = $state('');
+  let locked = $state('');
+  const layers = $derived(trendLayers(series, copy.desktop.chart_others, Math.max(3, Math.min(6,Math.floor(width/165)))));
+  const highlight = $derived(layers.findIndex(layer=>layer.label===(highlighted||locked)));
   const peak = $derived(Math.max(0, ...values));
   const pinnedIndex = $derived(labels.indexOf(pinned));
   const selected = $derived(pinnedIndex >= 0 ? pinnedIndex : values.indexOf(peak));
@@ -56,11 +65,15 @@
   {#if peak}
     <div class="chart" title={d.trend_keys}>
       <div class="analysis-plot" bind:clientWidth={width}>
-        <Contours {values} {ramp}/>
+        {#if layers.length>1}
+          <LayeredTrend {layers} {peak} {highlight}/>
+        {:else}
+          <Contours {values} {ramp}/>
+        {/if}
         <span class="crosshair" style:left={x(active)}></span>
         <span class="marker" style:left={x(active)} style:top={ridgeY(values[active],peak)+'%'}></span>
         <PlotCursor length={values.length} {selected} label={d.timeline+' · '+label}
-          describe={i=>dates[i]+' · '+format(values[i])}
+          describe={i=>[dates[i],format(values[i]),...layers.map(l=>l.label+' '+format(l.history[i]))].join(' · ')}
           select={i=>pinned=labels[i]} preview={i=>preview=i}/>
       </div>
       <div class="analysis-axis">
@@ -68,6 +81,20 @@
           <span class:current={i===active} style:left={`clamp(${tickWidth/2-10}px, ${x(i)}, 100% - ${tickWidth/2-10}px)`}>{dates[i]}</span>
         {/each}
       </div>
+      {#if layers.length>1}
+        <div class="legend">
+          {#each layers as layer,i}
+            {@const amount=format(layer.history[active])}
+            <button style:--ink={layer.ink??seriesColor(i)} class:quiet={highlight>=0&&highlight!==i}
+              aria-pressed={locked===layer.label} title={layer.label+' · '+dates[active]+' · '+amount}
+              onpointerenter={()=>highlighted=layer.label} onpointerleave={()=>highlighted=''}
+              onfocus={()=>highlighted=layer.label} onblur={()=>highlighted=''}
+              onclick={()=>locked=locked===layer.label?'':layer.label}>
+              <i></i><span>{layer.label}</span><b class="mono">{amount}</b>
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
   {:else}
     <div class="empty">{d.plotted_help}</div>
@@ -84,7 +111,7 @@
     border-block: 1px solid var(--color-border-soft);
     color: var(--color-muted);
     font-size: 12px;
-    --plot-height: clamp(66px, 9vh, 116px);
+    --plot-height: clamp(78px, 12vh, 180px);
   }
   .summary,
   .chart,
@@ -137,6 +164,14 @@
     color: var(--mark);
     font-weight: 600;
   }
+  .legend { display:flex; align-items:center; gap:clamp(6px,1vw,20px); margin-top:7px }
+  .legend button { min-height:24px; min-width:0; max-width:36%; justify-content:start; background:none; padding:2px 3px; border:0; font-size:11px; gap:6px }
+  .legend span, .legend b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .legend span { min-width:28px }
+  .legend b { color:var(--ink); font-weight:540; flex-shrink:0; max-width:55% }
+  .legend i { height:8px; width:8px; flex:none; background:var(--ink) }
+  .legend .quiet { opacity:.65 }
+  .legend button[aria-pressed=true] { box-shadow:inset 0 -1px var(--ink) }
   .empty {
     min-height: calc(var(--plot-height) + 20px);
     display: grid;

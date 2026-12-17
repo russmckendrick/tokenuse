@@ -1,6 +1,6 @@
 # Pricing And Cache Rates
 
-Last checked December 16, 2026.
+Last checked December 17, 2026.
 
 `tokenuse` calculates cost from local usage files. It does not call provider billing APIs during ingestion. Pricing is loaded from two books:
 
@@ -60,6 +60,18 @@ Current important rows:
 
 A `(tool, model)` pair that matches no tool-scoped or global row (including aliases and prefix rows) is billed at the book's fallback model. That silent fallback is now surfaced: `pricing::uses_fallback` reports it, the dashboard collects the distinct affected pairs into `DashboardData.fallback_priced_models` (all-time scope on the Config pages so the warning cannot hide behind a period filter), and report metadata carries the same list. Synthetic placeholder models (`<synthetic>`) are excluded — they carry no tokens.
 
+## Model benchmarks
+
+The optional `benchmarks` section of the upstream book contains normalized scores, source dates, attribution and SHA-256 hashes of the fetched files. Older local books use the embedded results. Models join by reviewed IDs in `costs/benchmark-sources.json`. Keep revisions and efforts separate. Only add a mapping after checking the exact model version, organization and configuration against the registry.
+
+| Source | Input and interpretation |
+| --- | --- |
+| [LiveBench](https://livebench.ai/) | The release CSV supplies Coding and Long Agentic means on a 0–100 scale. Review the dated `notes.json`, changed suites and effort exceptions before advancing `livebench_release` and its notes digest. Run `shasum -a 256 notes.json` on the downloaded file. |
+| [Epoch AI, Capabilities & benchmarking](https://epoch.ai/benchmarks/use-this-data) | Read only `mirrorcode.csv` from the public ZIP. MirrorCode was developed with METR. Convert each run’s mean and standard error from fractions into percentage points. The date is the run start. Other projects in the archive have their own terms. |
+| [Arena Leaderboard Dataset](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset) | Page through `agent_capability` on the latest split. Keep the `code` category’s index, interval, session count and publication date. Reject partial pages, duplicate configurations and mixed dates. |
+
+Selected fields are adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The weekly job reads bounded HTTPS responses without following redirects. It keeps the ZIP in memory and never runs downloaded code. Missing suites, invalid bounds, a changed LiveBench notes digest or coverage below 75% of the reviewed mappings for a suite fail the refresh before either book is written. Review the source and mappings before retrying.
+
 ## Maintainer Refresh
 
 Refresh the checked-in books with:
@@ -75,7 +87,7 @@ The command writes both:
 
 Do not hand-edit `pricing-upstream.json`. Curated aliases, fallbacks, and rows that cannot yet be reliably extracted live in `pricing-overrides.json` and `pricing-sources.json`.
 
-GitHub Actions also runs `.github/workflows/refresh-pricing.yml` weekly and on manual dispatch. The workflow follows the currency-rate pattern: generate the books, run pricing tests, and commit `pricing-upstream.json` plus `pricing-overrides.json` only when those generated files differ. It installs system build dependencies through the shared `.github/actions/linux-build-deps` composite action (`core` profile), so the `libfontconfig1-dev`/`libdbus-1-dev` package list stays in sync with the rest of CI.
+GitHub Actions also runs `.github/workflows/refresh-pricing.yml` weekly and on manual dispatch. The workflow follows the currency-rate pattern: generate the books, run pricing and simulator tests, and commit `pricing-upstream.json` plus `pricing-overrides.json` only when those generated files differ. It installs system build dependencies through the shared `.github/actions/linux-build-deps` composite action (`core` profile), so the `libfontconfig1-dev`/`libdbus-1-dev` package list stays in sync with the rest of CI.
 
 The generator fetches each shared override URL once. It validates both completed books before writing either file. A failed download, missing price or invalid model key therefore leaves the previous pair in place.
 

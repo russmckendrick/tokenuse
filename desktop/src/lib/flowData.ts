@@ -225,7 +225,7 @@ export function replayFrames(minutes: number[], rows: FlowRow[]) {
 }
 
 export type ComparisonAxis = 'project' | 'model' | 'tool' | 'session';
-type ComparisonGroup = {
+export type ComparisonGroup = {
   index: number;
   session: string | null;
   before: Stats;

@@ -27,6 +27,10 @@ test('metadata browsing keeps recent order, combines sessions and fills missing 
   );
   assert.deepEqual(view.labels, ['2026-02', '2026-03', '2026-04']);
   assert.deepEqual(view.values, [2, 0, 5]);
+  assert.deepEqual(view.series, [
+    { tool: 'codex', history: [0, 0, 5] },
+    { tool: 'cursor', history: [2, 0, 0] }
+  ]);
   assert.equal(view.entries, 9);
   assert.equal(view.projects, 2);
   assert.equal(view.tools, 2);
@@ -44,6 +48,7 @@ test('quarter-hour buckets combine by local hour and day across midnight', () =>
   assert.equal(view.rows[0].hours[0], 8);
   assert.equal(view.rows[0].hours[23], 2);
   assert.deepEqual(view.values, [2, 8]);
+  assert.deepEqual(view.series, [{ tool: 'codex', history: [2, 8] }]);
   assert.equal(view.entries, 10);
 });
 test('filters apply before grouping and a single month uses daily buckets', () => {

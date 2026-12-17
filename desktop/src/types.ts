@@ -36,6 +36,7 @@ export type ActivityMetric = {
 };
 
 export type ProjectMetric = {
+  calls: number;
   name: string;
   cost: string;
   avg_per_session: string;
@@ -135,9 +136,28 @@ export type Flow = {
   decimals: number;
 };
 
+export type QualitySuite = 'coding' | 'long_agentic' | 'mirrorcode' | 'arena';
+export type BenchmarkScore = {
+  suite: QualitySuite;
+  target: string;
+  model: string;
+  effort: string;
+  date: string;
+  score: number;
+  run?: string;
+  stderr?: number;
+  interval?: [number, number];
+  sessions?: number;
+};
+export type Quality = {
+  scores: BenchmarkScore[];
+  targets: string[];
+  quotes: { ids: [number, number, number]; costs: (number | null)[]; source_target: number | null }[];
+};
 export type ComparisonRow = FlowRow & { simulated?: number };
 export type Comparison = Pick<Flow, 'entities' | 'prefix' | 'decimals'> & {
   rows: ComparisonRow[];
+  quality?: Quality;
   previous: string;
   current: string;
   target: string | null;
@@ -369,6 +389,7 @@ export type ShareMetric = {
 };
 
 export type DashboardData = {
+  rank_totals?: { calls: number; tools: number; commands: number; mcp_servers: number };
   summary: Summary;
   activity_weeks?: ActivityMetric[];
   daily: DailyMetric[];
@@ -876,7 +897,7 @@ export type ReportResponse = {
 };
 
 export type ToolPageData = {
-  dashboard: Pick<DashboardData, 'summary' | 'projects' | 'sessions' | 'models'>;
+  dashboard: Pick<DashboardData, 'summary' | 'projects' | 'sessions' | 'models'> & { total_calls?: number };
   usage: LimitsData;
 };
 

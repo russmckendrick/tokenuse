@@ -7,6 +7,7 @@
   let pending: Promise<DashboardData>;
   $: {
     const scope = JSON.stringify([
+      snapshot.source,
       snapshot.data_generation,
       snapshot.period,
       snapshot.project.identity,

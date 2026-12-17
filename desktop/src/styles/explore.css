@@ -214,24 +214,6 @@
   padding: 30px 0;
   color: var(--color-muted);
 }
-.analytics-table {
-  max-height: var(--list-panel-max-height);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.analytics-table :is(th, td) {
-  height: 39px;
-  padding-inline: 12px;
-}
-.analytics-table th {
-  background: var(--color-neutral);
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 500;
-}
-.analytics-table .click-row:hover {
-  background-color: var(--color-neutral-hover);
-}
 .analysis-plot {
   position: relative;
   min-width: 0;

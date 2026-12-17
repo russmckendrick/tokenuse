@@ -1339,6 +1339,8 @@ fn format_plan_type(plan: &str) -> String {
 /// selection never needs to classify the archive's prompts or shell activity.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ToolDashboard {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_calls: Option<u64>,
     pub summary: Summary,
     pub projects: Vec<ProjectMetric>,
     pub models: Vec<ModelMetric>,
@@ -1348,6 +1350,7 @@ pub struct ToolDashboard {
 impl From<DashboardData> for ToolDashboard {
     fn from(data: DashboardData) -> Self {
         Self {
+            total_calls: data.rank_totals.map(|totals| totals.calls),
             summary: data.summary,
             projects: data.projects,
             models: data.models,
@@ -1375,6 +1378,7 @@ impl Ingested {
         }
         let labels = project_label_lookup(calls.iter().map(|call| &call.project));
         ToolDashboard {
+            total_calls: Some(calls.len() as u64),
             summary: summarize(&calls, currency),
             projects: aggregate_projects(&calls, &labels, sort, currency),
             models: aggregate_models(&calls, sort, currency),
@@ -1432,13 +1436,19 @@ fn build_dashboard(
     let project_tools = aggregate_project_tools(calls, &project_labels, sort, currency);
     let sessions = aggregate_sessions(calls, &project_labels, sort, currency);
     let models = aggregate_models(calls, sort, currency);
-    let tools = aggregate_tools(calls, sort);
-    let commands = aggregate_commands(calls, sort);
-    let mcp_servers = aggregate_mcp(calls, sort);
+    let (tools, tools_total) = aggregate_tools(calls, sort);
+    let (commands, commands_total) = aggregate_commands(calls, sort);
+    let (mcp_servers, mcp_servers_total) = aggregate_mcp(calls, sort);
     let by_activity = aggregate_activity_categories(calls, sort, currency);
     let fallback_priced_models = fallback_priced_models(calls);
 
     DashboardData {
+        rank_totals: Some(crate::data::RankTotals {
+            calls: calls.len() as u64,
+            tools: tools_total,
+            commands: commands_total,
+            mcp_servers: mcp_servers_total,
+        }),
         summary,
         daily,
         activity_timeline,
@@ -1492,7 +1502,7 @@ fn aggregate_activity_categories(
         .fold(0.0_f64, f64::max);
     rows.into_iter()
         .map(|(category, stats)| ActivityMetric {
-            cost_usd: None,
+            cost_usd: Some(stats.0),
             label: category.label(),
             cost: leak(currency.format_money(stats.0)),
             calls: stats.1,
@@ -1533,6 +1543,7 @@ fn fallback_priced_models(calls: &[&ParsedCall]) -> Vec<&'static str> {
 
 fn empty_dashboard(currency: &CurrencyFormatter) -> DashboardData {
     DashboardData {
+        rank_totals: None,
         summary: Summary {
             cost: leak(currency.format_money(0.0)),
             calls: "0",
@@ -1829,6 +1840,7 @@ fn aggregate_projects(
 ) -> Vec<ProjectMetric> {
     #[derive(Default)]
     struct Acc {
+        calls: u64,
         cost: f64,
         sessions: HashSet<String>,
         tools: HashMap<&'static str, f64>,
@@ -1837,6 +1849,7 @@ fn aggregate_projects(
     let mut by_project: HashMap<String, Acc> = HashMap::new();
     for c in calls {
         let entry = by_project.entry(project_identity(&c.project)).or_default();
+        entry.calls += 1;
         entry.cost += c.cost_usd;
         entry.stats.add_call(c);
         if let Some(key) = session_key(c) {
@@ -1861,6 +1874,7 @@ fn aggregate_projects(
             let session_count = acc.sessions.len().max(1) as u64;
             let avg = acc.cost / session_count as f64;
             ProjectMetric {
+                calls: acc.calls,
                 name: leak(project_label(project_labels, &project)),
                 cost: leak(currency.format_money(acc.cost)),
                 avg_per_session: leak(currency.format_money(avg)),
@@ -2677,7 +2691,7 @@ struct CountAcc {
     stats: SortStats,
 }
 
-fn aggregate_tools(calls: &[&ParsedCall], sort: SortMode) -> Vec<CountMetric> {
+fn aggregate_tools(calls: &[&ParsedCall], sort: SortMode) -> (Vec<CountMetric>, u64) {
     let mut counts: HashMap<String, CountAcc> = HashMap::new();
     for c in calls {
         let names: Vec<&String> = c.tools.iter().filter(|t| !t.starts_with("mcp__")).collect();
@@ -2690,7 +2704,7 @@ fn aggregate_tools(calls: &[&ParsedCall], sort: SortMode) -> Vec<CountMetric> {
     top_counts(counts, sort, 10)
 }
 
-fn aggregate_commands(calls: &[&ParsedCall], sort: SortMode) -> Vec<CountMetric> {
+fn aggregate_commands(calls: &[&ParsedCall], sort: SortMode) -> (Vec<CountMetric>, u64) {
     let mut counts: HashMap<String, CountAcc> = HashMap::new();
     for c in calls {
         let heads: Vec<String> = c
@@ -2708,7 +2722,7 @@ fn aggregate_commands(calls: &[&ParsedCall], sort: SortMode) -> Vec<CountMetric>
     top_counts(counts, sort, 10)
 }
 
-fn aggregate_mcp(calls: &[&ParsedCall], sort: SortMode) -> Vec<CountMetric> {
+fn aggregate_mcp(calls: &[&ParsedCall], sort: SortMode) -> (Vec<CountMetric>, u64) {
     let mut counts: HashMap<String, CountAcc> = HashMap::new();
     for c in calls {
         let servers: Vec<String> = c
@@ -2728,12 +2742,18 @@ fn aggregate_mcp(calls: &[&ParsedCall], sort: SortMode) -> Vec<CountMetric> {
     top_counts(counts, sort, 10)
 }
 
-fn top_counts(counts: HashMap<String, CountAcc>, sort: SortMode, limit: usize) -> Vec<CountMetric> {
+fn top_counts(
+    counts: HashMap<String, CountAcc>,
+    sort: SortMode,
+    limit: usize,
+) -> (Vec<CountMetric>, u64) {
+    let invocations = counts.values().map(|acc| acc.calls).sum();
     let mut rows: Vec<(String, CountAcc)> = counts.into_iter().collect();
     rows.sort_by(|a, b| compare_labeled_stats(&a.1.stats, &b.1.stats, &a.0, &b.0, sort));
     let max = max_primary_value(rows.iter().map(|row| &row.1.stats), sort);
     let total = rows.len();
-    rows.into_iter()
+    let ranked = rows
+        .into_iter()
         .take(limit)
         .enumerate()
         .map(|(idx, (name, acc))| CountMetric {
@@ -2741,7 +2761,8 @@ fn top_counts(counts: HashMap<String, CountAcc>, sort: SortMode, limit: usize) -
             calls: acc.calls,
             value: sort_bar_value(&acc.stats, sort, max, idx, total),
         })
-        .collect()
+        .collect();
+    (ranked, invocations)
 }
 
 /// Distinct absolute project roots seen in the calls, newest first, bounded
@@ -4125,6 +4146,34 @@ mod tests {
         assert_eq!(spend.commands[0].name, "gamma");
         assert_eq!(tokens.commands[0].name, "alpha");
         assert_eq!(tokens.tools[0].calls, 1);
+    }
+
+    #[test]
+    fn dashboard_keeps_invocation_totals_before_ranking_limits() {
+        let mut call = mk_recent_call("codex", 2.0, 200);
+        call.tools = (0..15).map(|i| format!("Tool{i}")).collect();
+        call.tools
+            .extend((0..12).map(|i| format!("mcp__server{i}__action")));
+        call.bash_commands = (0..20).map(|i| format!("cmd{i} arg")).collect();
+        let dashboard = build_dashboard(
+            &[&call, &call],
+            Period::AllTime,
+            Local::now(),
+            SortMode::Spend,
+            &CurrencyFormatter::usd(),
+        );
+        let totals = dashboard.rank_totals.unwrap();
+        assert_eq!(dashboard.commands.len(), 10);
+        assert_eq!(dashboard.projects[0].calls, 2);
+        assert_eq!(
+            (
+                totals.calls,
+                totals.commands,
+                totals.tools,
+                totals.mcp_servers
+            ),
+            (2, 40, 30, 24)
+        );
     }
 
     #[test]
