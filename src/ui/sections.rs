@@ -1435,8 +1435,14 @@ pub(super) fn render_export_modal(frame: &mut Frame<'_>, area: Rect, app: &App) 
         Line::from(vec![
             Span::styled(format!("{} ", copy.reports.format), theme::key()),
             Span::styled(
-                copy.modals.current_period_filters_apply.as_str(),
-                theme::dim(),
+                if modal.redacted {
+                    &copy.reports.private_short
+                } else if modal.options[modal.selected].detailed() {
+                    &copy.reports.data_short
+                } else {
+                    &copy.reports.visual_short
+                },
+                theme::muted(),
             ),
         ]),
         Line::from(vec![
@@ -1473,6 +1479,11 @@ pub(super) fn render_export_modal(frame: &mut Frame<'_>, area: Rect, app: &App) 
     .render(layout[1], frame.buffer_mut());
 
     let rows = modal.options.iter().enumerate().map(|(idx, option)| {
+        let description = if modal.redacted && option.detailed() {
+            copy.reports.private_short.as_str()
+        } else {
+            option.description()
+        };
         let is_selected = idx == modal.selected;
         let bg = if is_selected {
             theme::SURFACE
@@ -1487,10 +1498,19 @@ pub(super) fn render_export_modal(frame: &mut Frame<'_>, area: Rect, app: &App) 
             } else {
                 theme::muted().bg(bg)
             }),
+            Cell::from(description).style(theme::muted().bg(bg)),
         ])
     });
 
-    let table = Table::new(rows, [Constraint::Length(2), Constraint::Min(20)]).column_spacing(1);
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(2),
+            Constraint::Length(17),
+            Constraint::Min(1),
+        ],
+    )
+    .column_spacing(1);
 
     frame.render_widget(table, layout[2]);
 

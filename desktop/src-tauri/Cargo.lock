@@ -7211,6 +7211,7 @@ dependencies = [
  "keyring",
  "plotters",
  "ratatui",
+ "resvg",
  "rusqlite",
  "rust_xlsxwriter",
  "serde",

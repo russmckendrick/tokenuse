@@ -833,6 +833,45 @@ pub(crate) async fn report_projects(
     .await
 }
 
+fn report_scope(
+    app: &tokenuse::app::App,
+    period: tokenuse::app::Period,
+    project_identity: Option<String>,
+) -> CommandResult<ReportScope> {
+    Ok(match project_identity {
+        Some(identity) => app
+            .report_project_options(period)
+            .into_iter()
+            .find(|option| option.identity.as_deref() == Some(identity.as_str()))
+            .map(|option| ReportScope::Project {
+                identity: identity.clone(),
+                label: option.label,
+            })
+            .ok_or_else(|| {
+                CommandError::Tokenuse(copy::template(
+                    &copy::copy().status.project_not_found,
+                    &[("identity", identity.clone())],
+                ))
+            })?,
+        None => ReportScope::AllProjects,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn report_preview(
+    period: String,
+    project_identity: Option<String>,
+    redacted: bool,
+    state: State<'_, SharedState>,
+) -> CommandResult<String> {
+    with_app(state, move |app| {
+        let period = parse_period(&period)?;
+        let scope = report_scope(app, period, project_identity)?;
+        Ok(app.report_preview(period, scope, redacted))
+    })
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn generate_report(
     format: String,
@@ -844,23 +883,7 @@ pub(crate) async fn generate_report(
     with_app(state, move |app| {
         let format = parse_report_format(&format)?;
         let period = parse_period(&period)?;
-        let scope = match project_identity {
-            Some(identity) => app
-                .report_project_options(period)
-                .into_iter()
-                .find(|option| option.identity.as_deref() == Some(identity.as_str()))
-                .map(|option| ReportScope::Project {
-                    identity: identity.clone(),
-                    label: option.label,
-                })
-                .ok_or_else(|| {
-                    CommandError::Tokenuse(copy::template(
-                        &copy::copy().status.project_not_found,
-                        &[("identity", identity.clone())],
-                    ))
-                })?,
-            None => ReportScope::AllProjects,
-        };
+        let scope = report_scope(app, period, project_identity)?;
         let path = app
             .generate_report(ReportRequest {
                 format,

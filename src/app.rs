@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::thread;
 use std::time::Duration;
 
 use chrono::{DateTime, Datelike, Local, NaiveDate, Utc};
@@ -2368,6 +2367,30 @@ impl App {
         self.export_dir_picker = Some(FolderPickerModal::new(self.export_dir.clone()));
     }
 
+    /// Same vector scene as the share image. No files or raw call rows.
+    pub fn report_preview(&self, period: Period, scope: ReportScope, redacted: bool) -> String {
+        let request = ReportRequest {
+            format: ReportFormat::Svg,
+            period,
+            scope,
+            redacted,
+        };
+        let currency = self.currency();
+        match &self.source {
+            DataSource::Live(data) => crate::reports::preview_ingested(&request, data, &currency),
+            DataSource::Sample => {
+                let dashboard = self.dashboard_for(
+                    period,
+                    Tool::All,
+                    &request.scope.project_filter(),
+                    &ModelFilter::All,
+                    SortMode::Spend,
+                );
+                crate::reports::preview_sample(&request, &dashboard, &currency)
+            }
+        }
+    }
+
     pub fn generate_report(
         &mut self,
         request: ReportRequest,
@@ -3255,7 +3278,7 @@ impl App {
 
         let paths = self.paths.clone();
         let (result_tx, result_rx) = mpsc::channel::<SubscriptionSyncResult>();
-        thread::spawn(move || {
+        std::thread::spawn(move || {
             let result = match kind {
                 CookieModalKind::Claude => {
                     crate::tools::claude_subscription::limits::refresh_sidecar(

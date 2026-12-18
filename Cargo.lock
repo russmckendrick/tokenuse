@@ -4855,6 +4855,7 @@ dependencies = [
  "lopdf",
  "plotters",
  "ratatui",
+ "resvg",
  "rusqlite",
  "rust_xlsxwriter",
  "serde",

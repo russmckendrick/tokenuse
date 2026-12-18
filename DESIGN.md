@@ -447,6 +447,12 @@ Page queries use the visible filter scope. Tools has a rolling window and Transc
 - **Runway and Parallel sessions** — give the projection or peak visual priority. Anchor recorded spend to the forecast at today’s value and retain the original pace when testing a change. Stack session contributions in stable order with real elapsed-time gaps. Link the selected minute to session activity in the inspector.
 - **Quick View** — lead with spend, a scrubbable hourly cost or calls chart and an exact interval readout. The status bar, Jump to and tray icon share one compact popover. Anchor it to the native status button on macOS. On macOS and Windows, left-click for Quick View and right-click for the native menu. Switch between plan gauges and tool trends, keeping the footer reachable. Dismiss on Escape or click away. The native menu also shows a compact text summary.
 
+### Reports
+
+Keep the export picker’s format groups beside a real, scope-aware summary preview. Give redaction and its disclosure their own row above the folder and export action. Deck headers pair the orange bars with the Token Use wordmark at a fixed gap. Separate the numbered section heading from the brand and align the period and project at the far edge. Move scope below the title on narrow screens.
+
+The 16:9 share image and workbook cover use graphite. Offline HTML follows the reader’s theme and A4 landscape print uses white. Keep the two independently scaled pulse ridges, token composition and ranks consistent across formats. The Trace ribbons stop at each tool so separate project and model aggregates cannot imply a direct attribution. Keep timestamps on account observations and omit unavailable live-only views in sample reports.
+
 ### Chart vocabulary
 
 Charts use SVG, d3 scales, the canvas landscape and the optional WebGL explorer. Every fill, stroke, and ramp comes from chart tokens (`--chart-*`) or provider tokens; **no hex literals inside components**.

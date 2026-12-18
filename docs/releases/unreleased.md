@@ -12,6 +12,9 @@ Changes that should be included in the next release go here. Keep this file curr
 
 ## Changed
 
+- **Export report** previews the selected scope on desktop and explains sharing options in the TUI and CLI. HTML and PDF now include the activity pulse, work hours, parallel sessions, recorded AI output, rankings, spend trace and account limits when available. SVG, double-resolution PNG and Excel share a new overview.
+- Excel adds native charts, numeric columns and filterable sheets. JSON, CSV and Excel include core tools, time buckets and call quality. Token totals now match the dashboard by counting reasoning separately. Capability spend is shared across invocations. Redaction also hides command rankings and sample project labels.
+
 - Settings now groups controls by task, searches across tabs, shows plan shares and integration status, and keeps long paths and pricing warnings readable. Usage and coaching alerts have independent switches.
 - Desktop navigation, selections and panels use tint and type weight in place of decorative top and side stripes. Coach and Quick View use the same interactive contours as Overview.
 - Background particles rise and fade across landscape charts. The wave button on Overview pauses chart motion throughout the app.

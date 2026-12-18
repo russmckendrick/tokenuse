@@ -1,3 +1,9 @@
+mod deck;
+mod excel;
+mod insights;
+mod summary;
+mod trace;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
@@ -6,8 +12,6 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
 use color_eyre::{eyre::WrapErr, Result};
 use fulgur::{Engine, Margin, PageSize};
-use plotters::prelude::*;
-use rust_xlsxwriter::{Color, Format, FormatBorder, Workbook, Worksheet};
 use serde::Serialize;
 
 use crate::app::{Period, ProjectFilter};
@@ -18,9 +22,22 @@ use crate::data::DashboardData;
 use crate::ingest::projects::{
     project_identity, project_label, project_label_lookup, raw_project_display, tool_short_label,
 };
-use crate::ingest::Ingested;
+use crate::ingest::{session_key, Ingested};
 use crate::pricing;
 use crate::tools::{LimitSnapshot, ParsedCall};
+use deck::{build_html_report, write_pdf_report};
+use excel::write_xlsx_report;
+use insights::*;
+pub use insights::{Parallel, PulseBucket, WorkHour};
+use summary::{write_summary_png, write_summary_svg};
+
+// The bars-only artwork from desktop/tokenusebars.svg. Give each embedded
+// mark its own paint server so a printed page never depends on a prior one.
+fn brand_bars(id: usize) -> String {
+    format!(
+        r##"<defs><linearGradient id="brand{id}" x1="0" y1="0" x2="0" y2="560" gradientUnits="userSpaceOnUse"><stop stop-color="#ffc06a"/><stop offset=".45" stop-color="#ff9a4d"/><stop offset="1" stop-color="#f26a3d"/></linearGradient></defs><g fill="url(#brand{id})"><rect y="280" width="80" height="280" rx="16"/><rect x="120" y="160" width="80" height="400" rx="16"/><rect x="240" width="80" height="560" rx="16"/><rect x="360" y="120" width="80" height="440" rx="16"/></g>"##
+    )
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReportFormat {
@@ -34,6 +51,18 @@ pub enum ReportFormat {
 }
 
 impl ReportFormat {
+    pub fn description(self) -> &'static str {
+        let c = &copy().reports;
+        match self {
+            Self::Svg | Self::Png => &c.image_short,
+            Self::Html | Self::Pdf => &c.deck_short,
+            _ => &c.detail_short,
+        }
+    }
+    pub fn detailed(self) -> bool {
+        matches!(self, Self::Csv | Self::Json | Self::Xlsx)
+    }
+
     pub const ALL: [Self; 7] = [
         Self::Html,
         Self::Pdf,
@@ -94,7 +123,7 @@ impl ReportScope {
         match self {
             Self::AllProjects => self.label().to_string(),
             Self::Project { label, .. } if !redacted => label.clone(),
-            Self::Project { .. } => "Project 1".into(),
+            Self::Project { .. } => format!("{} 1", copy().reports.project),
         }
     }
 }
@@ -118,7 +147,12 @@ pub struct ReportBatchRequest {
 impl ReportBatchRequest {
     fn dataset_request(&self) -> ReportRequest {
         ReportRequest {
-            format: self.formats.first().copied().unwrap_or(ReportFormat::Html),
+            format: self
+                .formats
+                .iter()
+                .copied()
+                .find(|f| f.detailed())
+                .unwrap_or(ReportFormat::Html),
             period: self.period,
             scope: self.scope.clone(),
             redacted: self.redacted,
@@ -137,6 +171,9 @@ pub struct ReportDataset {
     pub metadata: ReportMetadata,
     pub summary: ReportSummary,
     pub activity: Vec<ReportActivity>,
+    pub pulse: Vec<PulseBucket>,
+    pub work_hours: Vec<WorkHour>,
+    pub core_tools: Vec<ReportCount>,
     pub projects: Vec<ReportProject>,
     pub project_tools: Vec<ReportProjectTool>,
     pub sessions: Vec<ReportSession>,
@@ -183,6 +220,9 @@ pub struct ReportSummary {
     pub web_search_requests: u64,
     pub total_tokens: u64,
     pub cache_hit_rate: String,
+    pub avg_session_cost: Option<String>,
+    pub ai_lines: Option<u64>,
+    pub parallel: Option<Parallel>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -268,10 +308,17 @@ pub struct ReportCall {
     pub bash_commands: String,
     pub prompt_preview: String,
     pub prompt_full: String,
+    pub interaction_mode: &'static str,
+    pub token_quality: &'static str,
+    pub timestamp_quality: &'static str,
+    pub ai_lines: u64,
+    pub elapsed_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct ReportModel {
+    pub provider: String,
+    pub family: String,
     pub model: String,
     pub tool: String,
     pub cost: String,
@@ -338,7 +385,7 @@ pub fn write_ingested_to_dir(
     currency: &CurrencyFormatter,
     source_label: &str,
 ) -> Result<ReportResponse> {
-    let stamp = Local::now().format("%Y%m%dT%H%M%S").to_string();
+    let stamp = Local::now().format("%Y%m%dT%H%M%S%3f").to_string();
     let dataset = build_ingested_dataset(request, ingested, currency, source_label, &stamp);
     write_dataset_to_dir(reports_root, request.format, &dataset, &stamp)
 }
@@ -350,7 +397,7 @@ pub fn write_sample_to_dir(
     currency: &CurrencyFormatter,
     source_label: &str,
 ) -> Result<ReportResponse> {
-    let stamp = Local::now().format("%Y%m%dT%H%M%S").to_string();
+    let stamp = Local::now().format("%Y%m%dT%H%M%S%3f").to_string();
     let dataset = build_sample_dataset(request, dashboard, currency, source_label, &stamp);
     write_dataset_to_dir(reports_root, request.format, &dataset, &stamp)
 }
@@ -362,7 +409,7 @@ pub fn write_ingested_batch_to_dir(
     currency: &CurrencyFormatter,
     source_label: &str,
 ) -> Result<Vec<ReportResponse>> {
-    let stamp = Local::now().format("%Y%m%dT%H%M%S").to_string();
+    let stamp = Local::now().format("%Y%m%dT%H%M%S%3f").to_string();
     let dataset = build_ingested_dataset(
         &request.dataset_request(),
         ingested,
@@ -380,7 +427,7 @@ pub fn write_sample_batch_to_dir(
     currency: &CurrencyFormatter,
     source_label: &str,
 ) -> Result<Vec<ReportResponse>> {
-    let stamp = Local::now().format("%Y%m%dT%H%M%S").to_string();
+    let stamp = Local::now().format("%Y%m%dT%H%M%S%3f").to_string();
     let dataset = build_sample_dataset(
         &request.dataset_request(),
         dashboard,
@@ -456,6 +503,24 @@ fn write_dataset_to_dir(
     Ok(ReportResponse { path, format })
 }
 
+pub(crate) fn preview_ingested(
+    request: &ReportRequest,
+    ingested: &Ingested,
+    currency: &CurrencyFormatter,
+) -> String {
+    summary::summary_svg(&build_ingested_dataset(
+        request, ingested, currency, "live", "",
+    ))
+}
+pub(crate) fn preview_sample(
+    request: &ReportRequest,
+    dashboard: &DashboardData,
+    currency: &CurrencyFormatter,
+) -> String {
+    summary::summary_svg(&build_sample_dataset(
+        request, dashboard, currency, "sample", "",
+    ))
+}
 fn build_ingested_dataset(
     request: &ReportRequest,
     ingested: &Ingested,
@@ -485,19 +550,29 @@ fn build_ingested_dataset(
     let projects = aggregate_report_projects(&filtered, &labels, currency, &mut redactor);
     let project_tools = aggregate_report_project_tools(&filtered, &labels, currency, &mut redactor);
     let sessions = aggregate_report_sessions(&filtered, &labels, currency, &mut redactor);
-    let calls = report_calls(&filtered, &labels, currency, &mut redactor);
+    let calls = if request.format.detailed() {
+        report_calls(&filtered, &labels, currency, &mut redactor)
+    } else {
+        Vec::new()
+    };
     let models = aggregate_report_models(&filtered, currency);
     let tools = aggregate_report_tools(&filtered, currency);
-    let commands = aggregate_report_commands(&filtered, currency);
-    let mcp_servers = aggregate_report_mcp_servers(&filtered, currency);
+    let (core_tools, commands, mcp_servers) = capabilities(&filtered, currency, request.redacted);
     let task_categories = aggregate_report_task_categories(&filtered, currency);
     let period_limits = filter_limits(&ingested.limits, request.period, now);
     let limits_latest = latest_limits(&period_limits);
-    let limits_raw = raw_limits(&period_limits);
+    let limits_raw = if request.format.detailed() {
+        raw_limits(&period_limits)
+    } else {
+        Vec::new()
+    };
 
     ReportDataset {
         metadata,
         summary,
+        pulse: pulse(&filtered, request.period, now, currency),
+        work_hours: work_hours(&filtered),
+        core_tools,
         activity,
         projects,
         project_tools,
@@ -522,39 +597,33 @@ fn build_sample_dataset(
 ) -> ReportDataset {
     let note = Some(copy().reports.sample_no_raw_archive.clone());
     let metadata = report_metadata(request, currency, source_label, stamp, note);
+    let mut redactor = Redactor::new(request.redacted);
+    let usd = |text: &str| parse_display_money_value(text) / currency.display_units().0;
     let projects = dashboard
         .projects
         .iter()
         .map(|row| ReportProject {
-            project: row.name.to_string(),
-            project_identity: if request.redacted {
-                "Project 1".into()
-            } else {
-                row.name.to_string()
-            },
-            raw_projects: if request.redacted {
-                "Project 1".into()
-            } else {
-                row.name.to_string()
-            },
+            project: redactor.project_path(row.name),
+            project_identity: redactor.project_path(row.name),
+            raw_projects: redactor.project_path(row.name),
+            calls: row.calls,
             cost: row.cost.to_string(),
-            cost_usd: parse_display_money_value(row.cost),
+            cost_usd: usd(row.cost),
             sessions: row.sessions,
-            tokens: row.value,
-            ..Default::default()
+            tokens: 0,
         })
         .collect();
     let project_tools = dashboard
         .project_tools
         .iter()
         .map(|row| ReportProjectTool {
-            project: row.project.to_string(),
+            project: redactor.project_path(row.project),
             tool: row.tool.to_string(),
             cost: row.cost.to_string(),
-            cost_usd: parse_display_money_value(row.cost),
+            cost_usd: usd(row.cost),
             calls: row.calls,
             sessions: row.sessions,
-            tokens: row.value,
+            tokens: 0,
         })
         .collect();
     let sessions = dashboard
@@ -563,60 +632,65 @@ fn build_sample_dataset(
         .enumerate()
         .map(|(idx, row)| ReportSession {
             session_key: format!("sample-session-{}", idx + 1),
-            project: row.project.to_string(),
+            project: redactor.project_path(row.project),
             started_at: row.date.to_string(),
             ended_at: row.date.to_string(),
             cost: row.cost.to_string(),
-            cost_usd: parse_display_money_value(row.cost),
+            cost_usd: usd(row.cost),
             calls: row.calls,
-            tokens: row.value,
+            tokens: 0,
             ..Default::default()
         })
         .collect();
-    let activity = dashboard
+    let mut activity: Vec<_> = dashboard
         .daily
         .iter()
-        .enumerate()
-        .map(|(idx, row)| ReportActivity {
-            date: sample_report_date(request.period, idx, dashboard.daily.len()),
+        .map(|row| ReportActivity {
+            date: crate::data::parse_sample_day(row.day, Local::now().date_naive())
+                .map(|d| d.to_string())
+                .unwrap_or_else(|| row.day.into()),
             cost: row.cost.to_string(),
-            cost_usd: parse_display_money_value(row.cost),
+            cost_usd: usd(row.cost),
             calls: row.calls,
-            tokens: row.value,
+            tokens: 0,
             intensity: row.value,
             ..Default::default()
         })
         .collect();
+    activity.sort_by(|a, b| a.date.cmp(&b.date));
     let models = dashboard
         .models
         .iter()
         .map(|row| ReportModel {
             model: row.name.to_string(),
+            provider: row.provider_label.into(),
+            family: row.family.into(),
             cost: row.cost.to_string(),
-            cost_usd: parse_display_money_value(row.cost),
+            cost_usd: usd(row.cost),
             calls: row.calls,
-            tokens: row.value,
+            tokens: 0,
             cache_read_rate: row.cache_rate.to_string(),
             ..Default::default()
         })
         .collect();
-    let tools = dashboard
+    let core_tools = dashboard
         .tools
         .iter()
         .map(|row| ReportCount {
             name: row.name.to_string(),
             calls: row.calls,
-            tokens: row.value,
+            tokens: 0,
             ..Default::default()
         })
         .collect();
     let commands = dashboard
         .commands
         .iter()
+        .filter(|_| !request.redacted)
         .map(|row| ReportCount {
             name: row.name.to_string(),
             calls: row.calls,
-            tokens: row.value,
+            tokens: 0,
             ..Default::default()
         })
         .collect();
@@ -626,7 +700,7 @@ fn build_sample_dataset(
         .map(|row| ReportCount {
             name: row.name.to_string(),
             calls: row.calls,
-            tokens: row.value,
+            tokens: 0,
             ..Default::default()
         })
         .collect();
@@ -637,18 +711,40 @@ fn build_sample_dataset(
             name: row.label.to_string(),
             calls: row.calls,
             cost: row.cost.to_string(),
-            cost_usd: parse_display_money_value(row.cost),
+            cost_usd: usd(row.cost),
             ..Default::default()
         })
         .collect();
 
+    let mut tool_totals = HashMap::<String, Totals>::new();
+    for row in &dashboard.project_tools {
+        let entry = tool_totals.entry(row.tool.into()).or_default();
+        entry.calls += row.calls;
+        entry.cost_usd += usd(row.cost);
+    }
+    let tools = report_count_rows(tool_totals, currency);
+    let sessions_count = parse_display_u64(dashboard.summary.sessions);
     ReportDataset {
+        core_tools,
+        work_hours: vec![],
+        pulse: activity
+            .iter()
+            .map(|a| PulseBucket {
+                start: a.date.clone(),
+                cost: a.cost.clone(),
+                cost_usd: a.cost_usd,
+                calls: a.calls,
+            })
+            .collect(),
         metadata,
         summary: ReportSummary {
             cost: dashboard.summary.cost.to_string(),
-            cost_usd: parse_display_money_value(dashboard.summary.cost),
+            cost_usd: usd(dashboard.summary.cost),
             calls: parse_display_u64(dashboard.summary.calls),
-            sessions: parse_display_u64(dashboard.summary.sessions),
+            sessions: sessions_count,
+            avg_session_cost: (sessions_count > 0).then(|| {
+                currency.format_money(usd(dashboard.summary.cost) / sessions_count as f64)
+            }),
             input_tokens: parse_compact(dashboard.summary.input),
             output_tokens: parse_compact(dashboard.summary.output),
             cache_read_tokens: parse_compact(dashboard.summary.cached),
@@ -687,7 +783,7 @@ fn report_metadata(
         generated_at: Local::now().format("%Y-%m-%d %H:%M:%S %Z").to_string(),
         source: source_label.to_string(),
         currency: currency.code().to_string(),
-        period: period_label(request.period).to_string(),
+        period: request.period.label().to_string(),
         project: request.scope.redacted_label(request.redacted),
         redacted: request.redacted,
         sample_note,
@@ -702,7 +798,7 @@ fn fallback_priced_models(calls: &[&ParsedCall]) -> Vec<String> {
         if call.model.is_empty() || call.model.starts_with('<') {
             continue;
         }
-        if !seen.insert((call.tool, call.model.clone())) {
+        if !seen.insert((call.tool, call.model.as_str())) {
             continue;
         }
         if crate::pricing::uses_fallback(call.tool, &call.model, call.timestamp) {
@@ -752,11 +848,13 @@ fn summarize_calls(calls: &[&ParsedCall], currency: &CurrencyFormatter) -> Repor
         cached_input_tokens,
         reasoning_tokens,
         web_search_requests,
+        avg_session_cost: (sessions > 0).then(|| currency.format_money(cost_usd / sessions as f64)),
+        ai_lines: Some(calls.iter().map(|c| ai_lines(c)).sum()),
+        parallel: parallel(calls, currency),
         total_tokens: input_tokens
             .saturating_add(output_tokens)
             .saturating_add(cache_read_tokens)
-            .saturating_add(cache_write_tokens)
-            .saturating_add(reasoning_tokens),
+            .saturating_add(cache_write_tokens),
         cache_hit_rate,
     }
 }
@@ -1011,6 +1109,11 @@ fn report_calls(
                 bash_commands: redactor.bash_commands(&call.bash_commands),
                 prompt_preview: redactor.prompt_preview(&prompt),
                 prompt_full: redactor.prompt(&prompt),
+                interaction_mode: call.interaction_mode.as_str(),
+                token_quality: call.token_quality.as_str(),
+                timestamp_quality: call.timestamp_quality.as_str(),
+                ai_lines: ai_lines(call),
+                elapsed_ms: call.elapsed_ms,
             }
         })
         .collect()
@@ -1024,6 +1127,8 @@ fn aggregate_report_models(
     struct ModelTotals {
         display: String,
         pricing_model: String,
+        provider: String,
+        family: String,
         totals: Totals,
     }
 
@@ -1034,6 +1139,8 @@ fn aggregate_report_models(
             .entry((identity.canonical_id, call.tool))
             .or_insert_with(|| ModelTotals {
                 display: identity.display,
+                family: identity.family,
+                provider: identity.provider.label().into(),
                 pricing_model: call.model.clone(),
                 totals: Totals::default(),
             });
@@ -1053,6 +1160,8 @@ fn aggregate_report_models(
                 pricing::cache_read_rate_label_for(tool, &row.pricing_model, None);
             ReportModel {
                 model: row.display,
+                provider: row.provider,
+                family: row.family,
                 tool: tool_short_label(tool).to_string(),
                 cost: currency.format_money(row.totals.cost_usd),
                 cost_usd: row.totals.cost_usd,
@@ -1072,39 +1181,6 @@ fn aggregate_report_tools(calls: &[&ParsedCall], currency: &CurrencyFormatter) -
             .entry(tool_short_label(call.tool).to_string())
             .or_default()
             .add_call(call);
-    }
-    report_count_rows(counts, currency)
-}
-
-fn aggregate_report_commands(
-    calls: &[&ParsedCall],
-    currency: &CurrencyFormatter,
-) -> Vec<ReportCount> {
-    let mut counts: HashMap<String, Totals> = HashMap::new();
-    for call in calls {
-        for command in &call.bash_commands {
-            counts
-                .entry(first_word(command).to_string())
-                .or_default()
-                .add_call(call);
-        }
-    }
-    report_count_rows(counts, currency)
-}
-
-fn aggregate_report_mcp_servers(
-    calls: &[&ParsedCall],
-    currency: &CurrencyFormatter,
-) -> Vec<ReportCount> {
-    let mut counts: HashMap<String, Totals> = HashMap::new();
-    for call in calls {
-        for tool in &call.tools {
-            let Some(rest) = tool.strip_prefix("mcp__") else {
-                continue;
-            };
-            let server = rest.split("__").next().unwrap_or(rest);
-            counts.entry(server.to_string()).or_default().add_call(call);
-        }
     }
     report_count_rows(counts, currency)
 }
@@ -1249,6 +1325,14 @@ fn write_csv_report_dir(dir: &Path, dataset: &ReportDataset) -> Result<()> {
             "web_search_requests",
             "total_tokens",
             "cache_hit_rate",
+            "cached_input_tokens",
+            "avg_session_cost",
+            "ai_lines",
+            "active_minutes",
+            "overlap_minutes",
+            "peak_sessions",
+            "overlap_cost",
+            "overlap_cost_usd",
         ],
         &[vec![
             dataset.summary.cost.clone(),
@@ -1263,8 +1347,24 @@ fn write_csv_report_dir(dir: &Path, dataset: &ReportDataset) -> Result<()> {
             dataset.summary.web_search_requests.to_string(),
             dataset.summary.total_tokens.to_string(),
             dataset.summary.cache_hit_rate.clone(),
+            dataset.summary.cached_input_tokens.to_string(),
+            dataset.summary.avg_session_cost.clone().unwrap_or_default(),
+            optional(dataset.summary.ai_lines),
+            optional(dataset.summary.parallel.as_ref().map(|p| p.active_minutes)),
+            optional(dataset.summary.parallel.as_ref().map(|p| p.overlap_minutes)),
+            optional(dataset.summary.parallel.as_ref().map(|p| p.peak_sessions)),
+            dataset
+                .summary
+                .parallel
+                .as_ref()
+                .map(|p| p.cost.clone())
+                .unwrap_or_default(),
+            optional(dataset.summary.parallel.as_ref().map(|p| p.cost_usd)),
         ]],
     )?;
+    write_csv_rows(dir, "pulse.csv", pulse_csv(dataset))?;
+    write_csv_rows(dir, "work_hours.csv", hours_csv(dataset))?;
+    write_csv_rows(dir, "core_tools.csv", counts_csv(&dataset.core_tools))?;
     write_csv_rows(dir, "activity.csv", activity_csv(&dataset.activity))?;
     write_csv_rows(dir, "projects.csv", projects_csv(&dataset.projects))?;
     write_csv_rows(
@@ -1462,6 +1562,11 @@ fn calls_csv(rows: &[ReportCall]) -> CsvRows {
             "bash_commands",
             "prompt_preview",
             "prompt_full",
+            "interaction_mode",
+            "token_quality",
+            "timestamp_quality",
+            "ai_lines",
+            "elapsed_ms",
         ],
         rows: rows
             .iter()
@@ -1490,6 +1595,11 @@ fn calls_csv(rows: &[ReportCall]) -> CsvRows {
                     row.bash_commands.clone(),
                     row.prompt_preview.clone(),
                     row.prompt_full.clone(),
+                    row.interaction_mode.into(),
+                    row.token_quality.into(),
+                    row.timestamp_quality.into(),
+                    row.ai_lines.to_string(),
+                    optional(row.elapsed_ms),
                 ]
             })
             .collect(),
@@ -1507,6 +1617,8 @@ fn models_csv(rows: &[ReportModel]) -> CsvRows {
             "tokens",
             "cache_read_tokens",
             "cache_read_rate",
+            "provider",
+            "family",
         ],
         rows: rows
             .iter()
@@ -1520,6 +1632,8 @@ fn models_csv(rows: &[ReportModel]) -> CsvRows {
                     row.tokens.to_string(),
                     row.cache_read_tokens.to_string(),
                     row.cache_read_rate.clone(),
+                    row.provider.clone(),
+                    row.family.clone(),
                 ]
             })
             .collect(),
@@ -1654,1827 +1768,6 @@ where
     out.push('\n');
 }
 
-fn write_xlsx_report(path: &Path, dataset: &ReportDataset) -> Result<()> {
-    let mut workbook = Workbook::new();
-    let header = Format::new()
-        .set_bold()
-        .set_font_color(Color::White)
-        .set_background_color(Color::RGB(0x202438))
-        .set_border(FormatBorder::Thin);
-    let money = Format::new().set_num_format("$#,##0.00");
-    let integer = Format::new().set_num_format("#,##0");
-    let title = Format::new()
-        .set_bold()
-        .set_font_size(16.0)
-        .set_font_color(Color::RGB(0xFF8F40));
-
-    write_summary_sheet(&mut workbook, dataset, &title, &header, &money, &integer)?;
-    write_sheet(
-        &mut workbook,
-        "Activity",
-        activity_csv(&dataset.activity),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "Projects",
-        projects_csv(&dataset.projects),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "Project Tools",
-        project_tools_csv(&dataset.project_tools),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "Sessions",
-        sessions_csv(&dataset.sessions),
-        &header,
-    )?;
-    write_sheet(&mut workbook, "Calls", calls_csv(&dataset.calls), &header)?;
-    write_sheet(
-        &mut workbook,
-        "Models",
-        models_csv(&dataset.models),
-        &header,
-    )?;
-    write_sheet(&mut workbook, "Tools", counts_csv(&dataset.tools), &header)?;
-    write_sheet(
-        &mut workbook,
-        "Commands",
-        counts_csv(&dataset.commands),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "MCP Servers",
-        counts_csv(&dataset.mcp_servers),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "By Activity",
-        counts_csv(&dataset.task_categories),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "Limits Latest",
-        limits_latest_csv(&dataset.limits_latest),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "Limits Raw",
-        limits_raw_csv(&dataset.limits_raw),
-        &header,
-    )?;
-    write_sheet(
-        &mut workbook,
-        "Metadata",
-        metadata_csv(&dataset.metadata),
-        &header,
-    )?;
-    workbook
-        .save(path)
-        .wrap_err_with(|| format!("write {}", path.display()))
-}
-
-fn write_summary_sheet(
-    workbook: &mut Workbook,
-    dataset: &ReportDataset,
-    title: &Format,
-    header: &Format,
-    money: &Format,
-    integer: &Format,
-) -> Result<()> {
-    let worksheet = workbook.add_worksheet();
-    worksheet.set_name("Summary")?;
-    worksheet.write_with_format(0, 0, "Token Use Report", title)?;
-    worksheet.write_string(1, 0, &dataset.metadata.period)?;
-    worksheet.write_string(1, 1, &dataset.metadata.project)?;
-    worksheet.write_with_format(3, 0, "Metric", header)?;
-    worksheet.write_with_format(3, 1, "Value", header)?;
-    let metrics = [
-        ("Cost", dataset.summary.cost.clone()),
-        ("Calls", dataset.summary.calls.to_string()),
-        ("Sessions", dataset.summary.sessions.to_string()),
-        ("Total tokens", dataset.summary.total_tokens.to_string()),
-        ("Input tokens", dataset.summary.input_tokens.to_string()),
-        ("Output tokens", dataset.summary.output_tokens.to_string()),
-        (
-            "Cache read tokens",
-            dataset.summary.cache_read_tokens.to_string(),
-        ),
-        (
-            "Cache write tokens",
-            dataset.summary.cache_write_tokens.to_string(),
-        ),
-        ("Cache hit rate", dataset.summary.cache_hit_rate.clone()),
-    ];
-    for (idx, (name, value)) in metrics.iter().enumerate() {
-        let row = (idx + 4) as u32;
-        worksheet.write_string(row, 0, *name)?;
-        worksheet.write_string(row, 1, value)?;
-    }
-    worksheet.write_with_format(14, 0, "Cost USD", header)?;
-    worksheet.write_with_format(14, 1, dataset.summary.cost_usd, money)?;
-    worksheet.write_with_format(15, 0, "Raw calls", header)?;
-    worksheet.write_with_format(15, 1, dataset.calls.len() as u64, integer)?;
-    worksheet.set_column_width(0, 24.0)?;
-    worksheet.set_column_width(1, 28.0)?;
-    worksheet.set_freeze_panes(4, 0)?;
-    Ok(())
-}
-
-fn write_sheet(workbook: &mut Workbook, name: &str, rows: CsvRows, header: &Format) -> Result<()> {
-    let worksheet = workbook.add_worksheet();
-    worksheet.set_name(name)?;
-    write_row(worksheet, 0, &rows.headers, Some(header))?;
-    for (idx, row) in rows.rows.iter().enumerate() {
-        write_row(worksheet, (idx + 1) as u32, row, None)?;
-    }
-    worksheet.set_freeze_panes(1, 0)?;
-    worksheet.autofit();
-    Ok(())
-}
-
-fn write_row<S: AsRef<str>>(
-    worksheet: &mut Worksheet,
-    row: u32,
-    cells: &[S],
-    format: Option<&Format>,
-) -> Result<()> {
-    for (col, cell) in cells.iter().enumerate() {
-        match format {
-            Some(format) => worksheet.write_with_format(row, col as u16, cell.as_ref(), format)?,
-            None => worksheet.write_string(row, col as u16, cell.as_ref())?,
-        };
-    }
-    Ok(())
-}
-
-const REPORT_MARK_SVG: &str = r##"<svg class="brand-mark" viewBox="0 0 440 560" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="280" width="80" height="280" rx="14" fill="#f2b15d"/><rect x="120" y="160" width="80" height="400" rx="14" fill="#ed8a47"/><rect x="240" y="0" width="80" height="560" rx="14" fill="#df6f3f"/><rect x="360" y="120" width="80" height="440" rx="14" fill="#c95b44"/></svg>"##;
-
-const REPORT_CSS: &str = r#"
-:root {
-  color-scheme: light;
-  --page: #f5f2ec;
-  --paper: #ffffff;
-  --ink: #252b37;
-  --muted: #667085;
-  --quiet: #98a2b3;
-  --line: #d9dee8;
-  --soft: #f7f8fb;
-  --accent: #df6f3f;
-  --accent-soft: #fff0e8;
-  --teal: #168a7a;
-  --teal-soft: #e4f4ef;
-  --blue: #3478c7;
-  --blue-soft: #e8f1fb;
-  --coral: #d95f68;
-  --coral-soft: #fdebed;
-  --gold: #c9971f;
-  --gold-soft: #fff5d7;
-}
-@page { size: A4 landscape; margin: 10mm; }
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: var(--page);
-  color: var(--ink);
-  font: 14px/1.45 "Aptos", "Avenir Next", "Helvetica Neue", "Segoe UI", sans-serif;
-}
-.report-deck { padding: 10px 0; }
-.report-page {
-  width: min(1080px, calc(100% - 36px));
-  min-height: 640px;
-  margin: 0 auto 16px;
-  padding: 28px 34px;
-  background: var(--paper);
-  border: 1px solid rgba(37, 43, 55, .08);
-  border-radius: 8px;
-  box-shadow: 0 20px 42px rgba(37, 43, 55, .08);
-  break-inside: avoid;
-  overflow: hidden;
-}
-.report-page + .report-page { break-before: page; }
-.deck-header,
-.brand-lockup,
-.section-title,
-.rank-row,
-.note-row {
-  display: flex;
-  align-items: center;
-}
-.deck-header {
-  justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.brand-lockup { gap: 10px; color: var(--muted); font-weight: 700; letter-spacing: .02em; }
-.brand-mark { width: 20px; height: 26px; display: block; }
-.deck-kicker,
-.meta-label,
-.kpi-label,
-.insight-label,
-.panel-label,
-.rank-value,
-.footer-note {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.deck-meta { color: var(--muted); font-size: 12px; text-align: right; }
-h1, h2, h3, p { margin: 0; }
-h1 {
-  max-width: 690px;
-  margin-top: 16px;
-  color: var(--ink);
-  font-size: 34px;
-  line-height: 1.02;
-  letter-spacing: -.03em;
-}
-h2 {
-  color: var(--ink);
-  font-size: 28px;
-  line-height: 1.1;
-  letter-spacing: -.02em;
-}
-h3 { color: var(--ink); font-size: 17px; line-height: 1.2; }
-.deck-subtitle {
-  max-width: 640px;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 16px;
-}
-.cover-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.28fr) minmax(340px, .72fr);
-  align-items: stretch;
-  gap: 18px;
-  margin-top: 18px;
-}
-.overview-kpi-area {
-  display: flex;
-  flex-direction: column;
-  min-height: 300px;
-}
-.meta-panel,
-.kpi-card,
-.insight-card,
-.report-panel,
-.raw-note {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.meta-panel {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 14px;
-  height: 100%;
-  padding: 15px;
-  background: linear-gradient(180deg, #fff, var(--soft));
-}
-.meta-item + .meta-item { margin-top: 0; padding-top: 0; border-top: 0; }
-.meta-value {
-  display: block;
-  margin-top: 3px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-.kpi-ribbon {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 22px;
-}
-.overview-kpis {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  flex: 1;
-  min-height: 300px;
-  margin-top: 0;
-}
-.kpi-card {
-  min-height: 78px;
-  padding: 12px;
-  background: var(--soft);
-  border-top: 4px solid var(--accent);
-}
-.overview-kpis .kpi-card {
-  display: grid;
-  grid-template-rows: 44px minmax(0, 1fr);
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-}
-.kpi-card:nth-child(2) { border-top-color: var(--blue); }
-.kpi-card:nth-child(3) { border-top-color: var(--teal); }
-.kpi-card:nth-child(4) { border-top-color: var(--gold); }
-.kpi-card:nth-child(5) { border-top-color: var(--coral); }
-.overview-kpis .kpi-label {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
-  background: var(--accent);
-  color: #fff;
-}
-.overview-kpis .kpi-card:nth-child(2) .kpi-label { background: var(--blue); }
-.overview-kpis .kpi-card:nth-child(3) .kpi-label { background: var(--teal); }
-.overview-kpis .kpi-card:nth-child(4) .kpi-label { background: var(--gold); }
-.overview-kpis .kpi-card:nth-child(5) .kpi-label { background: var(--coral); }
-.kpi-value {
-  display: block;
-  margin-top: 8px;
-  color: var(--ink);
-  font: 750 19px/1.05 "SFMono-Regular", "Cascadia Mono", "JetBrains Mono", monospace;
-  letter-spacing: -.03em;
-  overflow-wrap: anywhere;
-}
-.overview-kpis .kpi-value {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 18px;
-  text-align: center;
-  font-size: 32px;
-}
-.insight-grid {
-  display: grid;
-  grid-template-columns: 1.1fr .9fr .9fr .9fr;
-  gap: 14px;
-  margin-top: 18px;
-}
-.insight-card { padding: 15px; background: #fffdf9; }
-.insight-card.primary { background: var(--accent-soft); border-color: #efc9b7; }
-.insight-value {
-  display: block;
-  margin-top: 8px;
-  color: var(--ink);
-  font-size: 24px;
-  font-weight: 780;
-  letter-spacing: -.03em;
-}
-.insight-detail { margin-top: 6px; color: var(--muted); }
-.sample-note {
-  margin-top: 18px;
-  padding: 10px 12px;
-  color: #8a4b18;
-  background: var(--gold-soft);
-  border: 1px solid #ebd59a;
-  border-radius: 8px;
-  font-weight: 700;
-}
-.section-title { justify-content: space-between; gap: 20px; margin-bottom: 18px; }
-.page-number { color: var(--quiet); font-weight: 800; letter-spacing: .16em; }
-.activity-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
-  gap: 18px;
-}
-.report-panel { padding: 18px; background: #fff; }
-.panel-label { display: block; margin-bottom: 12px; color: var(--accent); }
-.heatmap-viewport { overflow-x: auto; padding-bottom: 4px; }
-.heatmap-grid {
-  display: grid;
-  grid-template-rows: repeat(7, 14px);
-  grid-auto-flow: column;
-  grid-auto-columns: 14px;
-  gap: 4px;
-  width: max-content;
-  min-height: 126px;
-}
-.heat-cell {
-  display: block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  background: #edf0f5;
-  border: 1px solid #dfe4ec;
-}
-.heatmap-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
-  gap: 8px;
-}
-.heat-tile {
-  min-height: 76px;
-  padding: 10px;
-  border-radius: 8px;
-}
-.heat-tile strong,
-.heat-tile span {
-  display: block;
-}
-.heat-tile strong {
-  color: var(--ink);
-  font-size: 13px;
-}
-.heat-tile span {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.heat-legend {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.trend-panel { margin-top: 18px; }
-.trend-svg { display: block; width: 100%; height: auto; }
-.activity-facts {
-  display: grid;
-  gap: 12px;
-}
-.fact-card {
-  min-height: 112px;
-  padding: 17px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--soft);
-}
-.fact-card strong {
-  display: block;
-  margin-top: 8px;
-  color: var(--ink);
-  font: 760 24px/1.05 "SFMono-Regular", "Cascadia Mono", "JetBrains Mono", monospace;
-}
-.fact-card span { display: block; margin-top: 8px; color: var(--muted); }
-.breakdown-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.signal-strip {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.signal-card {
-  min-height: 116px;
-  padding: 14px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--soft);
-}
-.signal-card h3 { margin-bottom: 10px; }
-.signal-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 0;
-  border-top: 1px solid #e7ebf2;
-}
-.signal-row:first-of-type { border-top: 0; }
-.signal-row span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 720;
-}
-.signal-row strong {
-  color: var(--muted);
-  font: 750 13px/1 "SFMono-Regular", "Cascadia Mono", "JetBrains Mono", monospace;
-  white-space: nowrap;
-}
-.rank-card { min-height: 250px; padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
-.rank-card.compact { min-height: 210px; }
-.rank-card h2 { margin-bottom: 14px; font-size: 18px; letter-spacing: -.01em; }
-.rank-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  padding: 9px 0;
-  border-top: 1px solid #edf0f5;
-}
-.rank-row:first-of-type { border-top: 0; }
-.rank-name { min-width: 0; color: var(--ink); font-weight: 720; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rank-value { font-family: "SFMono-Regular", "Cascadia Mono", "JetBrains Mono", monospace; letter-spacing: 0; text-transform: none; }
-.rank-track {
-  grid-column: 1 / -1;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #edf0f5;
-}
-.rank-fill { display: block; height: 100%; min-width: 6px; border-radius: inherit; }
-.report-page[data-report-page="breakdown"] h2 {
-  font-weight: 620;
-}
-.report-page[data-report-page="breakdown"] .rank-card h2,
-.report-page[data-report-page="breakdown"] .signal-card h3 {
-  font-weight: 600;
-}
-.report-page[data-report-page="breakdown"] .rank-name,
-.report-page[data-report-page="breakdown"] .signal-row span {
-  font-weight: 500;
-}
-.report-page[data-report-page="breakdown"] .rank-value,
-.report-page[data-report-page="breakdown"] .signal-row strong {
-  font-weight: 500;
-}
-.report-page[data-report-page="breakdown"] .deck-kicker,
-.report-page[data-report-page="breakdown"] .page-number {
-  font-weight: 650;
-}
-.raw-note {
-  margin-top: 9px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: #31516e;
-  font-size: 12px;
-  line-height: 1.35;
-}
-.raw-note strong { color: var(--ink); }
-.i0 { background: #edf0f5; border-color: #dfe4ec; }
-.i1 { background: #dbe9f8; border-color: #bfd6f0; }
-.i2 { background: #cfeee7; border-color: #a9ddd3; }
-.i3 { background: #f8e6a7; border-color: #e6ce71; }
-.i4 { background: #f4bd8f; border-color: #df9a67; }
-.i5 { background: #e8797f; border-color: #d86169; }
-.fill-0 { background: #dfe4ec; }
-.fill-1 { background: var(--blue); }
-.fill-2 { background: var(--teal); }
-.fill-3 { background: var(--gold); }
-.fill-4 { background: var(--accent); }
-.fill-5 { background: var(--coral); }
-@media (max-width: 900px) {
-  .report-page { width: calc(100% - 24px); min-height: 0; padding: 24px; }
-  .cover-grid, .activity-layout, .breakdown-grid, .insight-grid { grid-template-columns: 1fr; }
-  .kpi-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-kpi-area,
-  .overview-kpis { min-height: 0; }
-  .overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-kpis .kpi-card { min-height: 120px; }
-}
-"#;
-
-const REPORT_PRINT_CSS: &str = r#"
-  body { background: #fff; }
-  .report-deck { padding: 0; }
-  .report-page {
-    width: 100%;
-    min-height: 180mm;
-    height: 180mm;
-    margin: 0;
-    padding: 6mm;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    overflow: hidden;
-  }
-  .report-page + .report-page { page-break-before: always; padding-top: 0; }
-  h1 { font-size: 28px; margin-top: 8px; max-width: 620px; }
-  h2 { font-size: 20px; }
-  .deck-header { padding-bottom: 10px; }
-  .deck-subtitle { max-width: 560px; font-size: 13px; margin-top: 7px; }
-  .cover-grid { grid-template-columns: minmax(0, 1.25fr) minmax(330px, .75fr); margin-top: 12px; gap: 14px; }
-  .overview-kpi-area { min-height: 235px; }
-  .meta-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 10px; }
-  .meta-item + .meta-item { margin-top: 0; padding-top: 0; border-top: 0; }
-  .meta-label { font-size: 9px; }
-  .meta-value { margin-top: 2px; font-size: 11px; }
-  .kpi-ribbon { gap: 7px; margin-top: 12px; }
-  .kpi-card { min-height: 58px; padding: 7px; border-top-width: 3px; }
-  .overview-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-height: 235px; margin-top: 0; }
-  .overview-kpis .kpi-card { min-height: 0; padding: 0; grid-template-rows: 31px minmax(0, 1fr); border: 0; }
-  .kpi-label { font-size: 9px; }
-  .overview-kpis .kpi-label { min-height: 31px; padding: 0 10px; font-size: 9px; }
-  .kpi-value { margin-top: 5px; font-size: 13px; }
-  .overview-kpis .kpi-value { margin: 0; padding: 8px; font-size: 22px; }
-  .insight-grid { gap: 9px; margin-top: 14px; }
-  .insight-card { padding: 12px; }
-  .insight-value { margin-top: 6px; font-size: 20px; }
-  .insight-detail { margin-top: 5px; font-size: 12px; }
-  .section-title { margin-bottom: 12px; }
-  .activity-layout { gap: 10px; grid-template-columns: minmax(0, 1fr) 245px; }
-  .report-panel { padding: 12px; }
-  .heat-tile { min-height: 58px; padding: 7px; }
-  .heat-tile span { margin-top: 4px; }
-  .trend-panel { margin-top: 10px; }
-  .fact-card { min-height: 82px; padding: 10px; }
-  .fact-card strong { margin-top: 5px; font-size: 18px; }
-  .fact-card span { margin-top: 5px; }
-  .breakdown-grid { gap: 8px; }
-  .rank-card { min-height: 150px; padding: 9px; }
-  .rank-card h2 { margin-bottom: 8px; font-size: 15px; }
-  .rank-row { gap: 8px; padding: 4px 0; }
-  .rank-name { font-size: 11px; }
-  .rank-value { font-size: 9px; }
-  .rank-track { height: 5px; }
-  .signal-strip { gap: 8px; }
-  .signal-card { min-height: 82px; padding: 8px; }
-  .signal-card h3 { margin-bottom: 4px; font-size: 13px; }
-  .signal-row { padding: 4px 0; }
-  .signal-row span { font-size: 10px; }
-  .signal-row strong { font-size: 9px; }
-  .raw-note { margin-top: 6px; padding: 0; font-size: 10px; }
-  .heatmap-viewport { overflow: visible; }
-"#;
-
-fn build_html_report(dataset: &ReportDataset) -> String {
-    build_styled_report(dataset, &format!("@media print {{{REPORT_PRINT_CSS}}}"))
-}
-
-fn build_styled_report(dataset: &ReportDataset, print_styles: &str) -> String {
-    let insights = report_insights(dataset);
-    let mut out = String::with_capacity(128 * 1024);
-    out.push_str("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">");
-    out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-    out.push_str("<title>");
-    out.push_str(&escape_html(&report_title(dataset)));
-    out.push_str("</title><style>");
-    out.push_str(REPORT_CSS);
-    out.push_str(print_styles);
-    out.push_str("</style></head><body><main class=\"report-deck\">");
-    push_overview_page(&mut out, dataset, &insights);
-    push_activity_page(&mut out, dataset, &insights);
-    push_breakdown_page(&mut out, dataset);
-    out.push_str("</main></body></html>");
-    out
-}
-
-fn write_pdf_report(path: &Path, dataset: &ReportDataset) -> Result<()> {
-    let bytes = Engine::builder()
-        .page_size(PageSize::A4)
-        .landscape(true)
-        .margin(Margin::uniform_mm(10.0))
-        .title(report_title(dataset))
-        .build()
-        // Fulgur's layout viewport uses screen media. Apply the existing print
-        // rules directly so screen margins cannot create a trailing blank page.
-        .render(&build_styled_report(dataset, REPORT_PRINT_CSS))
-        .wrap_err("render report PDF")?;
-    fs::write(path, bytes).wrap_err_with(|| format!("write {}", path.display()))
-}
-
-fn push_deck_header(out: &mut String, dataset: &ReportDataset, page: &str) {
-    out.push_str("<header class=\"deck-header\"><div class=\"brand-lockup\">");
-    out.push_str(REPORT_MARK_SVG);
-    out.push_str("<span>Token Use</span></div><div class=\"deck-meta\">");
-    let _ = write!(
-        out,
-        "{} | {} | {}",
-        escape_html(page),
-        escape_html(&dataset.metadata.period),
-        escape_html(&dataset.metadata.project)
-    );
-    out.push_str("</div></header>");
-}
-
-fn push_overview_page(out: &mut String, dataset: &ReportDataset, insights: &ReportInsights) {
-    out.push_str("<section class=\"report-page\" data-report-page=\"overview\">");
-    push_deck_header(out, dataset, "Overview");
-    out.push_str("<div class=\"cover-grid\"><div class=\"overview-kpi-area\">");
-    push_kpi_ribbon_html(out, dataset, " overview-kpis");
-    if let Some(note) = &dataset.metadata.sample_note {
-        out.push_str("<p class=\"sample-note\">");
-        out.push_str(&escape_html(note));
-        out.push_str("</p>");
-    }
-    out.push_str("</div><aside class=\"meta-panel\">");
-    for (label, value) in [
-        ("Generated", dataset.metadata.generated_at.as_str()),
-        ("Report ID", dataset.metadata.report_id.as_str()),
-        ("Source", dataset.metadata.source.as_str()),
-        ("Currency", dataset.metadata.currency.as_str()),
-        ("Period", dataset.metadata.period.as_str()),
-        ("Project", dataset.metadata.project.as_str()),
-        (
-            "Redaction",
-            if dataset.metadata.redacted {
-                "On"
-            } else {
-                "Off"
-            },
-        ),
-    ] {
-        let _ = write!(
-            out,
-            "<div class=\"meta-item\"><span class=\"meta-label\">{}</span><strong class=\"meta-value\">{}</strong></div>",
-            escape_html(label),
-            escape_html(value)
-        );
-    }
-    out.push_str("</aside></div>");
-    out.push_str("<section class=\"insight-grid\" aria-label=\"Executive snapshot\">");
-    push_insight_card(
-        out,
-        "Executive snapshot",
-        &insights.primary_value,
-        &insights.primary_detail,
-        true,
-    );
-    push_insight_card(
-        out,
-        "Model concentration",
-        &insights.top_model_share,
-        &insights.top_model_detail,
-        false,
-    );
-    push_insight_card(
-        out,
-        "Average session cost",
-        &insights.avg_cost_per_session,
-        "Mean spend across sessions in this report scope.",
-        false,
-    );
-    push_insight_card(
-        out,
-        "Calls per active day",
-        &insights.calls_per_active_day,
-        "Average call volume on days with recorded usage.",
-        false,
-    );
-    out.push_str("</section></section>");
-}
-
-fn push_kpi_ribbon_html(out: &mut String, dataset: &ReportDataset, extra_class: &str) {
-    let _ = write!(
-        out,
-        "<section class=\"kpi-ribbon{}\" aria-label=\"Key metrics\">",
-        escape_html(extra_class)
-    );
-    for (label, value) in [
-        ("Cost", dataset.summary.cost.clone()),
-        ("Calls", format_int(dataset.summary.calls)),
-        ("Sessions", format_int(dataset.summary.sessions)),
-        (
-            "Total tokens",
-            format_compact_u64(dataset.summary.total_tokens),
-        ),
-        ("Cache hit", dataset.summary.cache_hit_rate.clone()),
-        (
-            "Web search",
-            format_int(dataset.summary.web_search_requests),
-        ),
-    ] {
-        let _ = write!(
-            out,
-            "<article class=\"kpi-card\"><span class=\"kpi-label\">{}</span><strong class=\"kpi-value\">{}</strong></article>",
-            escape_html(label),
-            escape_html(&value)
-        );
-    }
-    out.push_str("</section>");
-}
-
-fn push_insight_card(out: &mut String, label: &str, value: &str, detail: &str, primary: bool) {
-    let _ = write!(
-        out,
-        "<article class=\"insight-card{}\"><span class=\"insight-label\">{}</span><strong class=\"insight-value\">{}</strong><p class=\"insight-detail\">{}</p></article>",
-        if primary { " primary" } else { "" },
-        escape_html(label),
-        escape_html(value),
-        escape_html(detail)
-    );
-}
-
-fn push_activity_page(out: &mut String, dataset: &ReportDataset, insights: &ReportInsights) {
-    out.push_str("<section class=\"report-page\" data-report-page=\"activity\">");
-    push_deck_header(out, dataset, "Activity");
-    out.push_str("<div class=\"section-title\"><div><p class=\"deck-kicker\">Activity profile</p><h2>Timeline and usage cadence</h2></div><span class=\"page-number\">02</span></div>");
-    out.push_str("<div class=\"activity-layout\"><div>");
-    out.push_str(
-        "<section class=\"report-panel\"><span class=\"panel-label\">Calendar heatmap</span>",
-    );
-    push_heatmap_calendar_html(out, dataset);
-    out.push_str("</section><section class=\"report-panel trend-panel\"><span class=\"panel-label\">Daily call trend</span>");
-    out.push_str(&activity_trend_svg(dataset, 760.0, 178.0));
-    out.push_str("</section></div><aside class=\"activity-facts\">");
-    push_fact_card(
-        out,
-        "Busiest day",
-        &insights.busiest_day_value,
-        &insights.busiest_day_detail,
-    );
-    push_fact_card(
-        out,
-        "Active days",
-        &format_int(insights.active_days),
-        &insights.activity_range,
-    );
-    push_fact_card(
-        out,
-        "Usage density",
-        &insights.calls_per_active_day,
-        "calls per active day",
-    );
-    out.push_str("</aside></div></section>");
-}
-
-fn push_fact_card(out: &mut String, label: &str, value: &str, detail: &str) {
-    let _ = write!(
-        out,
-        "<div class=\"fact-card\"><span class=\"panel-label\">{}</span><strong>{}</strong><span>{}</span></div>",
-        escape_html(label),
-        escape_html(value),
-        escape_html(detail)
-    );
-}
-
-fn push_heatmap_calendar_html(out: &mut String, dataset: &ReportDataset) {
-    let days = visible_heatmap_days(dataset);
-    if days.len() <= 31 {
-        push_heatmap_strip_html(out, &days);
-        return;
-    }
-    out.push_str("<div class=\"heatmap-viewport\"><div class=\"heatmap-grid\">");
-    if let Some(first) = days.first() {
-        for _ in 0..first.date.weekday().num_days_from_monday() {
-            out.push_str("<span class=\"heat-cell\" aria-hidden=\"true\"></span>");
-        }
-    }
-    for day in &days {
-        let _ = write!(
-            out,
-            "<span class=\"heat-cell i{}\" title=\"{} - {} calls - {} tokens\" aria-label=\"{} - {} calls - {} tokens\"></span>",
-            heat_class(day.intensity),
-            escape_html(&day.date.format("%Y-%m-%d").to_string()),
-            format_int(day.calls),
-            format_int(day.tokens),
-            escape_html(&day.date.format("%Y-%m-%d").to_string()),
-            format_int(day.calls),
-            format_int(day.tokens)
-        );
-    }
-    if days.is_empty() {
-        out.push_str("<span>No activity in this report.</span>");
-    }
-    out.push_str("</div></div><div class=\"heat-legend\"><span>Less</span>");
-    for class in 0..=5 {
-        let _ = write!(out, "<span class=\"heat-cell i{class}\"></span>");
-    }
-    out.push_str("<span>More</span></div>");
-}
-
-fn push_heatmap_strip_html(out: &mut String, days: &[HeatmapDay]) {
-    if days.is_empty() {
-        out.push_str("<span>No activity in this report.</span>");
-        return;
-    }
-    out.push_str("<div class=\"heatmap-strip\">");
-    for day in days {
-        let _ = write!(
-            out,
-            "<div class=\"heat-tile i{}\"><strong>{}</strong><span>{} calls</span><span>{} tokens</span></div>",
-            heat_class(day.intensity),
-            escape_html(&day.date.format("%b %d").to_string()),
-            format_int(day.calls),
-            format_int(day.tokens)
-        );
-    }
-    out.push_str("</div><div class=\"heat-legend\"><span>Less</span>");
-    for class in 0..=5 {
-        let _ = write!(out, "<span class=\"heat-cell i{class}\"></span>");
-    }
-    out.push_str("<span>More</span></div>");
-}
-
-fn push_breakdown_page(out: &mut String, dataset: &ReportDataset) {
-    out.push_str("<section class=\"report-page\" data-report-page=\"breakdown\">");
-    push_deck_header(out, dataset, "Breakdown");
-    out.push_str("<div class=\"section-title\"><div><p class=\"deck-kicker\">Breakdown</p><h2>Where usage concentrated</h2></div><span class=\"page-number\">03</span></div>");
-    out.push_str("<div class=\"breakdown-grid\">");
-    push_rank_card_html(out, "Top Projects", &project_rank_rows(dataset), 5);
-    push_rank_card_html(out, "Top Models", &model_rank_rows(dataset), 5);
-    push_rank_card_html(out, "Top Sessions", &session_rank_rows(dataset), 5);
-    out.push_str("<div class=\"signal-strip\">");
-    push_signal_card_html(out, "Tools", &count_rank_rows(&dataset.tools), 3);
-    push_signal_card_html(out, "Commands", &count_rank_rows(&dataset.commands), 3);
-    push_signal_card_html(
-        out,
-        "MCP Servers",
-        &count_rank_rows(&dataset.mcp_servers),
-        3,
-    );
-    out.push_str("</div>");
-    out.push_str("</div><p class=\"raw-note\"><strong>Raw data:</strong> JSON, Excel, and CSV include full calls, prompts, paths, limits, and metadata. Visual reports stay summary-only.</p></section>");
-}
-
-fn push_rank_card_html(
-    out: &mut String,
-    title: &str,
-    rows: &[(String, String, u64)],
-    limit: usize,
-) {
-    let _ = write!(
-        out,
-        "<div class=\"rank-card\"><h2>{}</h2>",
-        escape_html(title)
-    );
-    if rows.is_empty() {
-        out.push_str("<p class=\"section-count\">No data</p>");
-    }
-    let name_limit = if title == "Top Sessions" { 30 } else { 38 };
-    for (name, value, intensity) in rows.iter().take(limit) {
-        let width = (*intensity).clamp(3, 100);
-        let _ = write!(
-            out,
-            "<div class=\"rank-row\"><span class=\"rank-name\" title=\"{}\">{}</span><span class=\"rank-value\">{}</span><div class=\"rank-track\"><span class=\"rank-fill fill-{}\" style=\"width:{}%\"></span></div></div>",
-            escape_html(name),
-            escape_html(&truncate_middle(name, name_limit)),
-            escape_html(&truncate_middle(value, 16)),
-            heat_class(*intensity),
-            width
-        );
-    }
-    out.push_str("</div>");
-}
-
-fn push_signal_card_html(
-    out: &mut String,
-    title: &str,
-    rows: &[(String, String, u64)],
-    limit: usize,
-) {
-    let _ = write!(
-        out,
-        "<div class=\"signal-card\"><h3>{}</h3>",
-        escape_html(title)
-    );
-    if rows.is_empty() {
-        out.push_str("<p class=\"section-count\">No data</p>");
-    }
-    for (name, value, _) in rows.iter().take(limit) {
-        let _ = write!(
-            out,
-            "<div class=\"signal-row\"><span title=\"{}\">{}</span><strong>{}</strong></div>",
-            escape_html(name),
-            escape_html(&truncate_middle(name, 32)),
-            escape_html(&truncate_middle(value, 16))
-        );
-    }
-    out.push_str("</div>");
-}
-
-#[derive(Debug, Clone)]
-struct HeatmapDay {
-    date: NaiveDate,
-    calls: u64,
-    tokens: u64,
-    intensity: u64,
-}
-
-fn heatmap_days(dataset: &ReportDataset) -> Vec<HeatmapDay> {
-    let mut by_date: BTreeMap<NaiveDate, &ReportActivity> = BTreeMap::new();
-    for day in &dataset.activity {
-        if let Ok(date) = NaiveDate::parse_from_str(&day.date, "%Y-%m-%d") {
-            by_date.insert(date, day);
-        }
-    }
-    let Some(start) = by_date.keys().next().copied() else {
-        return Vec::new();
-    };
-    let Some(end) = by_date.keys().next_back().copied() else {
-        return Vec::new();
-    };
-
-    let mut days = Vec::new();
-    let mut date = start;
-    while date <= end {
-        if let Some(row) = by_date.get(&date) {
-            days.push(HeatmapDay {
-                date,
-                calls: row.calls,
-                tokens: row.tokens,
-                intensity: row.intensity,
-            });
-        } else {
-            days.push(HeatmapDay {
-                date,
-                calls: 0,
-                tokens: 0,
-                intensity: 0,
-            });
-        }
-        let Some(next) = date.succ_opt() else {
-            break;
-        };
-        date = next;
-    }
-    days
-}
-
-fn visible_heatmap_days(dataset: &ReportDataset) -> Vec<HeatmapDay> {
-    let days = heatmap_days(dataset);
-    let start = days.len().saturating_sub(364);
-    days[start..].to_vec()
-}
-
-#[derive(Debug, Clone)]
-struct ReportInsights {
-    primary_value: String,
-    primary_detail: String,
-    top_model_share: String,
-    top_model_detail: String,
-    busiest_day_value: String,
-    busiest_day_detail: String,
-    avg_cost_per_session: String,
-    calls_per_active_day: String,
-    active_days: u64,
-    activity_range: String,
-}
-
-fn report_insights(dataset: &ReportDataset) -> ReportInsights {
-    let top_project = dataset.projects.iter().max_by(compare_project_cost);
-    let top_model = dataset.models.iter().max_by(compare_model_cost);
-    let busiest_day = dataset.activity.iter().max_by(compare_activity_volume);
-    let active_days = dataset
-        .activity
-        .iter()
-        .filter(|row| row.calls > 0 || row.tokens > 0)
-        .count() as u64;
-
-    let (primary_value, primary_detail) = top_project
-        .map(|row| {
-            (
-                format!(
-                    "{} of spend",
-                    format_share(row.cost_usd, dataset.summary.cost_usd)
-                ),
-                format!(
-                    "{} leads project spend with {} calls and {} tokens.",
-                    row.project,
-                    format_int(row.calls),
-                    format_compact_u64(row.tokens)
-                ),
-            )
-        })
-        .unwrap_or_else(|| {
-            (
-                "-".into(),
-                "No project usage was recorded for this report scope.".into(),
-            )
-        });
-
-    let (top_model_share, top_model_detail) = top_model
-        .map(|row| {
-            (
-                format_share(row.cost_usd, dataset.summary.cost_usd),
-                format!(
-                    "{} {} accounts for {} calls.",
-                    row.tool,
-                    row.model,
-                    format_int(row.calls)
-                ),
-            )
-        })
-        .unwrap_or_else(|| ("-".into(), "No model usage was recorded.".into()));
-
-    let (busiest_day_value, busiest_day_detail) = busiest_day
-        .filter(|row| row.calls > 0 || row.tokens > 0)
-        .map(|row| {
-            (
-                format_int(row.calls),
-                format!("{} with {} tokens", row.date, format_int(row.tokens)),
-            )
-        })
-        .unwrap_or_else(|| ("-".into(), "No activity was recorded.".into()));
-
-    ReportInsights {
-        primary_value,
-        primary_detail,
-        top_model_share,
-        top_model_detail,
-        busiest_day_value,
-        busiest_day_detail,
-        avg_cost_per_session: format_average_display_money(
-            &dataset.summary.cost,
-            dataset.summary.sessions,
-        ),
-        calls_per_active_day: format_ratio_one_decimal(dataset.summary.calls, active_days),
-        active_days,
-        activity_range: activity_range_label(dataset),
-    }
-}
-
-fn compare_project_cost(a: &&ReportProject, b: &&ReportProject) -> std::cmp::Ordering {
-    a.cost_usd
-        .partial_cmp(&b.cost_usd)
-        .unwrap_or(std::cmp::Ordering::Equal)
-        .then_with(|| a.tokens.cmp(&b.tokens))
-        .then_with(|| a.calls.cmp(&b.calls))
-}
-
-fn compare_model_cost(a: &&ReportModel, b: &&ReportModel) -> std::cmp::Ordering {
-    a.cost_usd
-        .partial_cmp(&b.cost_usd)
-        .unwrap_or(std::cmp::Ordering::Equal)
-        .then_with(|| a.tokens.cmp(&b.tokens))
-        .then_with(|| a.calls.cmp(&b.calls))
-}
-
-fn compare_activity_volume(a: &&ReportActivity, b: &&ReportActivity) -> std::cmp::Ordering {
-    a.calls
-        .cmp(&b.calls)
-        .then_with(|| a.tokens.cmp(&b.tokens))
-        .then_with(|| a.date.cmp(&b.date))
-}
-
-fn activity_range_label(dataset: &ReportDataset) -> String {
-    let days = visible_heatmap_days(dataset);
-    match (days.first(), days.last()) {
-        (Some(first), Some(last)) => {
-            format!(
-                "{} to {}",
-                first.date.format("%Y-%m-%d"),
-                last.date.format("%Y-%m-%d")
-            )
-        }
-        _ => "No activity range".into(),
-    }
-}
-
-fn format_share(value: f64, total: f64) -> String {
-    if value <= 0.0 || total <= 0.0 || !value.is_finite() || !total.is_finite() {
-        "-".into()
-    } else {
-        format!("{:.1}%", (value / total) * 100.0)
-    }
-}
-
-fn format_ratio_one_decimal(value: u64, denominator: u64) -> String {
-    if denominator == 0 {
-        "-".into()
-    } else {
-        format!("{:.1}", value as f64 / denominator as f64)
-    }
-}
-
-fn format_average_display_money(total: &str, count: u64) -> String {
-    if count == 0 {
-        return "-".into();
-    }
-    let Some(first_digit) = total
-        .char_indices()
-        .find(|(_, ch)| ch.is_ascii_digit() || *ch == '-')
-        .map(|(idx, _)| idx)
-    else {
-        return "-".into();
-    };
-    let Some(last_digit) = total
-        .char_indices()
-        .rev()
-        .find(|(_, ch)| ch.is_ascii_digit())
-        .map(|(idx, ch)| idx + ch.len_utf8())
-    else {
-        return "-".into();
-    };
-    let prefix = &total[..first_digit];
-    let suffix = &total[last_digit..];
-    let number = total[first_digit..last_digit]
-        .chars()
-        .filter(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-'))
-        .collect::<String>()
-        .parse::<f64>()
-        .ok();
-    number
-        .map(|value| format!("{}{:.2}{}", prefix, value / count as f64, suffix))
-        .unwrap_or_else(|| "-".into())
-}
-
-fn activity_trend_svg(dataset: &ReportDataset, width: f64, height: f64) -> String {
-    let rows: Vec<&ReportActivity> = dataset
-        .activity
-        .iter()
-        .filter(|row| NaiveDate::parse_from_str(&row.date, "%Y-%m-%d").is_ok())
-        .collect();
-    let visible_start = rows.len().saturating_sub(42);
-    let visible = &rows[visible_start..];
-    let max_calls = visible.iter().map(|row| row.calls).max().unwrap_or(0);
-    let mut out = String::new();
-    let _ = write!(
-        out,
-        "<svg class=\"trend-svg\" viewBox=\"0 0 {:.0} {:.0}\" role=\"img\" aria-label=\"Daily call trend\">",
-        width, height
-    );
-    out.push_str("<rect x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>");
-    let left = 24.0;
-    let right = width - 18.0;
-    let top = 16.0;
-    let bottom = height - 30.0;
-    let chart_width = (right - left).max(1.0);
-    let chart_height = (bottom - top).max(1.0);
-    for idx in 0..=3 {
-        let y = top + chart_height * idx as f64 / 3.0;
-        let _ = write!(
-            out,
-            "<line x1=\"{left:.1}\" x2=\"{right:.1}\" y1=\"{y:.1}\" y2=\"{y:.1}\" stroke=\"#edf0f5\" stroke-width=\"1\"/>"
-        );
-    }
-    if visible.is_empty() || max_calls == 0 {
-        let _ = write!(
-            out,
-            "<text x=\"{left:.1}\" y=\"{:.1}\" fill=\"#667085\" font-size=\"16\" font-family=\"Aptos, Segoe UI, sans-serif\">No activity in this period</text>",
-            height / 2.0
-        );
-    } else {
-        let gap = 4.0;
-        let bar_width = ((chart_width - gap * visible.len().saturating_sub(1) as f64)
-            / visible.len() as f64)
-            .max(4.0);
-        for (idx, row) in visible.iter().enumerate() {
-            let x = left + idx as f64 * (bar_width + gap);
-            let bar_height = (row.calls as f64 / max_calls as f64) * chart_height;
-            let y = bottom - bar_height;
-            let fill = if row.intensity >= 85 {
-                "#d95f68"
-            } else if row.intensity >= 65 {
-                "#df6f3f"
-            } else if row.intensity >= 40 {
-                "#c9971f"
-            } else {
-                "#3478c7"
-            };
-            let _ = write!(
-                out,
-                "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{bar_width:.1}\" height=\"{bar_height:.1}\" rx=\"2\" fill=\"{fill}\"/>"
-            );
-        }
-        if let (Some(first), Some(last)) = (visible.first(), visible.last()) {
-            let _ = write!(
-                out,
-                "<text x=\"{left:.1}\" y=\"{:.1}\" fill=\"#667085\" font-size=\"12\" font-family=\"Aptos, Segoe UI, sans-serif\">{}</text>",
-                height - 8.0,
-                escape_html(&first.date)
-            );
-            let _ = write!(
-                out,
-                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"#667085\" font-size=\"12\" font-family=\"Aptos, Segoe UI, sans-serif\">{}</text>",
-                right,
-                height - 8.0,
-                escape_html(&last.date)
-            );
-        }
-    }
-    out.push_str("</svg>");
-    out
-}
-
-const CANVAS_W: u32 = 1600;
-const CANVAS_H: u32 = 900;
-
-fn write_summary_svg(path: &Path, dataset: &ReportDataset) -> Result<()> {
-    let backend = SVGBackend::new(path, (CANVAS_W, CANVAS_H));
-    render_summary_chart(backend, dataset)
-        .map_err(|e| color_eyre::eyre::eyre!("svg render failed: {e}"))
-}
-
-fn write_summary_png(path: &Path, dataset: &ReportDataset) -> Result<()> {
-    let backend = BitMapBackend::new(path, (CANVAS_W, CANVAS_H));
-    render_summary_chart(backend, dataset)
-        .map_err(|e| color_eyre::eyre::eyre!("png render failed: {e}"))
-}
-
-type ChartResult = std::result::Result<(), Box<dyn std::error::Error + Send + Sync>>;
-
-#[derive(Clone, Copy)]
-struct ChartRect {
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-}
-
-fn render_summary_chart<DB>(backend: DB, dataset: &ReportDataset) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    let root = backend.into_drawing_area();
-    root.fill(&RGBColor(245, 242, 236))?;
-    root.draw(&Rectangle::new(
-        [(32, 28), (1568, 872)],
-        ShapeStyle::from(&WHITE).filled(),
-    ))?;
-    root.draw(&Rectangle::new(
-        [(32, 28), (1568, 872)],
-        ShapeStyle::from(&RGBColor(217, 222, 232)).stroke_width(1),
-    ))?;
-
-    draw_report_mark(&root, 70, 58)?;
-    let eyebrow_style = ("sans-serif", 18)
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(102, 112, 133));
-    let title_style = ("sans-serif", 42)
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(37, 43, 55));
-    let body_style = ("sans-serif", 20)
-        .into_font()
-        .color(&RGBColor(102, 112, 133));
-    root.draw(&Text::new("Executive Summary", (118, 72), eyebrow_style))?;
-    root.draw(&Text::new(report_title(dataset), (70, 122), title_style))?;
-    root.draw(&Text::new(
-        format!("{} | {}", dataset.metadata.period, dataset.metadata.project),
-        (70, 154),
-        body_style.clone(),
-    ))?;
-    root.draw(&Text::new(
-        format!("Generated {}", dataset.metadata.generated_at),
-        (1110, 78),
-        body_style.clone(),
-    ))?;
-
-    let kpis = [
-        ("Cost", dataset.summary.cost.clone()),
-        ("Calls", format_int(dataset.summary.calls)),
-        ("Sessions", format_int(dataset.summary.sessions)),
-        ("Tokens", format_compact_u64(dataset.summary.total_tokens)),
-    ];
-    for (idx, (label, value)) in kpis.iter().enumerate() {
-        draw_kpi_card(&root, 70 + idx as i32 * 368, 190, 340, label, value)?;
-    }
-
-    draw_activity_panel(&root, dataset, 70, 330, 900, 300)?;
-    draw_rank_panel(
-        &root,
-        "Top Projects",
-        &project_rank_rows(dataset),
-        ChartRect {
-            x: 1010,
-            y: 330,
-            width: 520,
-            height: 145,
-        },
-        3,
-    )?;
-    draw_rank_panel(
-        &root,
-        "Top Models",
-        &model_rank_rows(dataset),
-        ChartRect {
-            x: 1010,
-            y: 485,
-            width: 520,
-            height: 145,
-        },
-        3,
-    )?;
-    draw_rank_panel(
-        &root,
-        "Top Sessions",
-        &session_rank_rows(dataset),
-        ChartRect {
-            x: 70,
-            y: 660,
-            width: 1460,
-            height: 170,
-        },
-        4,
-    )?;
-    let footer_style = ("sans-serif", 16)
-        .into_font()
-        .color(&RGBColor(102, 112, 133));
-    root.draw(&Text::new(
-        "Raw calls, prompts, limits, and metadata are available in JSON, Excel, and CSV reports.",
-        (70, 850),
-        footer_style,
-    ))?;
-    root.present()?;
-    Ok(())
-}
-
-fn draw_report_mark<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    x: i32,
-    y: i32,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    let colors = [
-        RGBColor(242, 177, 93),
-        RGBColor(237, 138, 71),
-        RGBColor(223, 111, 63),
-        RGBColor(201, 91, 68),
-    ];
-    let heights = [24, 38, 54, 42];
-    let offsets = [30, 16, 0, 12];
-    for idx in 0..4 {
-        let x0 = x + idx as i32 * 11;
-        root.draw(&Rectangle::new(
-            [
-                (x0, y + offsets[idx]),
-                (x0 + 7, y + offsets[idx] + heights[idx]),
-            ],
-            ShapeStyle::from(&colors[idx]).filled(),
-        ))?;
-    }
-    Ok(())
-}
-
-fn draw_kpi_card<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    x: i32,
-    y: i32,
-    width: i32,
-    label: &str,
-    value: &str,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    root.draw(&Rectangle::new(
-        [(x, y), (x + width, y + 106)],
-        ShapeStyle::from(&RGBColor(247, 248, 251)).filled(),
-    ))?;
-    root.draw(&Rectangle::new(
-        [(x, y), (x + width, y + 106)],
-        ShapeStyle::from(&RGBColor(217, 222, 232)).stroke_width(1),
-    ))?;
-    root.draw(&Rectangle::new(
-        [(x, y), (x + width, y + 5)],
-        ShapeStyle::from(&RGBColor(223, 111, 63)).filled(),
-    ))?;
-    let label_style = ("sans-serif", 16)
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(102, 112, 133));
-    let value_style = ("monospace", 30)
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(37, 43, 55));
-    root.draw(&Text::new(label.to_string(), (x + 22, y + 34), label_style))?;
-    root.draw(&Text::new(
-        truncate_middle(value, 18),
-        (x + 22, y + 78),
-        value_style,
-    ))?;
-    Ok(())
-}
-
-fn draw_panel_box<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    root.draw(&Rectangle::new(
-        [(x, y), (x + width, y + height)],
-        ShapeStyle::from(&WHITE).filled(),
-    ))?;
-    root.draw(&Rectangle::new(
-        [(x, y), (x + width, y + height)],
-        ShapeStyle::from(&RGBColor(217, 222, 232)).stroke_width(1),
-    ))?;
-    Ok(())
-}
-
-fn draw_activity_panel<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    dataset: &ReportDataset,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    draw_panel_box(root, x, y, width, height)?;
-    let title_style = ("sans-serif", 22)
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(37, 43, 55));
-    let label_style = ("sans-serif", 15)
-        .into_font()
-        .color(&RGBColor(102, 112, 133));
-    root.draw(&Text::new(
-        "Activity Heatmap",
-        (x + 26, y + 36),
-        title_style.clone(),
-    ))?;
-    root.draw(&Text::new(
-        activity_range_label(dataset),
-        (x + 26, y + 62),
-        label_style.clone(),
-    ))?;
-
-    let days = visible_heatmap_days(dataset);
-    if days.is_empty() {
-        root.draw(&Text::new(
-            "No activity in this report",
-            (x + 26, y + 110),
-            label_style,
-        ))?;
-        return Ok(());
-    }
-
-    let cell = 11;
-    let heat_x = x + 26;
-    let heat_y = y + 86;
-    if days.len() <= 31 {
-        draw_heatmap_strip(root, &days, heat_x, heat_y, width - 52, 86)?;
-    } else {
-        let leading = days
-            .first()
-            .map(|day| day.date.weekday().num_days_from_monday() as usize)
-            .unwrap_or(0);
-        let gap = 4;
-        for idx in 0..leading {
-            let row = idx as i32 % 7;
-            let y0 = heat_y + row * (cell + gap);
-            root.draw(&Rectangle::new(
-                [(heat_x, y0), (heat_x + cell, y0 + cell)],
-                ShapeStyle::from(&RGBColor(237, 240, 245)).filled(),
-            ))?;
-        }
-        for (idx, day) in days.iter().enumerate() {
-            let cell_idx = idx + leading;
-            let col = cell_idx as i32 / 7;
-            let row = cell_idx as i32 % 7;
-            let x0 = heat_x + col * (cell + gap);
-            let y0 = heat_y + row * (cell + gap);
-            root.draw(&Rectangle::new(
-                [(x0, y0), (x0 + cell, y0 + cell)],
-                ShapeStyle::from(&heat_color(day.intensity)).filled(),
-            ))?;
-        }
-    }
-
-    root.draw(&Text::new("Less", (x + 26, y + 215), label_style.clone()))?;
-    for class in 0..=5 {
-        let x0 = x + 78 + class * 20;
-        root.draw(&Rectangle::new(
-            [(x0, y + 202), (x0 + cell, y + 213)],
-            ShapeStyle::from(&heat_color(class as u64 * 20)).filled(),
-        ))?;
-    }
-    root.draw(&Text::new("More", (x + 214, y + 215), label_style.clone()))?;
-    root.draw(&Text::new(
-        "Daily Call Trend",
-        (x + 26, y + 256),
-        title_style,
-    ))?;
-    draw_trend_bars(root, dataset, x + 250, y + 232, width - 290, 48)?;
-    Ok(())
-}
-
-fn draw_heatmap_strip<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    days: &[HeatmapDay],
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    let gap = 8;
-    let tile_w =
-        ((width - gap * days.len().saturating_sub(1) as i32) / days.len() as i32).clamp(58, 116);
-    let date_style = ("sans-serif", 13)
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(37, 43, 55));
-    let body_style = ("sans-serif", 12)
-        .into_font()
-        .color(&RGBColor(102, 112, 133));
-    for (idx, day) in days.iter().enumerate() {
-        let x0 = x + idx as i32 * (tile_w + gap);
-        let color = heat_color(day.intensity);
-        root.draw(&Rectangle::new(
-            [(x0, y), (x0 + tile_w, y + height)],
-            ShapeStyle::from(&color).filled(),
-        ))?;
-        root.draw(&Rectangle::new(
-            [(x0, y), (x0 + tile_w, y + height)],
-            ShapeStyle::from(&RGBColor(217, 222, 232)).stroke_width(1),
-        ))?;
-        root.draw(&Text::new(
-            day.date.format("%b %d").to_string(),
-            (x0 + 8, y + 22),
-            date_style.clone(),
-        ))?;
-        root.draw(&Text::new(
-            format!("{} calls", format_int(day.calls)),
-            (x0 + 8, y + 48),
-            body_style.clone(),
-        ))?;
-        root.draw(&Text::new(
-            format!("{} tokens", format_int(day.tokens)),
-            (x0 + 8, y + 68),
-            body_style.clone(),
-        ))?;
-    }
-    Ok(())
-}
-
-fn draw_trend_bars<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    dataset: &ReportDataset,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    let rows: Vec<&ReportActivity> = dataset.activity.iter().rev().take(42).collect();
-    let max_calls = rows.iter().map(|row| row.calls).max().unwrap_or(0);
-    if rows.is_empty() || max_calls == 0 {
-        return Ok(());
-    }
-    let gap = 3;
-    let bar_width =
-        ((width - gap * rows.len().saturating_sub(1) as i32) / rows.len() as i32).max(3);
-    for (idx, row) in rows.iter().rev().enumerate() {
-        let bar_height = ((row.calls as f64 / max_calls as f64) * height as f64).round() as i32;
-        let x0 = x + idx as i32 * (bar_width + gap);
-        let y0 = y + height - bar_height;
-        root.draw(&Rectangle::new(
-            [(x0, y0), (x0 + bar_width, y + height)],
-            ShapeStyle::from(&heat_color(row.intensity)).filled(),
-        ))?;
-    }
-    Ok(())
-}
-
-fn draw_rank_panel<DB>(
-    root: &DrawingArea<DB, plotters::coord::Shift>,
-    title: &str,
-    rows: &[(String, String, u64)],
-    rect: ChartRect,
-    limit: usize,
-) -> ChartResult
-where
-    DB: DrawingBackend,
-    DB::ErrorType: 'static,
-{
-    let ChartRect {
-        x,
-        y,
-        width,
-        height,
-    } = rect;
-    draw_panel_box(root, x, y, width, height)?;
-    let compact = height <= 150;
-    let title_style = ("sans-serif", if compact { 19 } else { 22 })
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(37, 43, 55));
-    let body_style = ("sans-serif", if compact { 14 } else { 16 })
-        .into_font()
-        .color(&RGBColor(37, 43, 55));
-    let value_style = ("monospace", if compact { 13 } else { 15 })
-        .into_font()
-        .style(FontStyle::Bold)
-        .color(&RGBColor(102, 112, 133));
-    root.draw(&Text::new(title.to_string(), (x + 24, y + 34), title_style))?;
-    if rows.is_empty() {
-        root.draw(&Text::new(
-            "No data",
-            (x + 24, y + 74),
-            ("sans-serif", 16)
-                .into_font()
-                .color(&RGBColor(102, 112, 133)),
-        ))?;
-        return Ok(());
-    }
-    let row_gap = ((height - 72) / limit.max(1) as i32).clamp(25, 36);
-    for (idx, (name, value, intensity)) in rows.iter().take(limit).enumerate() {
-        let row_y = y + 64 + idx as i32 * row_gap;
-        let track_y = row_y + 14;
-        let track_w = width - 48;
-        let fill_w = ((*intensity as i32 * track_w) / 100).max(6);
-        root.draw(&Text::new(
-            truncate_middle(name, if width > 700 { 70 } else { 34 }),
-            (x + 24, row_y),
-            body_style.clone(),
-        ))?;
-        root.draw(&Text::new(
-            truncate_middle(value, 18),
-            (x + width - 160, row_y),
-            value_style.clone(),
-        ))?;
-        root.draw(&Rectangle::new(
-            [(x + 24, track_y), (x + 24 + track_w, track_y + 5)],
-            ShapeStyle::from(&RGBColor(237, 240, 245)).filled(),
-        ))?;
-        root.draw(&Rectangle::new(
-            [(x + 24, track_y), (x + 24 + fill_w, track_y + 5)],
-            ShapeStyle::from(&heat_color(*intensity)).filled(),
-        ))?;
-    }
-    Ok(())
-}
-
-fn project_rank_rows(dataset: &ReportDataset) -> Vec<(String, String, u64)> {
-    let max = dataset
-        .projects
-        .iter()
-        .map(|row| row.tokens)
-        .max()
-        .unwrap_or(0);
-    dataset
-        .projects
-        .iter()
-        .map(|row| {
-            (
-                row.project.clone(),
-                row.cost.clone(),
-                scale_u64(row.tokens, max),
-            )
-        })
-        .collect()
-}
-
-fn model_rank_rows(dataset: &ReportDataset) -> Vec<(String, String, u64)> {
-    let max = dataset
-        .models
-        .iter()
-        .map(|row| row.tokens)
-        .max()
-        .unwrap_or(0);
-    dataset
-        .models
-        .iter()
-        .map(|row| {
-            (
-                format!("{} {}", row.tool, row.model),
-                row.cost.clone(),
-                scale_u64(row.tokens, max),
-            )
-        })
-        .collect()
-}
-
-fn count_rank_rows(rows: &[ReportCount]) -> Vec<(String, String, u64)> {
-    let max = rows.iter().map(|row| row.tokens).max().unwrap_or(0);
-    rows.iter()
-        .map(|row| {
-            (
-                row.name.clone(),
-                format!("{} calls", format_int(row.calls)),
-                scale_u64(row.tokens, max),
-            )
-        })
-        .collect()
-}
-
-fn session_rank_rows(dataset: &ReportDataset) -> Vec<(String, String, u64)> {
-    let max = dataset
-        .sessions
-        .iter()
-        .map(|row| row.tokens)
-        .max()
-        .unwrap_or(0);
-    let mut rows: Vec<_> = dataset
-        .sessions
-        .iter()
-        .map(|row| {
-            let date = format_short_report_date(&row.started_at);
-            let label = if date.is_empty() {
-                format!("{} {}", row.tool, row.project)
-            } else {
-                format!("{} {} {}", row.tool, row.project, date)
-            };
-            (
-                label,
-                format!("{} | {}", row.cost, format_compact_u64(row.tokens)),
-                scale_u64(row.tokens, max),
-            )
-        })
-        .collect();
-    rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
-    rows
-}
-
 fn in_report_period(ts: Option<DateTime<Utc>>, period: Period, now: DateTime<Local>) -> bool {
     let Some(ts) = ts else {
         return matches!(period, Period::AllTime);
@@ -3488,16 +1781,6 @@ fn in_report_period(ts: Option<DateTime<Utc>>, period: Period, now: DateTime<Loc
         Period::ThirtyDays => date >= today - Duration::days(29),
         Period::Month => date.year() == today.year() && date.month() == today.month(),
         Period::AllTime => true,
-    }
-}
-
-fn period_label(period: Period) -> &'static str {
-    match period {
-        Period::Today => copy().periods.today.as_str(),
-        Period::Week => copy().periods.week.as_str(),
-        Period::ThirtyDays => copy().periods.thirty_days.as_str(),
-        Period::Month => copy().periods.month.as_str(),
-        Period::AllTime => copy().periods.all_time.as_str(),
     }
 }
 
@@ -3523,24 +1806,11 @@ fn report_title(dataset: &ReportDataset) -> String {
     )
 }
 
-fn session_key(call: &ParsedCall) -> Option<String> {
-    if call.session_id.is_empty() {
-        None
-    } else {
-        Some(format!("{}:{}", call.tool, call.session_id))
-    }
-}
-
 fn call_tokens(call: &ParsedCall) -> u64 {
     call.input_tokens
         .saturating_add(call.output_tokens)
         .saturating_add(call.cache_read_input_tokens)
         .saturating_add(call.cache_creation_input_tokens)
-        .saturating_add(call.reasoning_tokens)
-}
-
-fn first_word(command: &str) -> &str {
-    command.split_whitespace().next().unwrap_or("(unknown)")
 }
 
 fn format_ts(ts: Option<DateTime<Utc>>) -> String {
@@ -3559,28 +1829,6 @@ fn scale_u64(value: u64, max: u64) -> u64 {
         ((value as f64 / max as f64) * 100.0)
             .round()
             .clamp(1.0, 100.0) as u64
-    }
-}
-
-fn heat_class(value: u64) -> u64 {
-    match value {
-        0 => 0,
-        1..=20 => 1,
-        21..=40 => 2,
-        41..=65 => 3,
-        66..=85 => 4,
-        _ => 5,
-    }
-}
-
-fn heat_color(value: u64) -> RGBColor {
-    match heat_class(value) {
-        1 => RGBColor(126, 188, 255),
-        2 => RGBColor(76, 242, 160),
-        3 => RGBColor(255, 214, 10),
-        4 => RGBColor(255, 156, 72),
-        5 => RGBColor(255, 95, 109),
-        _ => RGBColor(226, 232, 240),
     }
 }
 
@@ -3640,7 +1888,9 @@ fn parse_display_money_value(value: &str) -> f64 {
 
 fn parse_compact(value: &str) -> u64 {
     let value = value.trim();
-    let multiplier = if value.ends_with('M') {
+    let multiplier = if value.ends_with('B') {
+        1_000_000_000.0
+    } else if value.ends_with('M') {
         1_000_000.0
     } else if value.ends_with('K') || value.ends_with('k') {
         1_000.0
@@ -3648,26 +1898,11 @@ fn parse_compact(value: &str) -> u64 {
         1.0
     };
     let numeric = value
-        .trim_end_matches(['M', 'K', 'k'])
+        .trim_end_matches(['B', 'M', 'K', 'k'])
         .replace(',', "")
         .parse::<f64>()
         .unwrap_or(0.0);
     (numeric * multiplier).round() as u64
-}
-
-fn sample_report_date(period: Period, idx: usize, len: usize) -> String {
-    let today = Local::now().date_naive();
-    let offset = len.saturating_sub(idx + 1) as i64;
-    let start_offset = match period {
-        Period::Today => offset.min(1),
-        Period::Week => offset.min(6),
-        Period::ThirtyDays => offset.min(29),
-        Period::Month => offset.min(today.day0() as i64),
-        Period::AllTime => offset,
-    };
-    (today - Duration::days(start_offset))
-        .format("%Y-%m-%d")
-        .to_string()
 }
 
 fn truncate_middle(value: &str, max: usize) -> String {
@@ -3714,6 +1949,7 @@ fn escape_html(value: &str) -> String {
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&#39;"),
+            c if c.is_control() && !c.is_whitespace() => {}
             _ => out.push(c),
         }
     }
@@ -3770,7 +2006,7 @@ impl Redactor {
         let next = self.projects.len() + 1;
         self.projects
             .entry(value.to_string())
-            .or_insert_with(|| format!("Project {next}"))
+            .or_insert_with(|| format!("{} {next}", copy().reports.project))
             .clone()
     }
 
@@ -4061,6 +2297,9 @@ mod tests {
         .unwrap();
         for name in [
             "summary.csv",
+            "pulse.csv",
+            "work_hours.csv",
+            "core_tools.csv",
             "activity.csv",
             "projects.csv",
             "project_tools.csv",
@@ -4144,9 +2383,8 @@ mod tests {
         assert!(html.contains("data-report-page=\"activity\""));
         assert!(html.contains("data-report-page=\"breakdown\""));
         assert!(html.contains("@page { size: A4 landscape"));
-        assert!(html.contains("class=\"kpi-ribbon overview-kpis\""));
-        assert!(html.contains(".overview-kpis .kpi-label"));
-        assert!(html.contains("color: #fff"));
+        assert!(html.contains("prefers-color-scheme:dark"));
+        assert!(html.contains("linearGradient"));
         for label in [
             "Cost",
             "Calls",
@@ -4157,14 +2395,16 @@ mod tests {
         ] {
             assert!(html.contains(label));
         }
-        assert!(html.contains("Executive snapshot"));
-        assert!(html.contains("Calendar heatmap"));
-        assert!(html.contains("Daily call trend"));
-        assert!(html.contains("Top Projects"));
-        assert!(html.contains("Raw data:"));
-        assert!(!html.contains("Executive usage report"));
-        assert!(!html.contains("A client-ready summary of AI tool usage"));
-        assert!(!html.contains("<h1>"));
+        for title in [
+            "Activity pulse",
+            "Calls by weekday and hour",
+            "Top projects",
+            "Task categories",
+            "Peak parallel sessions",
+            "Recorded AI lines",
+        ] {
+            assert!(html.contains(title));
+        }
         assert!(!html.contains("Prompt Appendix"));
         assert!(!html.contains("Raw Calls"));
         assert!(!html.contains("Limits Raw"));
@@ -4219,12 +2459,15 @@ mod tests {
         )
         .unwrap();
         let body = fs::read_to_string(response.path).unwrap();
-        assert!(body.contains("Executive Summary"));
-        assert!(body.contains("Activity Heatmap"));
-        assert!(body.contains("Daily Call Trend"));
-        assert!(body.contains("Top Projects"));
-        assert!(body.contains("Top Models"));
-        assert!(body.contains("Top Sessions"));
+        for title in [
+            "Activity pulse",
+            "Top projects",
+            "Top models",
+            "Task categories",
+            "linearGradient",
+        ] {
+            assert!(body.contains(title));
+        }
         assert!(!body.contains("Project Spend by Tool"));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -4276,10 +2519,10 @@ mod tests {
             .unwrap()
             .contains("data-report-page=\"overview\""));
         let pdf = lopdf::Document::load(pdf.path).unwrap();
-        assert_eq!(pdf.get_pages().len(), 3, "one PDF page per report section");
+        assert_eq!(pdf.get_pages().len(), 4, "one PDF page per report section");
         assert!(fs::read_to_string(svg.path)
             .unwrap()
-            .contains("Executive Summary"));
+            .contains("Activity pulse"));
         assert!(fs::read(png.path)
             .unwrap()
             .starts_with(b"\x89PNG\r\n\x1a\n"));
@@ -4303,10 +2546,149 @@ mod tests {
             "live",
             "id",
         );
-        let insights = report_insights(&dataset);
-        assert!(insights.primary_value.contains("66.7%"));
-        assert_eq!(insights.avg_cost_per_session, "$0.38");
-        assert_eq!(insights.calls_per_active_day, "1.5");
+        assert_eq!(dataset.summary.avg_session_cost.as_deref(), Some("$0.38"));
+        assert_eq!(dataset.summary.total_tokens, 540);
+        assert_eq!(dataset.summary.reasoning_tokens, 15);
+        assert_eq!(dataset.pulse.iter().map(|p| p.calls).sum::<u64>(), 3);
+        assert_eq!(dataset.work_hours.iter().map(|p| p.calls).sum::<u64>(), 3);
+        assert_eq!(projects(&dataset)[0].amount, 0.5);
+        assert!(build_html_report(&dataset).contains("1.5"));
+    }
+
+    #[test]
+    fn rolling_pulse_keeps_partial_hours_and_idle_time() {
+        let now = Local::now();
+        let mut first = call("/tmp/one", "s", "a", 0);
+        first.timestamp = Some((now - Duration::hours(24)).to_utc());
+        let mut last = call("/tmp/one", "s", "b", 0);
+        last.timestamp = Some(now.to_utc());
+        let rows = pulse(
+            &[&first, &last],
+            Period::Today,
+            now,
+            &CurrencyFormatter::usd(),
+        );
+        assert_eq!(rows.len(), 25);
+        assert_eq!(rows[0].calls, 1);
+        assert_eq!(rows[24].calls, 1);
+        assert!(rows[1..24].iter().all(|r| r.calls == 0 && r.cost_usd == 0.));
+    }
+
+    #[test]
+    fn capability_shares_parallel_minutes_and_quality_reconcile() {
+        let mut a = call("/tmp/one", "s", "a", 0);
+        a.input_tokens += 1;
+        a.tools = vec![
+            "Edit".into(),
+            "Read".into(),
+            "mcp__docs__get".into(),
+            "mcp__docs__list".into(),
+        ];
+        a.bash_commands = vec!["git status".into(), "rg test".into()];
+        a.token_quality = crate::tools::TokenQuality::Estimated;
+        a.code_blocks.push(crate::tools::CodeBlock {
+            language: "rust".into(),
+            loc: 7,
+        });
+        let mut b = a.clone();
+        b.tool = "copilot";
+        let data = build_ingested_dataset(
+            &request(ReportFormat::Json, false),
+            &Ingested {
+                calls: vec![a, b],
+                limits: vec![],
+            },
+            &CurrencyFormatter::usd(),
+            "live",
+            "id",
+        );
+        assert_eq!(data.summary.ai_lines, Some(14));
+        assert_eq!(data.calls[0].token_quality, "estimated");
+        for rows in [&data.commands, &data.core_tools, &data.mcp_servers] {
+            assert_eq!(rows.iter().map(|r| r.tokens).sum::<u64>(), 362);
+            assert_eq!(rows.iter().map(|r| r.cost_usd).sum::<f64>(), 0.5);
+            assert_eq!(rows.iter().map(|r| r.calls).sum::<u64>(), 4);
+        }
+        let p = data.summary.parallel.unwrap();
+        assert_eq!(
+            (
+                p.active_minutes,
+                p.overlap_minutes,
+                p.peak_sessions,
+                p.cost_usd
+            ),
+            (1, 1, 2, 0.5)
+        );
+    }
+
+    #[test]
+    fn visual_previews_escape_labels_and_exclude_command_paths() {
+        let mut a = call("/tmp/atlas<&>", "s", "a", 0);
+        a.bash_commands = vec!["/private/command --private".into()];
+        let data = Ingested {
+            calls: vec![a],
+            limits: vec![],
+        };
+        let currency = CurrencyFormatter::usd();
+        for redacted in [true, false] {
+            let req = request(ReportFormat::Svg, redacted);
+            let svg = preview_ingested(&req, &data, &currency);
+            assert!(!svg.contains("full prompt text"));
+            assert!(!svg.contains("/private/command"));
+            assert_eq!(svg.contains("atlas&lt;&amp;&gt;"), !redacted);
+            let d = build_ingested_dataset(&req, &data, &currency, "live", "id");
+            assert!(d.calls.is_empty());
+            if redacted {
+                assert!(!build_html_report(&d).contains("/private/command"));
+            }
+        }
+    }
+
+    #[test]
+    fn empty_and_zero_spend_do_not_create_ridges_or_trace() {
+        let mut zero = call("/tmp/zero", "s", "a", 0);
+        zero.cost_usd = 0.;
+        for calls in [vec![], vec![zero]] {
+            let d = build_ingested_dataset(
+                &request(ReportFormat::Html, false),
+                &Ingested {
+                    calls,
+                    limits: vec![],
+                },
+                &CurrencyFormatter::usd(),
+                "live",
+                "id",
+            );
+            let html = build_html_report(&d);
+            assert!(!html.contains("data-report-page=\"trace\""));
+            assert!(!html.contains("NaN"));
+            let svg = summary::summary_svg(&d);
+            assert!(!svg.contains("rnight0"));
+            assert_eq!(svg.contains("rnight1"), d.summary.calls > 0);
+        }
+    }
+
+    #[test]
+    fn sample_redaction_hides_project_labels_and_keeps_billion_token_totals() {
+        let currency = CurrencyFormatter::usd();
+        let dashboard = crate::data::dashboard_data(
+            Period::AllTime,
+            crate::app::Tool::All,
+            &ProjectFilter::All,
+            &crate::app::ModelFilter::All,
+            crate::app::SortMode::Spend,
+            &currency,
+        );
+        let mut req = request(ReportFormat::Json, true);
+        req.period = Period::AllTime;
+        let d = build_sample_dataset(&req, &dashboard, &currency, "sample", "id");
+        assert_eq!(parse_compact("1.1B"), 1_100_000_000);
+        let json = serde_json::to_string(&d).unwrap();
+        for row in dashboard.projects {
+            assert!(!json.contains(row.name));
+        }
+        assert!(d.pulse.windows(2).all(|w| w[0].start <= w[1].start));
+        assert!(d.summary.parallel.is_none());
     }
 
     #[test]
@@ -4327,8 +2709,12 @@ mod tests {
             "live",
         )
         .unwrap();
-        let bytes = fs::read(response.path).unwrap();
-        assert!(bytes.starts_with(b"PK"));
+        let xml = xlsx_text(&response.path);
+        assert!(xml.contains("<autoFilter"));
+        assert!(xml.contains("<c:areaChart>"));
+        assert!(xml.contains("name=\"Overview\""));
+        assert!(xml.contains("name=\"Work Hours\""));
+        assert!(xml.contains("<v>0.25</v>"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

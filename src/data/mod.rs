@@ -1587,7 +1587,7 @@ fn sample_by_activity(summary: &Summary) -> Vec<ActivityMetric> {
         .collect()
 }
 
-fn parse_sample_day(value: &str, base: NaiveDate) -> Option<NaiveDate> {
+pub(crate) fn parse_sample_day(value: &str, base: NaiveDate) -> Option<NaiveDate> {
     let (month, day) = value.split_once('-')?;
     let month = month.parse::<u32>().ok()?;
     let day = day.parse::<u32>().ok()?;

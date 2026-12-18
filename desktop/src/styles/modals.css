@@ -35,8 +35,7 @@
   box-shadow: var(--elevation-popover);
 }
 
-.modal-head,
-.export-box {
+.modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -85,8 +84,7 @@
   color: var(--color-muted);
 }
 
-.currency-grid,
-.format-grid {
+.currency-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 6px;
@@ -94,28 +92,13 @@
   overflow: auto;
 }
 
-.format-grid {
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-}
-
-.format-grid button {
-  min-height: 42px;
-  white-space: normal;
-}
-
-.export-box {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 8px;
-}
-
-.export-path {
-  color: var(--color-muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.modal.report-modal {
+  width: min(830px, calc(100vw - 36px));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  overflow: auto;
+  padding: 18px;
+  gap: 14px;
 }
 
 .primary-command {

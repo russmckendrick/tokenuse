@@ -116,6 +116,8 @@ export const api = {
     invoke<void>('install_desktop_update', { onEvent }),
   getDoctor: () => invoke<DoctorReport>('get_doctor'),
   setReportDir: (path: string) => invoke<DesktopSnapshot>('set_report_dir', { path }),
+  reportPreview: (period: PeriodId, projectIdentity: string | null, redacted: boolean) =>
+    invoke<string>('report_preview', { period, projectIdentity, redacted }),
   reportProjects: (period: PeriodId) => invoke<ProjectOption[]>('report_projects', { period }),
   generateReport: (
     format: ReportFormatId,

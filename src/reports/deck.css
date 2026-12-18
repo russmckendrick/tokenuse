@@ -1,0 +1,128 @@
+* { box-sizing: border-box }
+:root {
+  --ink:#111b35; --muted:#455471; --paper:white; --canvas:#eff2f9; --line:#dce2ef;
+  --accent:#4745d9; --violet:#7950ce; --cyan:#006ca4; --pink:#ba2e93;
+  --mint:#00765c; --amber:#995000; --red:#c22458;
+  --mono:"JetBrains Mono",Menlo,Consolas,monospace;
+}
+@media screen and (prefers-color-scheme:dark) {
+  :root {
+    --ink:#faf8f4; --muted:#b3b1bc; --paper:#101013; --canvas:#0c0c10; --line:#29292f;
+    --accent:#ff9259; --violet:#9e9cff; --cyan:#68d4d2; --pink:#dc91ea;
+    --mint:#72deb1; --amber:#ffc075; --red:#ff767f;
+  }
+  .day { display:none }
+  section .night { display:block }
+}
+body { margin:0; background:var(--canvas); color:var(--ink); font:14px Inter,system-ui,sans-serif }
+main { margin:24px auto; max-width:1220px }
+section { margin:0 0 24px; padding:36px 4%; background:var(--paper) }
+footer, .caption, .rank, .axis { display:flex; align-items:center; justify-content:space-between; gap:12px }
+header {display:flex; align-items:center; margin-bottom:32px}
+.wordmark {display:flex; align-items:center; flex:none; white-space:nowrap}
+.wordmark svg {display:block; width:22px; height:28px; flex:none}
+.wordmark b {padding-left:12px; font-size:20px; font-weight:700; line-height:28px; letter-spacing:-.5px}
+header span,footer, .fact span, .axis, p, .caption span { color:var(--muted); font-size:13px }
+header span { margin-left:auto; padding-left:28px; overflow-wrap:anywhere; text-align:right }
+footer { margin-top:28px; font-size:11px; padding-top:12px; border-top:1px solid var(--line) }
+h1,h2,p { margin:0 }
+h1 { display:flex; align-items:center; padding-left:42px; font-size:18px; font-weight:600; line-height:28px; white-space:nowrap }
+h1 em { padding-right:12px; font:600 13px var(--mono); color:var(--accent) }
+h2 { font-size:17px }
+p { margin-top:15px; line-height:1.45 }
+.hero,.four,.ranks { display:grid; gap:16px; margin-bottom:26px }
+.hero { grid-template-columns:1.55fr repeat(4,1fr); align-items:start }
+.four { grid-template-columns:repeat(4,1fr) }
+.stats { margin:24px 0; padding:19px; background:var(--canvas) }
+small, th { display:block; font-weight:600; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:1px }
+strong, .rank b, .axis, td { font-family:var(--mono); font-variant-numeric:tabular-nums }
+strong { display:block; margin-top:8px; font-size:21px; overflow-wrap:anywhere }
+.hero strong { font-size:28px; line-height:50px }
+.hero .fact.long strong {font-size:20px}
+.hero .fact:first-child strong { font-size:42px; color:var(--accent) }
+.pulse { width:100%; height:auto; margin:14px auto 0 }
+.night { display:none }
+.axis { margin:6px 0 30px; font-size:12px }
+.axis b { color:var(--ink); font-weight:500 }
+.empty { text-align:center; padding:75px 0 }
+.mix { display:flex; margin:14px 0; height:10px }
+.mix i:nth-child(1) { background:var(--violet) }
+.mix i:nth-child(2) { background:var(--accent) }
+.mix i:nth-child(3) { background:var(--cyan) }
+.mix i:nth-child(4) { background:var(--pink) }
+.mix-values .fact:nth-child(1) strong { color:var(--violet) }
+.mix-values .fact:nth-child(2) strong { color:var(--accent) }
+.mix-values .fact:nth-child(3) strong { color:var(--cyan) }
+.mix-values .fact:nth-child(4) strong { color:var(--pink) }
+.ranks { grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 40px }
+article .caption { margin-bottom:7px }
+.rank { position:relative; padding:6px 8px; font-size:14px; border-bottom:1px solid var(--line) }
+.rank i { position:absolute; left:0; bottom:0; height:100%; background:var(--violet); opacity:.1; pointer-events:none }
+.rank span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.rank b { font-size:13px; color:var(--accent) }
+table { width:100%; border-spacing:3px; table-layout:fixed; margin-top:16px }
+th { display:table-cell; text-align:center }
+.matrix td { height:24px; background:var(--line) }
+.matrix .l1,.key .l1 { background:#bdccff }
+.matrix .l2,.key .l2 { background:#889eff }
+.matrix .l3,.key .l3 { background:#5579f5 }
+.matrix .l4,.key .l4 { background:#8241fa }
+.matrix .l5,.key .l5 { background:#f13697 }
+.quota { table-layout:auto }
+.quota td,.quota th { padding:12px; text-align:left; border-bottom:1px solid var(--line) }
+.quota td div { height:6px; margin-top:6px; background:var(--line) }
+.quota i { display:block; height:100%; background:currentColor }
+.warn { color:var(--amber) }
+.danger { color:var(--red) }
+.good { color:var(--mint) }
+@media screen and (max-width:900px) {
+  main { margin:0 }
+  section { padding:22px 4%; overflow:auto }
+  .hero { grid-template-columns:repeat(3,1fr) }
+  .hero strong,.hero .fact:first-child strong { font-size:24px; line-height:1.3 }
+  .four { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  header,footer,.caption,.axis { flex-wrap:wrap }
+
+  .ranks { grid-template-columns:minmax(0,1fr) }
+  .matrix { border-spacing:1px }
+  .matrix th { font-size:9px; letter-spacing:0 }
+  .matrix th:first-child { width:26px }
+  .matrix td { height:17px }
+  .quota td,.quota th { padding:4px; overflow-wrap:anywhere; font-size:11px }
+  .quota { table-layout:fixed }
+}
+@media screen and (max-width:550px) {
+  .hero { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .hero .fact:first-child { grid-column:1/-1 }
+  .hero .fact:first-child strong { font-size:34px }
+  .matrix th:nth-child(odd):not(:first-child) { color:transparent; font-size:0 }
+  .axis b { order:3; width:100% }
+  .axis {font-size:10px}
+  strong {font-size:17px}
+  .stats {padding:12px}
+
+}
+.key {display:flex; justify-content:flex-end; gap:4px; align-items:center; margin-top:6px}
+.key i {width:14px; height:10px}
+.key small {font-size:10px}
+.flow {overflow:auto}
+.flow .caption {min-width:640px; margin-bottom:12px}
+.flow svg {display:block; width:100%; height:auto; min-width:640px; fill:var(--ink)}
+@media screen and (max-width:740px) {
+  header {margin-bottom:22px; justify-content:space-between}
+  header span {width:100%; margin:12px 0 0; text-align:left; padding:0}
+  h1 {padding-left:12px; font-size:16px}
+  h1 em {padding-right:8px}
+  .wordmark b {font-size:17px; padding-left:9px}
+  .wordmark svg {width:18px; height:23px}
+}
+@media screen and (max-width:400px) {
+  header {align-items:flex-start; flex-direction:column}
+  h1 {padding:12px 0 0}
+}
+.gauges {display:flex; justify-content:space-evenly; margin:12px 0; flex-wrap:wrap}
+.gauges div {position:relative; text-align:center; min-width:170px}
+.gauges svg,.gauges b {display:block; margin:auto}
+.gauges strong {position:absolute; top:50px; left:0; width:100%; font-size:18px}
+.gauges small {margin-top:4px}
+.flow path:hover {stroke:var(--ink); stroke-width:1}

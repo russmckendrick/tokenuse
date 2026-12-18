@@ -658,6 +658,7 @@ pub fn run() {
             commands::search_transcripts,
             commands::set_report_dir,
             commands::report_projects,
+            commands::report_preview,
             commands::generate_report,
             updates::check_desktop_update,
             updates::install_desktop_update,

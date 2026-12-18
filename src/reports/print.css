@@ -1,0 +1,19 @@
+@page { size: A4 landscape; margin:10mm }
+* { print-color-adjust:exact; -webkit-print-color-adjust:exact }
+body,main,section { margin:0; padding:0; background:white }
+section + section { break-before:page; page-break-before:always }
+header { margin-bottom:20px }
+footer { margin-top:18px }
+.day { display:block }
+section .night { display:none }
+.pulse { width:100%; height:192px }
+.ranks { gap:13px 30px; margin:0 }
+.rank { font-size:13px; padding:4px 6px }
+.rank b { font-size:12px }
+article .caption { margin-bottom:4px }
+h2 { font-size:16px }
+.hero,.four { margin-bottom:20px }
+.flow svg { height:380px }
+.rank {border-bottom:0}
+.quota td,.quota th {padding:8px}
+.gauges strong {top:66px}

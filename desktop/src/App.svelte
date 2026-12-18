@@ -4,7 +4,8 @@
   import { Channel, isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { confirm, open as openDialog } from '@tauri-apps/plugin-dialog';
-  import { Download, FolderOpen, Search, X } from '@lucide/svelte';
+  import ReportPicker from './components/ReportPicker.svelte';
+  import { Search, X } from '@lucide/svelte';
   import { api } from './api';
   import { count } from './format';
   import { router, type Route } from './lib/router.svelte';
@@ -1267,12 +1268,12 @@
   {#if modal}
     <div class="scrim" role="presentation" use:fadeIn>
       <button class="backdrop" type="button" aria-label={snapshot.copy.actions.close_dialog} onclick={closeModal}></button>
-      <section class="modal" role="dialog" aria-modal="true" tabindex="-1" use:reveal={{ y: 8 }}>
+      <section class="modal" class:report-modal={modal === 'report'} role="dialog" aria-modal="true" tabindex="-1" use:reveal={{ y: 8 }}>
         <div class="modal-head">
           <div class="modal-title">
             {#if modal !== 'report'}<Search size={16} />{/if}
             {modal === 'shortcuts' || modal === 'jump' ? snapshot.copy.desktop[modal] : modal === 'report'
-              ? snapshot.copy.reports.modal_title
+              ? snapshot.copy.reports.export_title
               : modal === 'subscription_cookie'
                 ? (cookieProvider === 'codex'
                     ? snapshot.copy.modals.sync_codex_subscription_limits_title
@@ -1436,41 +1437,9 @@
             </p>
           </div>
         {:else if modal === 'report'}
-          <div class="export-box">
-            <div class="export-path">{snapshot.report_dir}</div>
-            <button type="button" onclick={chooseReportDir}><FolderOpen size={15} /> {snapshot.copy.actions.folder}</button>
-          </div>
-          <div class="format-grid">
-            {#each snapshot.periods as period}
-              <button
-                type="button"
-                class:selected={period.value === reportPeriod}
-                onclick={() => void selectReportPeriod(period.value)}
-              >
-                {period.label}
-              </button>
-            {/each}
-          </div>
-          <div class="export-box">
-            <select bind:value={reportProjectIdentity} aria-label={snapshot.copy.reports.project}>
-              {#each reportProjects as project}
-                <option value={project.identity ?? ''}>{project.label}</option>
-              {/each}
-            </select>
-            <label><input type="checkbox" bind:checked={reportRedacted} /> {snapshot.copy.reports.redaction}</label>
-          </div>
-          <div class="format-grid">
-            {#each snapshot.report_formats as format}
-              <button
-                type="button"
-                class:selected={format.value === reportFormat}
-                onclick={() => (reportFormat = format.value)}
-              >
-                {format.label}
-              </button>
-            {/each}
-          </div>
-          <button class="primary-command" type="button" disabled={!reportProjects.length || busy} onclick={runReport}><Download size={16} /> {snapshot.copy.actions.export}</button>
+          <ReportPicker {snapshot} {busy} period={reportPeriod} projects={reportProjects}
+            bind:project={reportProjectIdentity} bind:format={reportFormat} bind:redacted={reportRedacted}
+            selectPeriod={selectReportPeriod} chooseFolder={chooseReportDir} generate={runReport}/>
         {/if}
       </section>
     </div>

@@ -150,16 +150,18 @@ Press `e` on Overview, Deep Dive, Usage, or Session to generate a report. The re
 
 Run `tokenuse report` to generate reports without opening the dashboard. The guided command asks for time range, project scope, one or more report formats, output folder, redaction, and final confirmation. It writes live local-session reports only; if no local sessions are found, it exits without generating sample reports.
 
-Reports are timestamped and slugged with the chosen period and project scope, so prior runs are not overwritten. HTML/PDF are client-ready executive report decks, SVG/PNG are one-page executive visual summaries, JSON serializes the full report dataset, Excel writes a multi-sheet workbook, and CSV writes one file per report area.
+Reports use timestamped filenames with the chosen period and project scope. The picker describes each format. Press `x` to toggle redaction before generating a file. Without redaction, project labels are visible in summaries and detailed exports can include prompts, shell commands, paths and session IDs. Redaction masks projects and identifiers, replaces prompt and command text and omits command rankings. Tool, server and model names remain visible.
+
+The activity pulse plots spend above the axis and calls below it, with independent scales. The live activity page counts minutes with calls in more than one session. Account limits are the latest observations in the period across all projects and may have reset since capture.
 
 CSV exports add a leading tab inside quoted fields when text could be interpreted as a spreadsheet formula. This tab can appear in programmatic imports. Choose JSON to preserve the original text, or XLSX for explicit spreadsheet cell types.
 
 | Format | Output |
 | --- | --- |
-| HTML | One self-contained executive report deck |
+| HTML | Self-contained light or dark report with activity, rankings, spend trace and limits when available |
 | PDF | One browserless A4 landscape render of the same executive deck |
-| SVG | One 16:9 visual summary with KPI strip, heatmap/trend, and top highlights |
-| PNG | Same one-page visual summary as SVG, rasterized |
+| SVG | 16:9 summary with activity pulse, token mix and leading projects, models and tasks |
+| PNG | 3200 × 1800 rendition of the SVG summary |
 | JSON | One pretty-printed full report dataset |
-| Excel | One multi-sheet workbook with summary and raw data sheets |
+| Excel | Overview, native charts and filterable data sheets |
 | CSV | One directory with one CSV per report area |

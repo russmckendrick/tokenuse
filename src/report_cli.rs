@@ -167,7 +167,7 @@ fn prompt_formats<R: BufRead, W: Write>(
     let formats = ReportFormat::ALL;
     let labels: Vec<String> = formats
         .iter()
-        .map(|format| format.label().to_string())
+        .map(|format| format!("{}  ·  {}", format.label(), format.description()))
         .collect();
     writeln!(output)?;
     writeln!(output, "{}", copy().report_cli.select_reports)?;
@@ -328,6 +328,15 @@ fn write_summary<W: Write>(
         report_dir.display()
     )?;
     writeln!(output, "  {}: {}", copy().reports.redaction, redaction)?;
+    let c = &copy().reports;
+    let hint = if redacted {
+        &c.hint_redacted
+    } else if formats.iter().any(|f| f.detailed()) {
+        &c.hint_data
+    } else {
+        &c.hint_visual
+    };
+    writeln!(output, "  {hint}")?;
     Ok(())
 }
 

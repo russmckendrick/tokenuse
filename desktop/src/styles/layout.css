@@ -437,8 +437,7 @@
 
 .segmented button.active,
 .picker-list button.selected,
-.currency-grid button.selected,
-.format-grid button.selected {
+.currency-grid button.selected {
   color: var(--color-primary);
   background: var(--color-neutral);
   border-color: var(--color-border);

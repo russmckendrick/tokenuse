@@ -353,21 +353,24 @@ See [Pricing and cache rates](pricing.md) for provider source quotes, current ca
 
 ## Reports
 
-Press `e` on Overview, Deep Dive, Usage, or Session to open the report picker. Output defaults to the user's Downloads folder, falling back to `~/Downloads` and then `<config dir>/tokenuse/reports/` if the platform does not expose a Downloads directory. Press `f` or `b` inside the report picker to choose another folder for the current TUI session. Report files never overwrite prior runs: every filename is timestamped with `YYYYMMDDTHHMMSS` and slugged with the chosen period and project scope.
+Press `e` on Overview, Deep Dive, Usage, or Session to open the report picker. Output defaults to the user's Downloads folder, falling back to `~/Downloads` and then `<config dir>/tokenuse/reports/` if the platform does not expose a Downloads directory. Press `f` or `b` inside the report picker to choose another folder for the current TUI session. Filenames use a local timestamp including milliseconds and the chosen period and project slug. A CLI batch shares its timestamp and dataset.
 
 Reports are built from raw `Ingested` calls and limits through `ReportDataset`, not from the visible dashboard snapshot. Scope is period plus project or all projects; tools are always included together. Redaction is off by default and, when enabled, replaces prompts, shell commands, raw paths, session IDs, and dedup keys with report-local placeholders while preserving totals and costs.
 
 | Format | Output | Notes |
 | --- | --- | --- |
-| HTML | one `.html` file | Client-ready executive report deck with cover metadata, KPI ribbon, insight tiles, activity page, and breakdown page. |
-| PDF | one `.pdf` file | Fulgur-rendered A4 landscape version of the same executive report deck. |
-| SVG | one `.svg` file | One-page 16:9 executive visual summary with KPI strip, readable activity heatmap/trend, and top project/model/session highlights. |
-| PNG | one `.png` file | Same one-page executive summary rendered through `plotters`' bitmap backend. |
-| JSON | one `.json` file | Pretty-printed full `ReportDataset`. |
-| Excel | one `.xlsx` file | Multi-sheet workbook: Summary, Activity, Projects, Project Tools, Sessions, Calls, Models, Tools, Commands, MCP Servers, By Activity (task categories), Limits Latest, Limits Raw, and Metadata. |
-| CSV | a directory of `.csv` files | One file per Excel/report area with hand-written RFC 4180 escaping. |
+The desktop `report_preview` command uses the same scope resolution and SVG generator as the share image. It returns an SVG string for an image data URL. Preview and visual-only batches skip raw call serialization. A mixed batch builds the detailed dataset once. Redaction also suppresses command rankings because a command’s first word can itself be a path.
 
-The report pipeline depends on `plotters` for SVG/PNG summaries, `fulgur` for browserless HTML/CSS-to-PDF rendering, `rust_xlsxwriter` for Excel, and `serde_json` for JSON. HTML generation is hand-written, escaped at render time, and uses no external scripts or network dependency. Full raw data lives in JSON, Excel, and CSV outputs rather than the visual deck/summary reports.
+| Format | Output | Rendering |
+| --- | --- | --- |
+| HTML | One self-contained file | Escaped markup, inline vector charts and responsive print, light and dark styles. No scripts or remote resources. |
+| PDF | A4 landscape | Fulgur renders the deck with explicit print styles. Spend trace requires live spend. Account pages group up to six latest snapshots each. |
+| SVG and PNG | 16:9 share image | A common SVG scene feeds the vector file, desktop preview, 2× PNG and Excel cover. `resvg` rasterises locally. |
+| JSON | One file | Pretty-printed full `ReportDataset`. |
+| Excel | One workbook | `rust_xlsxwriter` writes the cover, Summary with charts linked to Pulse, and filterable detail sheets. Only known numeric columns become numbers. |
+| CSV | One directory | Per-area tables with spreadsheet formula protection, including pulse, work hours and core tools. |
+
+Activity tokens sum input, output, cache reads and cache writes. Reasoning is reported separately. The live pulse keeps empty time buckets, including both partial hours of a rolling 24-hour window. Work hours use ISO weekdays and local hours. Parallel metrics group calls by elapsed minute and distinct tool-qualified session ID. Undated calls can contribute to All Time totals but never enter time charts. Core tools, commands and MCP servers each divide the parent call’s spend and tokens across their own occurrences. Keep these three families separate when totalling costs.
 
 ## Configuration And Currency
 
