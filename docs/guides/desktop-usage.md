@@ -8,6 +8,8 @@ Open the [interactive demo](https://tokenuse.app/#dashboard) to explore a week o
 
 In **Overview**, select a project to see how its spend splits across tools and models in **Trace**. Switch to **Matrix** to compare project and tool pairs. In **Transcript search**, try `calendar` and open the first match. Step through the calls in **Call Detail** to see which commands ran and what each call cost.
 
+Try [Runway](https://tokenuse.app/#runway) with the seven-day average. Move **Change future pace** from 0% to −10% to bring the sample forecast below its $650 monthly target. Switch to **28 days** to see how a longer history changes the estimate. The [Quick View preview](https://tokenuse.app/#quick-view) shows the same 24 hours of sample usage with either **Plan limits** or **Tool activity**.
+
 The website searches synthetic examples in your browser. The installed app searches your local archive even in sample mode.
 
 ## Install And Open
@@ -32,7 +34,7 @@ Use the button beside the Token Use mark to collapse or expand the sidebar. The 
 | Flow | Trace, Matrix |
 | History | Sessions, Transcript search |
 
-**Settings** lets you search across five groups of controls. Select **Tools** for the rolling 24-hour overview. Its disclosure arrow shows the five direct tool pages ordered by recent calls.
+**Settings** lets you search across five groups of controls. Select **Tools** for the rolling 24-hour overview. Its disclosure arrow shows the available tool pages ordered by calls over the last 24 hours.
 
 Use **Jump to** to find pages, projects, tools, models, the 3D graph and common actions. The arrows in the toolbar move through your navigation history. Refresh and Export report are always available. The period selector and **Filters** apply to the current page. Tools overview stays on a rolling 24 hours. Transcript search has its own search and filter controls.
 
@@ -66,7 +68,7 @@ Plan limits shows current primary windows with remaining capacity and reset time
 
 ### Analytics
 
-Analytics keeps cost, calls, sessions and cache hit in view. Each tab remembers its comparison while the app is open.
+Open **Analytics** to explore trends, compare models, forecast spend in [Runway](#runway) or inspect [Parallel sessions](#parallel-sessions). The timeline and distribution views keep cost, calls, sessions and cache hit in view.
 
 - **Timeline** switches between Trends, Tool mix and Activity by hour. Trends opens on peak spend. Move over a point to preview it, click to keep it selected or use the arrow keys. Spend rises above the timeline and calls extend below it. Each track has its own scale. Use Landscape or Bars to change the view while keeping the same date selected. Tool mix stacks spend by tool, hourly for 24 Hours and daily otherwise. The weekday grid shows exact activity token counts.
 - **Distribution** compares providers or tools. Select a segment or a legend row to inspect spend, calls and share.
@@ -220,7 +222,7 @@ Type a setting or tool name in **Find a setting** to find matching sections acro
 
 - **Money & plans** holds the currency picker, confirmed pricing and rate downloads and monthly plan prices. The globe beside the currency rotates while visible and stays still with reduced motion enabled. The ring shows the monthly total in USD and each tool’s share of the entered prices. Hover over a row or focus its input to highlight its share. Clear an input to remove its override.
 - **Connections** covers Claude Code status-line setup, local limits, optional subscription sync and the MCP server.
-- **Preferences** holds usage and coaching alerts, open at login, Dock or taskbar visibility and supported desktop updates. Under **Notification preview**, select **Coaching alerts** or **Usage alerts**, then choose **Send test notification**. The test uses example data and works even when automatic alerts are off. It leaves your preferences, thresholds and cooldowns unchanged. If a banner doesn’t appear, check Notification Center. Screen sharing and Focus can silence banners. You can retry after sharing ends. If there’s no notification in history, check the system notification permissions for Token Use.
+- **Preferences** holds usage and coaching alerts, **Show all tools**, open at login, Dock or taskbar visibility and supported desktop updates. Under **Notification preview**, select **Coaching alerts** or **Usage alerts**, then choose **Send test notification**. The test uses example data and works even when automatic alerts are off. It leaves your preferences, thresholds and cooldowns unchanged. If a banner doesn’t appear, check Notification Center. Screen sharing and Focus can silence banners. You can retry after sharing ends. If there’s no notification in history, check the system notification permissions for Token Use.
 - **Local Data** has the sample toggle, export folder, refresh and confirmed archive rebuild.
 - **Diagnostics** runs the data-source checks on demand.
 
