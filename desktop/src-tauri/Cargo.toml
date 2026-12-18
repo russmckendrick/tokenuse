@@ -1,6 +1,6 @@
 [package]
 name = "tokenuse-desktop"
-version = "1.4.2"
+version = "1.5.0"
 edition = "2021"
 description = "Desktop app for local AI coding tool token and cost usage."
 authors = ["Russ McKendrick"]

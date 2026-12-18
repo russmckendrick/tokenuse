@@ -1,6 +1,6 @@
 [package]
 name = "tokenuse"
-version = "1.4.2"
+version = "1.5.0"
 edition = "2021"
 description = "A terminal dashboard for AI token usage analytics."
 license = "MIT"
