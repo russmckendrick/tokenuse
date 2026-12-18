@@ -146,7 +146,6 @@
 
   .console-stats div {
     min-width: 0;
-    border-left: 1px solid var(--color-border-row);
     padding: 6px 14px;
     display: grid;
     align-content: center;

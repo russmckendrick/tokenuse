@@ -99,15 +99,13 @@
   .presets button { gap:5px; font-size:12px; padding:5px 9px; border-bottom:2px solid transparent }
   button:hover { color:var(--color-on-surface) }
   .presets button[aria-pressed=true] { color:var(--color-primary); border-color:currentColor }
-  .gauges { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border-block:1px solid var(--color-border-soft) }
+  .gauges { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)) }
   .dial { position:relative; display:flex; align-items:center; flex-direction:column; padding:11px 2px 9px; gap:3px; border-radius:0;
     background:radial-gradient(ellipse at 50% 56%,color-mix(in srgb,var(--tone) 8%,transparent),transparent 76%) }
-  .dial + .dial { border-left:1px solid var(--color-border-soft) }
   .dial[aria-pressed=true],.dial:hover { background:linear-gradient(to top,color-mix(in srgb,var(--tone) 15%,transparent),transparent 95%) }
-  .dial[aria-pressed=true] { box-shadow:inset 0 -3px var(--tone) }
   .dial:focus-visible { outline:2px solid var(--tone); outline-offset:-2px }
   .label { color:var(--color-on-surface); font-size:12px; font-weight:530; text-align:center; line-height:1.2 }
-  .dial[aria-pressed=true] .label { color:var(--tone) }
+  .dial[aria-pressed=true] .label { color:var(--tone); font-weight:650 }
   .meter { position:relative; display:block; width:min(100%,112px); aspect-ratio:112 / 88; color:var(--tone) }
   svg { width:100%; height:100%; display:block }
   .arc { filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 35%,transparent)) }

@@ -993,6 +993,7 @@ fn build_tool_limit_sections(
 ) -> Vec<ToolLimitSection> {
     #[derive(Default)]
     struct Acc {
+        has_history: bool,
         buckets: [u64; 24],
         hourly_tokens: [u64; 24],
         calls: u64,
@@ -1022,6 +1023,8 @@ fn build_tool_limit_sections(
         let Some(acc) = by_tool.get_mut(call.tool) else {
             continue;
         };
+        // Sidebar availability is independent of the rolling chart window.
+        acc.has_history = true;
         let Some(ts) = call.timestamp else {
             continue;
         };
@@ -1081,6 +1084,7 @@ fn build_tool_limit_sections(
         .into_iter()
         .map(|(_, id, label, acc)| ToolLimitSection {
             tool: label,
+            has_data: acc.has_history || limits_by_tool.contains_key(id),
             limits: limits_by_tool.remove(id).unwrap_or_default(),
             usage: RecentUsageMetric {
                 buckets: scale_buckets(acc.buckets),
@@ -3457,6 +3461,26 @@ mod tests {
         assert_eq!(data.sections.len(), 6);
         assert_eq!(data.sections[0].tool, "Codex");
         assert_eq!(data.sections[1].tool, "Claude Code");
+    }
+
+    #[test]
+    fn tool_availability_includes_old_history_and_limit_only_tools() {
+        let data = Ingested {
+            calls: vec![mk_call("claude-code", "2020-04-28T08:00:00Z", 0.0)],
+            limits: vec![mk_limit("codex", None, "2026-04-29T08:00:00Z", 17.0, 6.0)],
+        }
+        .limits_at(
+            Tool::All,
+            SortMode::Spend,
+            &CurrencyFormatter::usd(),
+            &BTreeMap::new(),
+            fixed_now(),
+        );
+        assert_eq!(data.sections.iter().filter(|row| row.has_data).count(), 2);
+        for row in data.sections {
+            assert_eq!(row.usage.calls, 0);
+            assert_eq!(row.has_data, matches!(row.tool, "Claude Code" | "Codex"));
+        }
     }
 
     #[test]

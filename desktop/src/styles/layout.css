@@ -117,17 +117,6 @@
   background: var(--color-neutral);
 }
 
-.sidebar-item.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--color-primary);
-}
-
 .sidebar-item span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -300,12 +289,10 @@
   flex: var(--limit-weight, 2) 1 280px;
   min-width: 0;
   padding: var(--space-sm) var(--space-lg);
-  border-left: 1px solid var(--color-border-row);
 }
 
 .utilisation-tool:first-child {
   padding-left: 0;
-  border-left: 0;
 }
 
 .utilisation-identity {

@@ -69,6 +69,11 @@ pub(crate) fn open_main_window(app_handle: AppHandle) -> CommandResult<()> {
 }
 
 #[tauri::command]
+pub(crate) async fn toggle_quick_view(app_handle: AppHandle) -> CommandResult<()> {
+    crate::quick_view(&app_handle).map_err(|e| CommandError::Tokenuse(e.to_string()))
+}
+
+#[tauri::command]
 pub(crate) fn hide_tray_popover(app_handle: AppHandle) -> CommandResult<()> {
     hide_tray_popover_window(&app_handle)
 }
@@ -233,9 +238,13 @@ pub(crate) async fn get_comparison(
 #[tauri::command]
 pub(crate) async fn get_day_replay(
     day: Option<String>,
+    parallel: Option<bool>,
     state: State<'_, SharedState>,
 ) -> CommandResult<tokenuse::graph::flow::DayReplay> {
-    with_app(state, move |app| Ok(app.day_replay(day.as_deref()))).await
+    with_app(state, move |app| {
+        Ok(app.day_replay(day.as_deref(), parallel.unwrap_or_default()))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -313,6 +322,59 @@ pub(crate) async fn get_coach_timeline(
             value: day.clone(),
         })?;
         Ok(app.coach_timeline_for(day, app.tool, &app.project_filter.clone()))
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn get_runway(
+    state: State<'_, SharedState>,
+) -> CommandResult<tokenuse::graph::flow::Runway> {
+    with_app(state, |app| Ok(app.runway())).await
+}
+
+#[tauri::command]
+pub(crate) async fn send_test_notification(app: AppHandle, coach: bool) -> CommandResult<()> {
+    crate::notifications::example(coach)
+        .show(&app)
+        .map_err(|e| CommandError::Tokenuse(e.to_string()))
+}
+
+#[tauri::command]
+pub(crate) async fn set_alert_enabled(
+    coach: bool,
+    enabled: bool,
+    state: State<'_, SharedState>,
+) -> CommandResult<DesktopSnapshot> {
+    with_app(state, move |app| {
+        let mut settings = app.settings.clone();
+        if coach {
+            settings.desktop.coach_alerts = enabled;
+        } else {
+            settings.background_alerts.enabled = enabled;
+        }
+        settings
+            .save(&app.paths)
+            .map_err(|e| CommandError::Tokenuse(e.to_string()))?;
+        app.settings = settings;
+        Ok(snapshot(app))
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn set_show_all_tools(
+    enabled: bool,
+    state: State<'_, SharedState>,
+) -> CommandResult<DesktopSnapshot> {
+    with_app(state, move |app| {
+        let mut settings = app.settings.clone();
+        settings.desktop.show_all_tools = enabled;
+        settings
+            .save(&app.paths)
+            .map_err(|e| CommandError::Tokenuse(e.to_string()))?;
+        app.settings = settings;
+        Ok(snapshot(app))
     })
     .await
 }
@@ -701,7 +763,8 @@ pub(crate) async fn get_doctor() -> CommandResult<tokenuse::doctor::DoctorReport
 }
 
 #[tauri::command]
-pub(crate) async fn get_transcript_index() -> CommandResult<Vec<tokenuse::search::TranscriptBucket>> {
+pub(crate) async fn get_transcript_index() -> CommandResult<Vec<tokenuse::search::TranscriptBucket>>
+{
     tauri::async_runtime::spawn_blocking(|| {
         tokenuse::search::transcript_index(&tokenuse::config::ConfigPaths::default())
             .map_err(|e| CommandError::Tokenuse(e.to_string()))

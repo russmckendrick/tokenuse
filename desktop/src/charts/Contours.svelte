@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { landscape, type Ramp } from './landscape';
+  import ParticleSky from './ParticleSky.svelte';
+  import { type ParticleField, landscape, type Ramp } from './landscape';
 
+  let sky = $state.raw<ParticleField>();
   let {
     values,
     maximum = 0,
@@ -30,7 +32,7 @@
     function schedule() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        landscape(canvas, series, w, h, root.dataset.theme === 'light', columns, options);
+        sky = landscape(canvas, series, w, h, root.dataset.theme === 'light', columns, options)?.skyParticles;
       });
     }
     const observer = new MutationObserver(schedule);
@@ -43,6 +45,7 @@
   });
 </script>
 
+{#if sky?.particles.length}<ParticleSky field={sky}/>{/if}
 <canvas aria-hidden="true" bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}></canvas>
 <style>
   canvas {

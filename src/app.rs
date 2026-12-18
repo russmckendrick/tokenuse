@@ -1321,6 +1321,8 @@ pub struct App {
     background_alert_baseline: Option<UsageTotals>,
     background_alert_last_sent: Option<DateTime<Utc>>,
     background_alerts: Vec<BackgroundUsageAlert>,
+    coach_alert: Option<crate::coach::recent::Signal>,
+    last_coach_alert: Option<DateTime<Utc>>,
     // Holds the live archive only while the user is viewing sample data.
     live_source: Option<Ingested>,
     sample_forced: bool,
@@ -1374,6 +1376,8 @@ impl Default for App {
             background_alert_baseline: None,
             background_alert_last_sent: None,
             background_alerts: Vec::new(),
+            coach_alert: None,
+            last_coach_alert: None,
             live_source: None,
             sample_forced: false,
             data_generation: 0,
@@ -1663,15 +1667,30 @@ impl App {
         )
     }
 
-    pub fn day_replay(&self, day: Option<&str>) -> crate::graph::flow::DayReplay {
+    pub fn day_replay(&self, day: Option<&str>, parallel: bool) -> crate::graph::flow::DayReplay {
+        // Session/file timestamps would make unrelated calls appear simultaneous.
+        let calls = self.flow_calls();
+        let scoped = calls.iter().filter(|call| {
+            !parallel || (crate::coach::has_exact_timing(call) && !call.session_id.is_empty())
+        });
         crate::graph::flow::day_replay(
-            &self.flow_calls(),
+            scoped,
             self.period,
             self.tool,
             &self.project_filter,
             &self.currency(),
             chrono::Local::now(),
             day,
+        )
+    }
+
+    pub fn runway(&self) -> crate::graph::flow::Runway {
+        crate::graph::flow::runway(
+            &self.flow_calls(),
+            self.tool,
+            &self.project_filter,
+            &self.currency(),
+            Local::now(),
         )
     }
 
@@ -1929,6 +1948,7 @@ impl App {
         match outcome.result {
             Ok((ingested, stats)) if !ingested.is_empty() => {
                 let n = ingested.calls.len();
+                self.update_coach_alert(outcome.kind, &ingested);
                 self.update_background_alerts(outcome.kind, &ingested);
                 self.bump_data_generation();
                 if self.sample_forced {
@@ -2002,6 +2022,54 @@ impl App {
             self.clear_data_job = None;
             self.clear_data_modal = None;
             self.apply_clear_data_result(result);
+        }
+    }
+
+    pub fn take_coach_alert(&mut self) -> Option<crate::coach::recent::Signal> {
+        self.coach_alert.take()
+    }
+
+    fn update_coach_alert(&mut self, kind: RefreshKind, next: &Ingested) {
+        if !self.settings.desktop.coach_alerts || matches!(kind, RefreshKind::Manual) {
+            return;
+        }
+        let now = Utc::now();
+        if self
+            .last_coach_alert
+            .is_some_and(|t| now - t < chrono::Duration::hours(1))
+        {
+            return;
+        }
+        let prior = match &self.source {
+            DataSource::Live(data) => data,
+            DataSource::Sample => {
+                let Some(data) = self.live_source.as_ref() else {
+                    return;
+                };
+                data
+            }
+        };
+        // Evaluate both archives at the same instant. A signal ageing out of
+        // the denominator or a manual refresh alone cannot trigger a banner.
+        let assess = |data: &Ingested| {
+            crate::coach::recent::assess(
+                data.calls.iter(),
+                now,
+                &self.settings.coach_ignored_prompts,
+            )
+        };
+        let current = assess(next);
+        if current.signals.is_empty() {
+            return;
+        }
+        let before = assess(prior);
+        if let Some(signal) = current
+            .signals
+            .into_iter()
+            .find(|s| !before.signals.iter().any(|old| old.id == s.id))
+        {
+            self.last_coach_alert = Some(now);
+            self.coach_alert = Some(signal);
         }
     }
 
@@ -4299,6 +4367,8 @@ impl App {
                 self.call_detail_index = None;
                 self.background_alert_last_sent = None;
                 self.background_alerts.clear();
+                self.coach_alert = None;
+                self.last_coach_alert = None;
                 self.sample_forced = false;
 
                 if ingested.is_empty() {
@@ -5588,6 +5658,45 @@ mod tests {
                     .as_str()
             )
         );
+    }
+
+    #[test]
+    fn parallel_sessions_exclude_inferred_times_and_missing_ids() {
+        let mut data = ingested_with_calls(3);
+        for call in &mut data.calls {
+            call.timestamp = Some(Utc::now());
+            call.timestamp_quality = crate::tools::TimestampQuality::Exact;
+        }
+        data.calls[1].timestamp_quality = crate::tools::TimestampQuality::File;
+        data.calls[2].session_id.clear();
+        let app = App::with_source(DataSource::Live(data), None);
+        assert_eq!(app.day_replay(None, true).rows.len(), 1);
+        assert_eq!(app.day_replay(None, false).rows.len(), 3);
+    }
+
+    #[test]
+    fn coach_alerts_only_notify_on_new_live_signals() {
+        let mut app = App::default();
+        let mut data = ingested_with_calls(3);
+        for call in &mut data.calls {
+            call.timestamp = Some(Utc::now());
+            call.timestamp_quality = crate::tools::TimestampQuality::Exact;
+            call.is_canceled = true;
+        }
+        app.source = DataSource::Live(ingested_with_calls(1));
+        app.update_coach_alert(RefreshKind::Auto, &data);
+        assert!(app.take_coach_alert().is_none());
+        app.settings.desktop.coach_alerts = true;
+        app.update_coach_alert(RefreshKind::Manual, &data);
+        assert!(app.take_coach_alert().is_none());
+        app.update_coach_alert(RefreshKind::Auto, &data);
+        assert_eq!(app.take_coach_alert().unwrap().id, "high-cancellation");
+        app.update_coach_alert(RefreshKind::Auto, &data);
+        assert!(app.take_coach_alert().is_none());
+        app.last_coach_alert = None;
+        app.source = DataSource::Live(data.clone());
+        app.update_coach_alert(RefreshKind::Auto, &data);
+        assert!(app.take_coach_alert().is_none());
     }
 
     #[test]

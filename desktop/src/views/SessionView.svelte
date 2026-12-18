@@ -201,7 +201,6 @@
   }
   dl div {
     padding-inline: clamp(10px, 1.6vw, 28px);
-    border-left: 1px solid var(--color-border-soft);
     min-width: 0;
     flex: 1;
   }
@@ -306,7 +305,7 @@
   }
   .entry[aria-pressed='true'] {
     background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
-    box-shadow: inset 2px 0 var(--color-primary);
+    font-weight: 600;
   }
   .number {
     text-align: right;

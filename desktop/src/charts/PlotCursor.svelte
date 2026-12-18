@@ -7,7 +7,8 @@
     label,
     describe,
     preview,
-    select
+    select,
+    position
   }: {
     length: number;
     selected: number;
@@ -15,12 +16,15 @@
     describe: (i: number) => string;
     preview: (i: number | null) => void;
     select: (i: number) => void;
+    /** Uneven timestamps and axes anchored at day ends. */
+    position?: (ratio: number) => number;
   } = $props();
   let frame = 0;
   let pending: number | null = null;
   function index(e: MouseEvent) {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return bucketAt((e.clientX - rect.left) / Math.max(1, rect.width), length);
+    const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+    return position ? Math.max(0, Math.min(length-1, position(ratio))) : bucketAt(ratio, length);
   }
   function move(e: PointerEvent) {
     pending = index(e);
@@ -45,6 +49,13 @@
 <input type="range" min="0" max={Math.max(0,length-1)} step="1" value={selected}
   aria-label={label} aria-valuetext={describe(selected)} title=""
   onpointermove={move} onpointerleave={clear} onpointercancel={clear}
+  onpointerdown={e=>{
+    if (!position) return;
+    // The browser's linear range thumb would select an unrelated bucket first.
+    e.preventDefault();
+    e.currentTarget.focus({preventScroll:true});
+    choose(index(e));
+  }}
   oninput={e=>choose(e.currentTarget.valueAsNumber)}
   onclick={e=>{if(e.detail)choose(index(e))}} onkeydown={clear}/>
 <style>

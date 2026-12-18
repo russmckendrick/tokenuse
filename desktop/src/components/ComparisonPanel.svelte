@@ -316,7 +316,7 @@
   .columns { background:var(--color-neutral); color:var(--color-muted); font-size:11px; height:32px }
   .axis { display:flex; justify-content:space-between; font:11px var(--font-mono) }
   .entry { border:0; border-radius:0; height:50px; background:none; border-bottom:1px solid var(--color-border-row); font:12px var(--font-mono) }
-  .entry.highlight { background:color-mix(in srgb,var(--accent) 7%,transparent); box-shadow:inset 2px 0 var(--accent) }
+  .entry.highlight { background:color-mix(in srgb,var(--accent) 7%,transparent); font-weight:600 }
   .identity { font:540 13px var(--font-ui) }
   .mark { display:flex; flex:none; justify-content:center; align-items:center; height:26px; width:26px; background:color-mix(in srgb,currentColor 9%,transparent) }
   .entry small { display:block; font-size:11px; font-weight:450 }
@@ -325,7 +325,7 @@
   .changed { color:var(--accent); font-size:13px; font-weight:600 }
   .track { position:relative; height:24px; background:repeating-linear-gradient(to right,var(--chart-grid) 0 1px,transparent 1px 25%) }
   .track::before { content:''; position:absolute; height:100%; left:50%; width:1px; background:var(--color-muted-2) }
-  .track i { position:absolute; left:50%; top:7px; height:10px; background:linear-gradient(to right,color-mix(in srgb,var(--accent) 30%,transparent),var(--accent)); border-right:2px solid var(--accent) }
+  .track i { position:absolute; left:50%; top:7px; height:10px; background:linear-gradient(to right,color-mix(in srgb,var(--accent) 30%,transparent),var(--accent)) }
   .decrease .track i { left:auto; right:50%; transform:scaleX(-1) }
   @media (max-width:1580px) {
     .periods { grid-template-columns:1fr }

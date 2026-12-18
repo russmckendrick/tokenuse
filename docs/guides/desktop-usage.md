@@ -23,7 +23,7 @@ The macOS app also ships as a signed and notarized Apple Silicon DMG. Linux buil
 
 ## Application Shell
 
-Use the button beside the Token Use mark to collapse or expand the sidebar. The app remembers this choice and the light or dark theme on this device.
+Use the button beside the Token Use mark to collapse or expand the sidebar. The app remembers this choice and the light or dark theme on this device. Expand **Tools** to see shortcuts for tools with recorded calls or visible plan limits. This list includes older activity regardless of the selected period. Turn on **Settings → Preferences → Desktop → Show all tools** to include unused tools. This switch is off by default and only affects the sidebar.
 
 | Section | Pages |
 | --- | --- |
@@ -32,7 +32,7 @@ Use the button beside the Token Use mark to collapse or expand the sidebar. The 
 | Flow | Trace, Matrix |
 | History | Sessions, Transcript search |
 
-**Settings** opens the original Config controls. Select **Tools** for the rolling 24-hour overview. Its disclosure arrow shows the five direct tool pages ordered by recent calls.
+**Settings** lets you search across five groups of controls. Select **Tools** for the rolling 24-hour overview. Its disclosure arrow shows the five direct tool pages ordered by recent calls.
 
 Use **Jump to** to find pages, projects, tools, models, the 3D graph and common actions. The arrows in the toolbar move through your navigation history. Refresh and Export report are always available. The period selector and **Filters** apply to the current page. Tools overview stays on a rolling 24 hours. Transcript search has its own search and filter controls.
 
@@ -46,7 +46,7 @@ Long tables and result lists have bounded heights, sticky column headings, and t
 
 Select **Estimated spend** to switch between spend, calls and tokens. The chart follows this choice. Use the mountain or bars control to change how it is drawn. The back ridge shows the selected metric at each interval. The contours below add depth. Hover, replay or use the arrow keys to inspect an interval. Selecting one shows its linked sessions in place of Plan limits. Clear the selection to return to limits.
 
-On Overview, only the foreground contours move. The measured values, date markers and pointer targets stay in place. The contours keep moving as you hover, use the arrow keys or select a day. They pause during **Replay period** and resume when playback ends unless you paused them yourself. The wave button beside Replay period pauses or resumes ambient motion and saves your preference on this device. The animation stops off screen. With reduced motion enabled or WebGL unavailable you get the static landscape. Bars and the other screens keep their existing charts.
+Particles rise and fade behind landscape charts throughout the app. On Overview the foreground contours also move when WebGL is available. The measured values, date markers and pointer targets stay in place. Hovering or selecting an interval keeps motion running. **Replay period** pauses it during playback. The wave button beside Replay period pauses or resumes chart motion across the app and saves your preference on this device. Animation stops off screen, in hidden windows and when reduced motion is enabled.
 
 The chart uses hourly intervals for 24h, daily intervals for 7d, 30d and Month, and monthly intervals for All time. The comparison uses the preceding window of equal length where it has a nonzero baseline. Undated usage counts towards All time totals only. Switch between Projects, Models and Tools below the chart. Each row opens its detail page.
 
@@ -75,6 +75,20 @@ Analytics keeps cost, calls, sessions and cache hit in view. Each tab remembers 
 - **Commands** sizes rectangles by invocations of core tools, shell commands or MCP servers. One model call can invoke several commands. Hover to preview a share or select a rectangle to keep it highlighted.
 - **What changed?** ranks increases and decreases by the size of the change. Read the waterfall from left to right to see how the largest changes add up to the new total. Choose **Cost**, **Calls** or **Tokens**. Switch between projects, models, tools and sessions to see the same totals from different angles. Select a row to see its sessions, then open a live session for the details. Arrow keys move between rows and Enter selects one.
 - **Model simulator** uses the selected period, tool and project. Choose one source model or **All models** under **From**, then choose a priced alternative under **To**. Read each ribbon from recorded cost on the left to estimated cost on the right. A narrower end means a smaller estimate. Select a ribbon or its label to follow a group into its sessions.
+
+### Runway
+
+Open **Analytics → Runway** and enter a monthly target in the display currency. The device remembers one target per currency, with a separate set for sample mode. Clear the field to remove it. Tool and project filters scope the spend being compared with this target. Runway always uses the current local calendar month, regardless of the header period.
+
+The contour shows recorded spend through the latest refresh. The dashed line projects the days from tomorrow to month end. Select **7 days** or **28 days** to set the daily average from complete local dates. Gaps count as zero, including missing logs. The chart withholds the projection if those dates have no spend. Hover or use the arrow keys for cumulative totals.
+
+Move **Change future pace** to try a different daily spend. A dotted line keeps the original pace visible for comparison. The first day over target follows the scenario. The daily allowance divides the remaining target across the remaining full days. It bottoms out at zero and disappears on the last day. This is an estimate of API-equivalent spend. It does not enforce a limit or predict a subscription invoice.
+
+### Parallel sessions
+
+Open **Analytics → Parallel sessions** and pick an active day in the current filters. Each coloured layer represents a distinct session with at least one call in that minute. Switch between **Sessions**, **Calls** and **Cost** to see how much each session contributed. A gap in activity breaks the layer. Only calls with exact timestamps and session IDs count. A shared minute indicates activity close together, without proving simultaneous execution.
+
+The chart starts at the minute with the most sessions, using call count to break ties. **Shared minutes** compares minutes with two or more sessions against all active minutes. Spend in those minutes includes every matching call. Hover for a preview. Click or use the arrow keys to pin a minute, then focus a row to highlight its session across the day. The buttons next to **Peak sessions** jump between shared minutes. Select a live row to open the session. Returning restores the day, minute and list position.
 
 ### Compare cost and quality
 
@@ -127,6 +141,7 @@ Drag the background to orbit, scroll to zoom, and drag a node to pin it temporar
 Coach turns your local usage history into a practice report card. It is entirely on-device — the analysis is deterministic Rust over the archive, with no network or AI calls (see [Coach engine](../development/coach.md) for the algorithms and attribution).
 
 - **Report** shows the overall grade, clean rules, findings, streak and code output. Select Prompt Quality, Session Hygiene, Code Review or Tool Mastery to see its weekly scores, changes and top issue. The trend dates identify the local Monday of each active week. Choose **Flow and pace** for focus metrics, recent daily scores, streaks, late-night and weekend shares, and burnout alerts. Priority findings open directly in Findings.
+- **Last 3 hours** compares interactive turns in 15-minute intervals with the preceding three hours. The upper chart shows recent activity. The lower chart mirrors the preceding window at the same scale. Hover or use the arrow keys to inspect an interval. Read the suggestion beside each signal and open its linked session when available. This view follows the tool and project filters and uses a fixed window regardless of the header period. The **Coaching alerts** button controls notifications across all live activity.
 - **Findings** lets you filter by severity and inspect a rule, its trigger rate, advice and up to 50 evidence samples. Open a session from its evidence and go back to return to the same finding. **Ignore** removes a templated prompt from prompt findings and **Restore all** brings ignored prompts back. Expand the setup section for unscored recommendations.
 - **AI Output** shows six summary figures, generated lines and a three-interval moving average alongside a selectable language, model or project ranking. Intervals are 30 minutes for 24 Hours, hourly for 7 Days, daily for 30 Days and This Month, and monthly for All time.
 - **Activity** includes Work Hours, Calendar, Projects and Period Trend. Work Hours compares weekday and weekend activity. Period Trend shows spend and calls. Calendar shows a trailing year for All time or about nine weeks for shorter periods. Dimmed days outside the selected period are still selectable. Choose a day, then a session, to search and inspect its calls. Projects pairs a ranked list with hours, tool coverage, AI output, languages, hot files and a link to the project.
@@ -201,19 +216,13 @@ The project picker in the header can still narrow the index to one normalized pr
 
 ### Settings (Config)
 
-Config groups shared data settings and desktop-only behavior:
+Type a setting or tool name in **Find a setting** to find matching sections across tabs. Each tab shows the details for that task, including detected integrations and enabled alert types.
 
-- display currency;
-- monthly plan prices (**Plan Value** panel) powering the Usage consoles' plan-value strips;
-- live/sample **Sample Data** toggle;
-- confirmed currency and pricing-book downloads;
-- Claude Code status-line setup and Claude/Copilot limit sync;
-- optional Claude.ai and ChatGPT quota-cookie sync when the build supports it;
-- on-demand per-tool data-source diagnostics (**Data Sources**);
-- clear and rebuild local archive;
-- report folder;
-- open at login and Dock/taskbar visibility;
-- Windows/Linux update checks.
+- **Money & plans** holds the currency picker, confirmed pricing and rate downloads and monthly plan prices. The globe beside the currency rotates while visible and stays still with reduced motion enabled. The ring shows the monthly total in USD and each tool’s share of the entered prices. Hover over a row or focus its input to highlight its share. Clear an input to remove its override.
+- **Connections** covers Claude Code status-line setup, local limits, optional subscription sync and the MCP server.
+- **Preferences** holds usage and coaching alerts, open at login, Dock or taskbar visibility and supported desktop updates. Under **Notification preview**, select **Coaching alerts** or **Usage alerts**, then choose **Send test notification**. The test uses example data and works even when automatic alerts are off. It leaves your preferences, thresholds and cooldowns unchanged. If a banner doesn’t appear, check Notification Center. Screen sharing and Focus can silence banners. You can retry after sharing ends. If there’s no notification in history, check the system notification permissions for Token Use.
+- **Local Data** has the sample toggle, export folder, refresh and confirmed archive rebuild.
+- **Diagnostics** runs the data-source checks on demand.
 
 Turning on Sample Data changes only the visible source. Any live snapshot remains cached, background refreshes continue updating it, and turning Sample Data off returns to that live snapshot.
 
@@ -260,11 +269,15 @@ Spend bars use the warm chart series and call cadence uses the cool series. Rank
 
 ## Tray And Background Alerts
 
-Closing the main window keeps Token Use running. Left-click the tray or menu-bar icon for Quick View, or use the tray menu when the desktop environment does not support left-click activation. Quick View shows compact 24-hour cost, call, token, and cache totals plus the four most urgent current utilisation windows with percentages or credits remaining and reset times. Choose **Open** to restore the full app; choose **Quit Token Use** from the tray menu to stop it.
+Closing the main window keeps Token Use running. On macOS and Windows, left-click the tray or menu-bar icon for **Quick view**. Right-click it for the native menu with 24-hour spend, calls, input, output and cache hit. On macOS, Control-click also opens the menu. On Linux, choose **Quick view** from the tray menu.
+
+Select **Cost** or **Calls** and use the pointer or arrow keys to inspect an hour. **Refresh** requests an archive refresh. Switch between **Plan limits** for up to four current limits and their reset times, and **Tool activity** for recent call counts, trends and spend. Choose **Open Token Use** to restore the full app. The status bar and **Jump to → Quick view** open the same popover. On macOS it attaches to the Token Use icon in the menu bar. Click outside or press **Esc** to dismiss it. Choose **Quit Token Use** from the tray menu to stop the app.
 
 The backend continues draining completed archive refreshes while the window is hidden. Automatic refreshes can send native notifications when new live usage crosses a configured cost, token, or call threshold. Manual refreshes reset the alert baseline without notifying. Visible filters and sample mode do not change the all-live-data alert baseline.
 
-Background alert and desktop defaults live in `config.json`:
+**Coaching alerts** are off by default. Enable them in **Coach → Last 3 hours** or **Settings → Preferences**. An automatic refresh can send one new suggestion per hour while the app runs, even with the main window hidden. It compares both live snapshots over the same three hours, across all tools and projects. Manual refreshes and sample data never generate suggestions. The notification contains a numeric summary and advice, without prompts, paths or session identifiers. **Usage alerts** have a separate switch and cooldown.
+
+Background alert and desktop defaults live in `config.json`.
 
 ```json
 {
@@ -277,6 +290,7 @@ Background alert and desktop defaults live in `config.json`:
     "cooldown_minutes": 30
   },
   "desktop": {
+    "coach_alerts": false,
     "open_at_login": false,
     "show_dock_or_taskbar_icon": true
   }

@@ -682,6 +682,7 @@ pub(super) fn sample_calls() -> Vec<ParsedCall> {
                 cost_usd: cost,
                 tools: tools.iter().map(|value| (*value).to_string()).collect(),
                 timestamp: Some(now - Duration::hours(age_hours + index as i64)),
+                timestamp_quality: crate::tools::TimestampQuality::Exact,
                 dedup_key: format!("sample-graph-{project}-{tool_id}-{index}"),
                 session_id: format!("sample-graph-{project}-{}", index / 3),
                 project: project.into(),

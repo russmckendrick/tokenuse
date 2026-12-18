@@ -253,7 +253,6 @@
   border-color: var(--color-error);
 }
 
-.quick-dialog {position:relative;z-index:1;width:390px;height:min(580px,90vh)}
 .shortcuts {display:grid;grid-template-columns:1fr 1fr;gap:6px 28px;padding:14px}
 .shortcuts span {display:flex;align-items:center;padding:7px 0;gap:14px;border-bottom:1px solid var(--color-border-soft)}
 .shortcuts kbd {color:var(--color-primary);font:12px var(--font-mono);min-width:75px}

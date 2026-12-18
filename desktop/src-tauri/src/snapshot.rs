@@ -73,6 +73,12 @@ pub(crate) struct SubscriptionCookieState {
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct DesktopSettingsState {
+    pub(crate) show_all_tools: bool,
+    pub(crate) coach_alerts: bool,
+    pub(crate) usage_alerts: bool,
+    pub(crate) thresholds: String,
+    pub(crate) coach_example: crate::notifications::Alert,
+    pub(crate) usage_example: crate::notifications::Alert,
     pub(crate) open_at_login: bool,
     pub(crate) show_dock_or_taskbar_icon: bool,
     pub(crate) plan_prices: Vec<PlanPriceRow>,
@@ -92,6 +98,8 @@ pub(crate) struct DesktopUpdateState {
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct TraySnapshot {
+    pub(crate) sample: bool,
+    pub(crate) tools: Vec<OptionItem>,
     pub(crate) version: &'static str,
     pub(crate) copy: &'static CopyDeck,
     pub(crate) status: Option<String>,
@@ -258,21 +266,7 @@ pub(crate) fn snapshot(app: &App) -> DesktopSnapshot {
             })
             .collect(),
         tool: tool_id(tool),
-        tools: [
-            Tool::All,
-            Tool::ClaudeCode,
-            Tool::Cursor,
-            Tool::Codex,
-            Tool::Copilot,
-            Tool::Gemini,
-            Tool::MuseCode,
-        ]
-        .into_iter()
-        .map(|tool| OptionItem {
-            value: tool_id(tool),
-            label: tool.label(),
-        })
-        .collect(),
+        tools: tool_options(),
         sort: sort_id(sort),
         sorts: SortMode::ALL
             .into_iter()
@@ -348,7 +342,28 @@ fn subscription_cookie_state() -> SubscriptionCookieState {
 }
 
 fn desktop_settings(app: &App) -> DesktopSettingsState {
+    let alerts = &app.settings.background_alerts;
     DesktopSettingsState {
+        show_all_tools: app.settings.desktop.show_all_tools,
+        coach_alerts: app.settings.desktop.coach_alerts,
+        usage_alerts: alerts.enabled,
+        coach_example: crate::notifications::example(true),
+        usage_example: crate::notifications::example(false),
+        thresholds: copy::template(
+            &copy::copy().desktop.usage_thresholds,
+            &[
+                ("cost", alerts.min_cost_usd.to_string()),
+                (
+                    "tokens",
+                    crate::notifications::format_int(alerts.min_tokens()),
+                ),
+                (
+                    "calls",
+                    crate::notifications::format_int(alerts.min_calls()),
+                ),
+                ("minutes", alerts.cooldown_minutes.to_string()),
+            ],
+        ),
         open_at_login: app.settings.desktop.open_at_login,
         show_dock_or_taskbar_icon: app.settings.desktop.show_dock_or_taskbar_icon,
         plan_prices: tokenuse::ingest::LIMIT_SECTION_TOOLS
@@ -368,8 +383,28 @@ fn desktop_updates() -> DesktopUpdateState {
     }
 }
 
+fn tool_options() -> Vec<OptionItem> {
+    [
+        Tool::All,
+        Tool::ClaudeCode,
+        Tool::Cursor,
+        Tool::Codex,
+        Tool::Copilot,
+        Tool::Gemini,
+        Tool::MuseCode,
+    ]
+    .into_iter()
+    .map(|tool| OptionItem {
+        value: tool_id(tool),
+        label: tool.label(),
+    })
+    .collect()
+}
+
 pub(crate) fn tray_snapshot(app: &App) -> TraySnapshot {
     TraySnapshot {
+        tools: tool_options(),
+        sample: matches!(app.source, DataSource::Sample),
         version: env!("CARGO_PKG_VERSION"),
         copy: copy::copy(),
         status: app.status_text().map(str::to_string),

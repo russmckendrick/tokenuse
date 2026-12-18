@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { chartMotion } from './chartMotion.svelte';
+  import ParticleSky from './ParticleSky.svelte';
   import { ticks, bucketAt } from '../lib/chartMath';
-  import { landscape } from './landscape';
+  import { type ParticleField, landscape } from './landscape';
   import OverviewMotion from './OverviewMotion.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { Pause, Play, Waves } from '@lucide/svelte';
   import { view } from '../lib/flow.svelte';
   import type { CopyDeck } from '../types';
+  let sky = $state.raw<ParticleField>();
   let {
     values,
     labels,
@@ -22,13 +25,7 @@
     replayDay: () => void;
   } = $props();
   const reduced = new MediaQuery('(prefers-reduced-motion: reduce)');
-  const motionKey = 'tokenuse.overview.motion';
-  let motionPaused = $state(localStorage.getItem(motionKey)==='paused');
   let ready = $state(false);
-  function toggleMotion() {
-    motionPaused=!motionPaused;
-    localStorage.setItem(motionKey, motionPaused?'paused':'playing');
-  }
   let canvas: HTMLCanvasElement;
   let width = $state(0),
     height = $state(0);
@@ -46,10 +43,9 @@
   const axis = $derived(ticks(values.length, width - 65, 84));
   let badgeWidth = $state(0);
   $effect(() => {
-    points =
-      values.length && width && height
-        ? (landscape(canvas, values, width, height, light, view.bars) ?? [])
-        : [];
+    const result = landscape(canvas, values, width, height, light, view.bars);
+    points = result?.points ?? [];
+    sky = result?.skyParticles;
   });
   $effect(() => {
     if (!playing) return;
@@ -85,10 +81,11 @@
   }
 </script>
 <div class="landscape" bind:clientWidth={width} bind:clientHeight={height}>
+  {#if !ready && sky?.particles.length}<ParticleSky field={sky} paused={playing}/>{/if}
   <canvas bind:this={canvas} aria-hidden="true"></canvas>
   {#if point}
     {#if !view.bars && !reduced.current}
-      <OverviewMotion {width} {height} {light} {points} bind:ready paused={motionPaused || playing}/>
+      <OverviewMotion {width} {height} {light} {points} bind:ready paused={chartMotion.paused || playing}/>
     {/if}
     <button class="hit" onmousemove={move} onmouseleave={()=>{if(!playing) hover=-1;}}
       onblur={()=>{if(!playing) hover=-1;}} onkeydown={keys}
@@ -110,10 +107,10 @@
       {/if}
     {/each}
     <div class="replay">
-      {#if ready && !view.bars && !reduced.current}
-        {@const action=motionPaused?copy.desktop.landscape_resume:copy.desktop.landscape_pause}
-        <button class="motion" title={action} aria-label={action} onclick={toggleMotion}>
-          <Waves size={13}/>{#if motionPaused}<Play size={10}/>{:else}<Pause size={10}/>{/if}
+      {#if (ready || sky?.particles.length) && !view.bars && !reduced.current}
+        {@const action=chartMotion.paused?copy.desktop.landscape_resume:copy.desktop.landscape_pause}
+        <button class="motion" title={action} aria-label={action} onclick={chartMotion.toggle}>
+          <Waves size={13}/>{#if chartMotion.paused}<Play size={10}/>{:else}<Pause size={10}/>{/if}
         </button>
       {/if}
       <button onclick={() => {if(!playing) hover=0; playing=!playing}}>

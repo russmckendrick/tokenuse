@@ -1,12 +1,13 @@
 <script lang="ts" module>
   // Survives the round trip through the session view (the page remounts on
   // return), so tracing evidence lands back on the same finding.
-  let rememberedView: 'report' | 'findings' | 'output' | 'activity' = 'report';
+  let rememberedView: 'report' | 'recent' | 'findings' | 'output' | 'activity' = 'report';
   let rememberedFindingId = '';
 </script>
 
 <script lang="ts">
-  import { CalendarDays, ChevronRight, Code2, EyeOff, FileText, Search } from '@lucide/svelte';
+  import RecentCoach from '../views/RecentCoach.svelte';
+  import { Activity, CalendarDays, ChevronRight, Code2, EyeOff, FileText, Search } from '@lucide/svelte';
   import { api } from '../api';
   import QueryStatus from '../components/QueryStatus.svelte';
   let loadError = '';
@@ -35,6 +36,7 @@
   } from '../types';
 
   export let snapshot: DesktopSnapshot;
+  export let setAlert: (coach: boolean, enabled: boolean) => void;
   export let openSession: (key: string) => void;
 
   let coach: CoachData | null = null;
@@ -48,7 +50,7 @@
   let selectedSessionKey = '';
   let loadedSessionKey = '';
   let sessionDetail: SessionDetailView | null = null;
-  let coachView: 'report' | 'findings' | 'output' | 'activity' = rememberedView;
+  let coachView: 'report' | 'recent' | 'findings' | 'output' | 'activity' = rememberedView;
   let activityView: 'hours' | 'calendar' | 'projects' | 'trends' = 'hours';
   let findingFilter: 'all' | 'high' | 'medium' | 'low' = 'all';
   let selectedFindingId = rememberedFindingId;
@@ -371,6 +373,7 @@
   {:else}
     <div class="analysis-tabs" role="tablist" aria-label={coachCopy.tabs.label}>
       <button type="button" role="tab" aria-selected={coachView === 'report'} onclick={() => (coachView = 'report')}><FileText size={15} aria-hidden="true" /><span>{coachCopy.tabs.report}</span></button>
+      <button type="button" role="tab" aria-selected={coachView === 'recent'} onclick={() => (coachView = 'recent')}><Activity size={15}/>{copy.desktop.recent}{#if coach.recent.signals.length}<span class="mono">{coach.recent.signals.length}</span>{/if}</button>
       <button type="button" role="tab" aria-selected={coachView === 'findings'} onclick={() => (coachView = 'findings')}><Search size={15} aria-hidden="true" /><span>{coachCopy.tabs.findings}</span></button>
       <button type="button" role="tab" aria-selected={coachView === 'output'} onclick={() => (coachView = 'output')}><Code2 size={15} aria-hidden="true" /><span>{coachCopy.tabs.output}</span></button>
       <button type="button" role="tab" aria-selected={coachView === 'activity'} onclick={() => (coachView = 'activity')}><CalendarDays size={15} aria-hidden="true" /><span>{coachCopy.tabs.activity}</span></button>
@@ -378,6 +381,8 @@
 
     {#if coachView === 'report'}
     <CoachReport {coach} {copy} {openFinding} showFindings={()=>{findingFilter='all';coachView='findings'}}/>
+  {:else if coachView==='recent'}
+    <RecentCoach {setAlert} recent={coach.recent} {snapshot} {openSession}/>
   {:else if coachView==='findings'}
     <div class="analysis-head">
       <div class="analysis-switch" role="group" aria-label={coachCopy.findings.filter_label}>
@@ -690,9 +695,8 @@
   .finding-detail-section .finding-signal {
     color: var(--color-muted);
   }
-  .finding-next-move {
-    border-left: 2px solid var(--color-primary);
-    padding-left: 12px;
+  .finding-next-move h4 {
+    color: var(--color-primary);
   }
   .evidence-list,
   .setup-findings {

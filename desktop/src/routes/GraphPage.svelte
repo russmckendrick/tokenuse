@@ -503,7 +503,9 @@
   }
 
   .layer-controls button.active {
-    box-shadow: inset 2px 0 var(--color-primary);
+    color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    font-weight: 600;
   }
 
   .graph-search {
@@ -772,7 +774,6 @@
 
   .node-stats div:nth-child(odd) {
     padding-right: var(--space-md);
-    border-right: 1px solid var(--color-border-soft);
   }
 
   .node-stats div:nth-child(even) {

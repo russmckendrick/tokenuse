@@ -15,6 +15,7 @@
   } from '@lucide/svelte';
   import ProviderIcon from '../icons/ProviderIcon.svelte';
   import type { DesktopSnapshot } from '../types';
+  import { sidebarTools } from '../lib/toolIndex';
   import { groups, type Route, type RouteToolId } from '../lib/router.svelte';
 
   export let snapshot: DesktopSnapshot;
@@ -37,10 +38,7 @@
   let expanded = false;
   $: if (route.page === 'tools') expanded = true;
   $: copy = snapshot.copy;
-  $: counts = new Map(snapshot.usage.sections.map((s) => [s.tool, s.usage.calls]));
-  $: tools = snapshot.tools
-    .filter((t) => t.value !== 'all')
-    .sort((a, b) => (counts.get(b.label) ?? 0) - (counts.get(a.label) ?? 0) || a.label.localeCompare(b.label));
+  $: tools = sidebarTools(snapshot.tools, snapshot.usage.sections, snapshot.desktop_settings.show_all_tools);
 </script>
 
 <aside class="sidebar" class:collapsed aria-label={copy.desktop.nav_aria}>
@@ -57,7 +55,7 @@
               <svelte:component this={icons[page]} size={16} />
               {#if !collapsed}<span>{label}</span>{/if}
             </button>
-            {#if page === 'tools' && !collapsed}
+            {#if page === 'tools' && !collapsed && tools.length}
               <button class="disclose" title={copy.desktop.tools_toggle} aria-expanded={expanded}
                 onclick={() => expanded = !expanded}><ChevronDown size={14} /></button>
             {/if}
@@ -70,7 +68,7 @@
                 onclick={() => navigate({ page:'tools', tool:tool.value as RouteToolId })}>
                 <ProviderIcon kind="tool" id={tool.value} size={15}/>
                 {#if !collapsed}
-                  <span>{tool.label}</span><small class="mono">{(counts.get(tool.label) ?? 0).toLocaleString()}</small>
+                  <span>{tool.label}</span>
                 {/if}
               </button>
             {/each}
@@ -142,11 +140,6 @@
     font-size: 12px;
     min-height: 29px;
     gap: 7px;
-  }
-  small {
-    margin-left: auto;
-    color: var(--color-muted-2);
-    font-size: 10px;
   }
   .collapsed .group + .group {
     border-top: 1px solid var(--color-border-soft);

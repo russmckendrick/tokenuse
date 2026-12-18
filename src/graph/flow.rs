@@ -11,9 +11,57 @@ use crate::{
     },
     tools::ParsedCall,
 };
-use chrono::{DateTime, Datelike, Duration, Local, Months};
+use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// Daily estimates in display currency. Keep four complete weeks before
+/// today even at a month boundary so the forecast has a stable baseline.
+#[derive(Serialize)]
+pub struct Runway {
+    pub today: NaiveDate,
+    pub daily: Vec<f64>,
+    pub history: [f64; 28],
+    pub prefix: String,
+    pub decimals: u8,
+}
+
+pub(crate) fn runway(
+    calls: &[ParsedCall],
+    tool: Tool,
+    project: &ProjectFilter,
+    currency: &CurrencyFormatter,
+    now: DateTime<Local>,
+) -> Runway {
+    let (rate, prefix, decimals) = currency.display_units();
+    let today = now.date_naive();
+    let mut daily = vec![0.; today.day() as usize];
+    let mut history = [0.; 28];
+    for call in calls {
+        let Some(ts) = call.timestamp.filter(|t| *t <= now) else {
+            continue;
+        };
+        let date = ts.with_timezone(&Local).date_naive();
+        let age = (today - date).num_days();
+        if age > 30 || !matches_tool(call, tool) || !matches_project(call, project) {
+            continue;
+        }
+        let cost = call.cost_usd * rate;
+        if date.month() == today.month() {
+            daily[date.day0() as usize] += cost;
+        }
+        if (1..=28).contains(&age) {
+            history[28 - age as usize] += cost;
+        }
+    }
+    Runway {
+        today,
+        daily,
+        history,
+        prefix,
+        decimals,
+    }
+}
 
 #[derive(Serialize)]
 pub struct Flow {
@@ -190,8 +238,8 @@ pub struct DayReplay {
 
 /// Project just one local date on demand. Keep absolute minutes distinct
 /// across a clock change and omit idle minutes from playback.
-pub(crate) fn day_replay(
-    calls: &[ParsedCall],
+pub(crate) fn day_replay<'a>(
+    calls: impl IntoIterator<Item = &'a ParsedCall>,
     period: Period,
     tool: Tool,
     project: &ProjectFilter,
@@ -561,6 +609,32 @@ fn project_rows(
 mod tests {
     use super::*;
     use chrono::Utc;
+
+    #[test]
+    fn runway_keeps_complete_history_across_the_new_year() {
+        use chrono::TimeZone;
+        let now = Local
+            .with_ymd_and_hms(2026, 1, 2, 12, 0, 0)
+            .single()
+            .unwrap();
+        let mut calls = [0, 1, 2, 28, 29, -1, 0].map(|days| ParsedCall {
+            tool: "codex",
+            timestamp: Some((now - Duration::days(days)).to_utc()),
+            cost_usd: 1.5,
+            ..Default::default()
+        });
+        calls[6].tool = "gemini";
+        let result = runway(
+            &calls,
+            Tool::Codex,
+            &ProjectFilter::All,
+            &CurrencyFormatter::usd(),
+            now,
+        );
+        assert_eq!(result.daily, [1.5, 1.5]);
+        assert_eq!(result.history[0], 1.5);
+        assert_eq!(result.history.iter().sum::<f64>(), 4.5);
+    }
 
     #[test]
     fn replay_keeps_local_days_active_minutes_and_filters_separate() {

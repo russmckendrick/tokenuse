@@ -128,7 +128,7 @@
   .labels { background:var(--color-neutral); color:var(--color-muted); font:500 11px var(--font-ui) }
   .line span, strong, small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
   button { height:52px }
-  button.active { background:color-mix(in srgb,var(--ink) 9%,transparent); box-shadow:inset 2px 0 var(--ink) }
+  button.active { background:color-mix(in srgb,var(--ink) 9%,transparent); font-weight:600 }
   button:focus-visible { outline-color:var(--ink) }
   .identity { display:flex; align-items:center; gap:10px; padding-left:4px; color:var(--ink) }
   .identity > :global(svg) { flex:none }

@@ -25,6 +25,11 @@ tauri-plugin-single-instance = "2.4.4"
 thiserror = "2.0.20"
 tokenuse = { path = "../..", default-features = false }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.4"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSButton", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSPopover", "NSStatusItem", "NSStatusBarButton", "NSViewController", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry"] }
+
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = { version = "2.11.0", default-features = false, features = ["rustls-tls", "system-proxy"] }
 

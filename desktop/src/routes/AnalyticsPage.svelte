@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  const tabs = ['timeline', 'distribution', 'rankings', 'activity', 'commands', 'changes', 'simulator'] as const;
+  const tabs = ['timeline', 'distribution', 'rankings', 'activity', 'commands', 'changes', 'simulator', 'runway', 'parallel'] as const;
   type Tab = (typeof tabs)[number];
   let active = $state<Tab>('timeline');
   const views = $state<Record<Tab, number>>({
@@ -9,11 +9,15 @@
     activity: 0,
     commands: 0,
     changes: 0,
+    runway: 0,
+    parallel: 0,
     simulator: 0
   });
 </script>
 <script lang="ts">
-  import { Coins, Radio, History, Database, ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight, ArrowLeftRight, Calculator } from '@lucide/svelte';
+  import RunwayView from '../views/RunwayView.svelte';
+  import ParallelView from '../views/ParallelView.svelte';
+  import { Gauge, Layers, Coins, Radio, History, Database, ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowUpRight, ArrowLeftRight, Calculator } from '@lucide/svelte';
   import { api } from '../api';
   import ComparisonPanel from '../components/ComparisonPanel.svelte';
   import QueryStatus from '../components/QueryStatus.svelte';
@@ -39,7 +43,7 @@
     openModel: (id: string, name: string) => void;
   } = $props();
   const summaryIcons = [Coins, Radio, History, Database];
-  const icons = [ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowLeftRight, Calculator];
+  const icons = [ChartSpline, ChartPie, ChartBar, Activity, Terminal, ArrowLeftRight, Calculator, Gauge, Layers];
   const copy = $derived(snapshot.copy),
     d = $derived(copy.desktop),
     p = $derived(copy.panels);
@@ -50,6 +54,8 @@
     activity: [copy.categories.heading, p.top_sessions],
     commands: [p.core_tools, p.shell_commands, p.mcp_servers],
     changes: [],
+    runway: [],
+    parallel: [],
     simulator: []
   });
   const rankings: Partial<Record<Tab, Ranking[]>> = {
@@ -109,7 +115,11 @@
     <button aria-pressed={active===tab} onclick={()=>active=tab}><Icon size={15}/>{d[tab]}</button>
   {/each}
 </nav>
-{#if active === 'changes' || active === 'simulator'}
+{#if active === 'runway'}
+  {#key scope}<RunwayView {snapshot}/>{/key}
+{:else if active === 'parallel'}
+  {#key scope}<ParallelView {snapshot} {openSession}/>{/key}
+{:else if active === 'changes' || active === 'simulator'}
   {#key active}
     <ComparisonPanel {snapshot} {openSession} simulation={active === 'simulator'}/>
   {/key}
@@ -151,6 +161,9 @@
 {/if}
 
 <style>
+  .analysis-tabs { column-gap:clamp(10px,1.15vw,20px) }
+  @media(max-width:1390px) { .analysis-tabs button :global(svg) { display:none } }
+
   .analytics-summary { --tone:var(--color-primary) }
   .analytics-summary div:nth-child(2) { --tone:var(--color-cyan) }
   .analytics-summary div:nth-child(3) { --tone:var(--color-secondary) }

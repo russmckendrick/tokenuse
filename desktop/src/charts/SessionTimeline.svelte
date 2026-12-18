@@ -127,7 +127,7 @@
     column-gap: 10px;
     align-items: center;
     width: 100%;
-    border-left: 2px solid transparent;
+    border-left: 0;
     padding: 0 6px 0 4px;
   }
 
@@ -199,7 +199,7 @@
   }
 
   .session-row.selected {
-    border-left-color: var(--color-primary);
+    font-weight: 600;
     background: color-mix(in srgb, var(--color-primary) 8%, transparent);
   }
 
@@ -274,7 +274,6 @@
     height: 12px;
     min-width: 3px;
     border-radius: 2px;
-    box-shadow: inset 0 2px color-mix(in srgb, var(--color-surface) 40%, transparent), inset 0 -3px color-mix(in srgb, var(--color-on-surface) 16%, transparent);
     opacity: 0.88;
     transition: opacity var(--motion-fast) var(--ease-standard);
   }

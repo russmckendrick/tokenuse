@@ -1,6 +1,6 @@
 // An Overview-only adaptation of tokenuse.app's animated contour surface.
 // Each sample comes from the same screen coordinates used by the pin and
-// keyboard inspector. Only the folds below the data ridge move.
+// keyboard inspector. The sky and folds move independently of the ridge.
 import {
   AdditiveBlending, NormalBlending, BufferAttribute, BufferGeometry, DoubleSide,
   Mesh, OrthographicCamera, PlaneGeometry, Points, Scene, ShaderMaterial,
@@ -128,11 +128,15 @@ const dustVertex =
   uniform float density;
   varying vec4 tint;
   void main(){
-    float x=position.x, z=position.y, a=position.z*6.283185;
-    vec2 p=vec2(x+.002*sin(a+phase),heightAt(x,0.)-.34*z*z+.01+.008*cos(a+phase));
+    float x=position.x, a=position.z*6.283185;
+    float age=fract(position.y+phase*(.17+.21*position.z));
+    float wave=phase*1.6+a+x*14.;
+    float lift=age*(.6+.4*age)*(.17+.15*position.z);
+    vec2 p=vec2(x+.012*age*sin(wave),heightAt(x,0.)-.004-lift);
     gl_Position=vec4(2.*p.x-1.,1.-2.*p.y,.91,1.);
     gl_PointSize=max(1.,density*(2.+5.*position.z*position.z));
-    tint=vec4(tone(.55+.45*position.z),maskAt(p)*(.52+.38*sin(phase*2.+a))*(1.-.84*z));
+    float fade=smoothstep(0.,.09,age)*(1.-age);
+    tint=vec4(tone(.55+.45*position.z),maskAt(p)*(.72+.22*sin(wave*2.))*fade);
   }
 `;
 

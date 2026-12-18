@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { Copy, Database, Download, Eye, EyeOff, FolderOpen, RefreshCw, Stethoscope, Trash2 } from '@lucide/svelte';
+  import { arc, pie } from 'd3';
+  import ProviderIcon from '../icons/ProviderIcon.svelte';
+  import { toolColor } from '../charts/colors';
+  import CurrencyGlobe from '../components/CurrencyGlobe.svelte';
+  import NotificationPreview from '../components/NotificationPreview.svelte';
+  import { Wrench, HeartPulse, ChartNoAxesColumn, Power, Dock, Bell, Coins, Cable, Monitor, Search, ArrowUpRight, SlidersHorizontal, Wallet, Server, Copy, Database, Download, Eye, EyeOff, FolderOpen, RefreshCw, Stethoscope, Trash2 } from '@lucide/svelte';
   import { api } from '../api';
   import Badge from '../components/Badge.svelte';
   import { reveal } from '../motion';
@@ -24,6 +29,8 @@
   };
 
   export let snapshot: DesktopSnapshot;
+  export let setShowAllTools: (enabled: boolean) => void;
+  export let setAlert: (coach: boolean, enabled: boolean) => void;
   export let configAction: (row: ConfigRow) => void;
   export let chooseExportDir: () => void;
   export let refreshArchive: () => void;
@@ -57,9 +64,9 @@
     claude_subscription_limits: 'claude_limits'
   };
 
-  function rowsFor(group: keyof typeof GROUPS): ConfigRow[] {
+  function rowsFor(group: keyof typeof GROUPS, current: DesktopSnapshot): ConfigRow[] {
     const ids = GROUPS[group];
-    return snapshot.config_rows.filter((row) => ids.includes(row.id));
+    return current.config_rows.filter((row) => ids.includes(row.id));
   }
 
   function configuredPrefixesFor(id: string): string[] {
@@ -72,7 +79,7 @@
       case 'copilot_limits':
         return [v.quota_snapshot_found];
       case 'claude_statusline':
-        return ['Installed'];
+        return [v.statusline_installed_passthrough.split(' · ')[0]];
       default:
         return [];
     }
@@ -83,8 +90,8 @@
     return configuredPrefixesFor(row.id).some((prefix) => row.value.startsWith(prefix));
   }
 
-  function visibleToolRows(): ConfigRow[] {
-    const rows = rowsFor('tools');
+  function visibleToolRows(current: DesktopSnapshot): ConfigRow[] {
+    const rows = rowsFor('tools', current);
     return rows.filter((row) => {
       const counterpartId = COUNTERPARTS[row.id];
       if (!counterpartId) return true;
@@ -215,74 +222,145 @@
     const prefix = snapshot.copy.config.values.fallback_priced_models.split('{models}')[0].trim();
     return prefix.length > 0 && row.value.includes(prefix);
   }
+  let tab = 'money';
+  let query = '';
+  $: d = snapshot.copy.desktop;
+  $: panels = snapshot.copy.panels;
+  $: prefs = snapshot.desktop_settings;
+  $: total = prefs.plan_prices.reduce((sum, row) => sum + (row.price ?? 0), 0);
+  $: tabs = [
+    { id: 'money', label: d.money_plans, icon: Coins },
+    { id: 'tools', label: d.connections, icon: Cable },
+    { id: 'prefs', label: d.preferences, icon: SlidersHorizontal },
+    { id: 'data', label: panels.local_data, icon: Database },
+    { id: 'doctor', label: d.diagnostics, icon: Stethoscope }
+  ];
+  $: tools = visibleToolRows(snapshot);
+  $: money = rowsFor('money', snapshot);
+  $: term = query.trim().toLowerCase();
+  $: matches = (group: string, ...labels: string[]) =>
+    term ? labels.some(label => label.toLowerCase().includes(term)) : group === tab;
+  $: shown = {
+    money: matches('money', panels.money_and_data, d.money_plans, ...money.map(r=>r.name)),
+    tools: matches('tools', panels.tool_integrations, d.connections, ...tools.map(r=>r.name)),
+    plans: matches('money', panels.plan_value, d.plan_total, ...prefs.plan_prices.map(r=>r.label)),
+    data: matches('data', panels.local_data, snapshot.copy.tables.exports, snapshot.copy.status.sample_data, ...rowsFor('data',snapshot).map(r=>r.name)),
+    mcp: matches('tools', panels.mcp_server, snapshot.copy.mcp.port_label, snapshot.copy.mcp.token_label),
+    doctor: matches('doctor', snapshot.copy.doctor.panel_title, d.diagnostics),
+    alerts: matches('prefs', d.notifications, d.coach_alerts, d.usage_alerts, d.alert_preview, d.send_test),
+    desktop: matches('prefs', panels.desktop, d.preferences, d.open_at_login, d.dock_taskbar_icon, d.show_all_tools, d.show_all_tools_hint),
+    updates: snapshot.desktop_updates.supported && matches('prefs', snapshot.copy.updates.title)
+  };
+  $: connected = tools.filter(isRowConfigured).length;
+  $: alerts = Number(prefs.coach_alerts)+Number(prefs.usage_alerts);
+  $: currencyRow = money.find(row=>row.id==='currency_override');
+  $: shares = pie<number>().sort(null)(prefs.plan_prices.map(row=>row.price ?? 0));
+  const sector = arc().innerRadius(72).outerRadius(96).padAngle(.018).cornerRadius(2);
+  const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
+  const percent = new Intl.NumberFormat(undefined, {style:'percent', maximumFractionDigits:1});
+  let focusedPlan = -1;
+  let hoveredPlan = -1;
+  $: activePlan = hoveredPlan < 0 ? focusedPlan : hoveredPlan;
+  function choose(id: string) {
+    query = '';
+    tab = id;
+    hoveredPlan = focusedPlan = -1;
+    mcpToken = null;
+  }
 </script>
 
-<section class="page config-page" use:reveal={{ y: 5 }}>
-  <section class="config-grid">
-    {#if rowsFor('money').length}
-      <Panel title={snapshot.copy.panels.money_and_data} tone="cyan">
-        <div class="config-rows">
-          {#each rowsFor('money') as row}
-            <div class="config-row">
+<section class="settings" use:reveal={{ y: 5 }}>
+  <nav class="analysis-tabs" aria-label={d.config}>
+    {#each tabs as item}
+      <button aria-pressed={!term && tab===item.id} onclick={()=>choose(item.id)}>
+        <svelte:component this={item.icon} size={15}/>{item.label}
+      </button>
+    {/each}
+    <label class="finder"><Search size={14}/><input type="search" aria-label={d.settings_search}
+      placeholder={d.settings_search} bind:value={query} oninput={()=>mcpToken=null}/></label>
+  </nav>
+  {#if term && !Object.values(shown).some(Boolean)}
+    <p class="plan-hint">{d.settings_empty}</p>
+  {/if}
+  <section class="sections">
+    {#if shown.money && currencyRow}
+      <div class="currency">
+        <CurrencyGlobe/>
+        <div>
+          <small>{currencyRow.name}</small>
+          <strong class="mono">{snapshot.currency}</strong>
+          <span class="mono">{currencyRow.value.startsWith(snapshot.currency+' · ')
+            ? currencyRow.value.slice(snapshot.currency.length+3) : currencyRow.value}</span>
+        </div>
+        <button class="row-action" onclick={()=>currencyRow && configAction(currencyRow)}>{currencyRow.action}</button>
+      </div>
+    {/if}
+    {#each [money.filter(row=>row!==currencyRow),tools] as group,i}
+      {#if (i?shown.tools:shown.money) && group.length}
+        <Panel title={i ? panels.tool_integrations : panels.money_and_data}>
+          <svelte:fragment slot="title-icon">{#if i}<Cable size={17}/><small class="state">{d.integrations_ready} · {connected} / {tools.length}</small>{:else}<Coins size={16}/>{/if}</svelte:fragment>
+          {#each group as row}
+            <div class="config-row" class:integration={!!i}>
               <div class="config-row-title">
+                {#if i}<ProviderIcon kind="tool" id={row.id.startsWith('claude')?'claude-code':row.id.split('_')[0]}/>{/if}
                 <strong>{row.name}</strong>
               </div>
               <div class="config-row-value">
-                <div class:value-warn={rowWarns(row)}>{row.value}</div>
+                <div class:value-warn={rowWarns(row)} class:connected={i && isRowConfigured(row)}>{row.value}</div>
                 {#if row.links.length}
                   <div class="row-links">
                     {#each row.links as link}
-                      <a href={link.url} target="_blank" rel="noreferrer">{link.label}</a>
+                      <a href={link.url} target="_blank" rel="noreferrer">{link.label} <ArrowUpRight size={11}/></a>
                     {/each}
                   </div>
                 {/if}
               </div>
-              <div class="config-row-action">
-                <button class="row-action" type="button" onclick={() => configAction(row)}>
-                  {row.action}
-                </button>
-              </div>
+              <button class="row-action" type="button" onclick={()=>configAction(row)}>{row.action}</button>
             </div>
           {/each}
-        </div>
-      </Panel>
-    {/if}
+        </Panel>
+      {/if}
+    {/each}
 
-    {#if visibleToolRows().length}
-      <Panel title={snapshot.copy.panels.tool_integrations} tone="orange">
-        <div class="config-rows">
-          {#each visibleToolRows() as row}
-            <div class="config-row">
-              <div class="config-row-title">
-                <strong>{row.name}</strong>
-              </div>
-              <div class="config-row-value">
-                <div>{row.value}</div>
-                {#if row.links.length}
-                  <div class="row-links">
-                    {#each row.links as link}
-                      <a href={link.url} target="_blank" rel="noreferrer">{link.label}</a>
-                    {/each}
-                  </div>
-                {/if}
-              </div>
-              <div class="config-row-action">
-                <button class="row-action" type="button" onclick={() => configAction(row)}>
-                  {row.action}
-                </button>
-              </div>
-            </div>
-          {/each}
-        </div>
-      </Panel>
-    {/if}
-
+    {#if shown.plans}
     <Panel title={snapshot.copy.panels.plan_value} tone="orange">
-      <p class="plan-hint">{snapshot.copy.desktop.plan_prices_hint}</p>
-      <div class="plan-price-rows">
-        {#each snapshot.desktop_settings.plan_prices as row (row.id)}
-          <label class="plan-price-row">
-            <span>{row.label}</span>
+      <Wallet slot="title-icon" size={16}/>
+      <div class="plans">
+        <div class="breakdown">
+          {#if total}
+            <svg viewBox="-110 -110 220 220" aria-hidden="true">
+              <defs>
+                <radialGradient id="plan-grooves" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="96">
+                  {#each [72,76,80,84,88,92] as r}
+                    <stop offset={r/96} stop-color="var(--color-surface)" stop-opacity=".68"/>
+                    <stop offset={(r+1)/96} stop-color="var(--color-surface)" stop-opacity=".05"/>
+                  {/each}
+                </radialGradient>
+              </defs>
+              <circle r="102" fill="none" stroke="var(--color-muted-2)" stroke-width="4" pathLength="100" stroke-dasharray=".12 .88"/>
+              {#each shares as slice,i}
+                {#if slice.value}
+                  {@const path=sector({...slice,innerRadius:72,outerRadius:96})}
+                  <path d={path} fill={toolColor(prefs.plan_prices[i].id,i)}
+                    opacity={activePlan<0 || activePlan===i ? 1 : .32}/>
+                  <path d={path} fill="url(#plan-grooves)"/>
+                {/if}
+              {/each}
+            </svg>
+          {/if}
+          <div>
+            <small>{d.plan_total}</small>
+            <strong class="mono">{dollars.format(total)}</strong>
+          </div>
+        </div>
+        <div>
+        <p class="plan-hint">{snapshot.copy.desktop.plan_prices_hint}</p>
+        <div class="plan-price-rows">
+        {#each snapshot.desktop_settings.plan_prices as row,i (row.id)}
+          <label class="plan-price-row priced" style:--tone={toolColor(row.id,i)}
+            onpointerenter={()=>hoveredPlan=i} onpointerleave={()=>hoveredPlan=-1}>
+            <span><ProviderIcon kind="tool" id={row.id}/>{row.label}</span>
+            <small class="share mono">{row.price && total ? percent.format(row.price/total) : ''}</small>
             <input
               type="number"
               min="0"
@@ -290,14 +368,20 @@
               inputmode="decimal"
               placeholder={snapshot.copy.desktop.plan_price_placeholder}
               value={row.price ?? ''}
+              onfocus={()=>focusedPlan=i} onblur={()=>focusedPlan=-1}
               onchange={(event) => setPlanPriceFromEvent(row.id, event)}
             />
           </label>
         {/each}
+        </div>
+        </div>
       </div>
     </Panel>
 
+    {/if}
+    {#if shown.data}
     <Panel title={snapshot.copy.panels.local_data} tone="green">
+      <Database slot="title-icon" size={16}/>
       <div class="toggle-list">
         <label class="toggle-row">
           <span>
@@ -321,7 +405,7 @@
       <div class="button-row">
         <button type="button" onclick={refreshArchive}><Database size={15} /> {snapshot.copy.actions.refresh}</button>
         <button type="button" onclick={chooseExportDir}><FolderOpen size={15} /> {snapshot.copy.actions.folder}</button>
-        {#each rowsFor('data') as row}
+        {#each rowsFor('data',snapshot) as row}
           <button class="row-action danger" type="button" onclick={() => configAction(row)}>
             <Trash2 size={14} /> {row.action}
           </button>
@@ -329,7 +413,10 @@
       </div>
     </Panel>
 
+    {/if}
+    {#if shown.mcp}
     <Panel title={snapshot.copy.panels.mcp_server} tone="magenta">
+      <Server slot="title-icon" size={16}/>
       <p class="plan-hint">{snapshot.copy.mcp.http_hint}</p>
       <div class="toggle-list">
         <label class="toggle-row">
@@ -396,7 +483,10 @@
       </div>
     </Panel>
 
+    {/if}
+    {#if shown.doctor}
     <Panel title={snapshot.copy.doctor.panel_title} tone="blue">
+      <Stethoscope slot="title-icon" size={16}/>
       <div class="update-panel">
         <div class="doctor-head">
           <div class="update-summary doctor-summary">
@@ -454,9 +544,44 @@
       {/if}
     </Panel>
 
+    {/if}
+    {#if shown.alerts || shown.desktop}
+    <div class="preferences" class:with-preview={shown.alerts}>
+    <div>
+    {#if shown.alerts}
+      <Panel title={d.notifications}>
+        <svelte:fragment slot="title-icon"><Bell size={17}/><small class="state">{d.enabled} · {alerts} / 2</small></svelte:fragment>
+        {#each [true,false] as coach}
+          <label class="toggle-row setting">
+            {#if coach}<HeartPulse size={19}/>{:else}<ChartNoAxesColumn size={19}/>{/if}
+            <span>
+              <strong>{coach ? d.coach_alerts : d.usage_alerts}</strong>
+              <small>{coach ? d.coach_hint : d.usage_hint}</small>
+              {#if !coach}<small class="mono">{prefs.thresholds}</small>{/if}
+            </span>
+            <input type="checkbox" role="switch" checked={coach ? prefs.coach_alerts : prefs.usage_alerts}
+              onchange={event=>setAlert(coach,event.currentTarget.checked)}/>
+            <i aria-hidden="true"></i>
+          </label>
+        {/each}
+      </Panel>
+    {/if}
+    {#if shown.desktop}
     <Panel title={snapshot.copy.panels.desktop} tone="orange">
+      <Monitor slot="title-icon" size={16}/>
       <div class="toggle-list">
-        <label class="toggle-row">
+        <label class="toggle-row setting">
+          <Wrench size={19}/>
+          <span>
+            <strong>{d.show_all_tools}</strong>
+            <small>{d.show_all_tools_hint}</small>
+          </span>
+          <input type="checkbox" role="switch" checked={prefs.show_all_tools}
+            onchange={event=>setShowAllTools(event.currentTarget.checked)}/>
+          <i aria-hidden="true"></i>
+        </label>
+        <label class="toggle-row setting">
+          <Power size={19}/>
           <span>
             <strong>{snapshot.copy.desktop.open_at_login}</strong>
             <small>{snapshot.desktop_settings.open_at_login ? snapshot.copy.desktop.enabled : snapshot.copy.desktop.disabled}</small>
@@ -469,7 +594,8 @@
           />
           <i aria-hidden="true"></i>
         </label>
-        <label class="toggle-row">
+        <label class="toggle-row setting">
+          <Dock size={19}/>
           <span>
             <strong>{snapshot.copy.desktop.dock_taskbar_icon}</strong>
             <small>{snapshot.desktop_settings.show_dock_or_taskbar_icon ? snapshot.copy.desktop.shown : snapshot.copy.desktop.hidden}</small>
@@ -485,7 +611,14 @@
       </div>
     </Panel>
 
-    {#if snapshot.desktop_updates.supported}
+    {/if}
+    </div>
+    {#if shown.alerts}
+      <NotificationPreview {snapshot}/>
+    {/if}
+    </div>
+    {/if}
+    {#if shown.updates}
       <Panel title={snapshot.copy.updates.title} tone="magenta">
         <div class="update-panel">
           <div class="update-summary">
@@ -512,6 +645,76 @@
 </section>
 
 <style>
+  .preferences { max-width:1160px; width:100%; margin-inline:auto }
+  .with-preview { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,40%); gap:clamp(24px,5cqw,72px) }
+  .preferences > div { display:grid; gap:26px; grid-template-columns:minmax(0,1fr); align-content:start }
+  .preferences .setting { grid-template-columns:22px minmax(0,1fr) 46px; padding-block:20px; gap:14px }
+  .setting > :global(svg) { color:var(--color-muted) }
+  .setting:has(input:checked) > :global(svg) { color:var(--color-primary) }
+  .setting span { gap:5px }
+  .setting strong { font-size:14px; font-weight:560 }
+  .setting small.mono { color:var(--color-on-surface); font-size:11px }
+  @container(max-width:740px) { .with-preview { grid-template-columns:1fr } }
+  .settings { min-width:0; container-type:inline-size }
+  .analysis-tabs { position:sticky; top:-20px; z-index:2; background:var(--color-surface); padding-block:5px 0; margin-bottom:18px }
+  .finder { margin-left:auto; display:flex; align-items:center; gap:7px; color:var(--color-muted); border:1px solid var(--color-border); border-radius:3px; padding:5px 9px; margin-block:5px }
+  .finder:focus-within { border-color:var(--color-primary) }
+  .finder input { background:none; border:0; outline:none; color:inherit; width:150px; padding:0; font-size:12px }
+  .currency,.plans { display:grid; grid-template-columns:clamp(178px,25cqw,300px) minmax(0,1fr); gap:clamp(18px,3cqw,44px); align-items:center }
+  .currency { grid-template-columns:clamp(178px,25cqw,300px) minmax(0,max-content) auto; padding-right:12px }
+  .currency button { justify-self:start }
+  .currency small,.breakdown small { color:var(--color-muted); font-size:12px }
+  .currency strong { display:block; font-size:clamp(40px,5cqw,64px); line-height:1.15; font-weight:530; letter-spacing:-.07em }
+  .currency span { overflow-wrap:anywhere; font-size:13px; color:var(--color-primary); user-select:text }
+  .breakdown { display:grid; place-items:center; text-align:center; min-width:0; container-type:inline-size }
+  .breakdown svg,.breakdown div { grid-area:1/1 }
+  .breakdown svg { width:100%; max-width:255px }
+  .breakdown div { width:min(63%,162px); overflow-wrap:anywhere }
+  .breakdown strong { display:block; font-size:clamp(16px,10cqw,28px); font-weight:550; letter-spacing:-.06em; margin-top:5px }
+  .breakdown path { transition:opacity var(--motion-fast) var(--ease-standard) }
+  .sections { display:grid; gap:24px; grid-template-columns:minmax(0,1fr) }
+  .sections :global(.panel) { border:0; background:none }
+  .sections :global(.panel h2) { border:0; padding:0 12px; font-size:16px; font-weight:570; letter-spacing:-.025em }
+  .sections :global(h2 svg) { color:var(--color-primary) }
+  .state { order:2; margin-left:auto; font-weight:450; color:var(--color-muted); font-size:12px }
+  .plan-price-row input { text-align:right }
+  .plan-price-row input:focus-visible { outline:2px solid var(--color-secondary); outline-offset:1px }
+  .sections :global(.panel-body) { padding:0; overflow:visible; scrollbar-gutter:auto }
+  .sections .toggle-row { cursor:pointer; padding-block:16px }
+  .sections .toggle-row small { font-size:12px }
+  .sections .toggle-row input { cursor:pointer }
+  .sections .toggle-row input:checked+i { background:var(--color-primary) }
+  .sections .toggle-row input:checked+i::after { background:var(--color-surface) }
+  .sections .row-action:not(.danger) { color:var(--color-on-surface) }
+  .sections .row-action:hover { color:var(--color-primary) }
+  .integration { grid-template-columns:minmax(0,1fr) auto; gap:3px 14px; padding-block:13px }
+  .integration .config-row-value { grid-column:1; padding-left:25px }
+  .integration button { grid-column:2; grid-row:1/3 }
+  .config-row-title, .plan-price-row span { display:flex; gap:9px; align-items:center }
+  .config-row-value,.config-facts strong,.toggle-row small { white-space:normal; overflow-wrap:anywhere; user-select:text; line-height:1.55 }
+  .config-row:hover,.plan-price-row:hover,.toggle-row:hover { background:var(--color-neutral-hover) }
+  .connected::before { content:""; display:inline-block; background:var(--color-tertiary); width:6px; height:6px; margin-right:7px; border-radius:50%; vertical-align:2px }
+  .row-links { display:flex; gap:12px; flex-wrap:wrap }
+  .row-links a { display:inline-flex; align-items:center; gap:3px }
+  .sections .plan-hint { padding:10px 12px; line-height:1.55 }
+  .plan-price-row.priced { grid-template-columns:minmax(110px,1fr) auto 135px }
+  .share { font-size:12px; color:var(--tone); margin-right:6px }
+  @container (max-width:840px) {
+    .analysis-tabs { column-gap:12px }
+    .analysis-tabs button :global(svg) { display:none }
+    .finder input { width:115px }
+    .config-row { grid-template-columns:minmax(0,1fr) auto; gap:4px 10px }
+    .config-row-value { grid-column:1 }
+    .config-row button { grid-column:2; grid-row:1/3 }
+  }
+  @container (max-width:720px) {
+    .plans { grid-template-columns:1fr }
+    .breakdown svg { max-width:210px }
+    .finder { margin-left:0; flex:1 }
+    .finder input { width:100% }
+
+  }
+
   .sample-data-label {
     text-transform: capitalize;
   }
@@ -546,6 +749,7 @@
 
   .doctor-row-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-lg);
   }
@@ -561,7 +765,7 @@
     margin-left: auto;
     font-size: 11px;
     color: var(--color-muted);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .doctor-detail {
@@ -607,9 +811,8 @@
   .doctor-path {
     font-size: 11px;
     color: var(--color-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    user-select: text;
   }
 
   .value-warn {

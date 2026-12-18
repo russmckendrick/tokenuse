@@ -10,7 +10,8 @@
   export let closeModal: () => void;
   export let toggleTheme: () => void;
   export let light: boolean;
-  export let openModal: (kind: 'shortcuts' | 'quick' | 'report' | 'session') => void;
+  export let openQuickView: () => void;
+  export let openModal: (kind: 'shortcuts' | 'report' | 'session') => void;
   let query = '';
   let selected = 0;
   let input: HTMLInputElement;
@@ -37,7 +38,7 @@
     ...(['quick', 'shortcuts', 'report', 'session'] as const).map((kind, i) => ({
       label: [d.quick, d.shortcuts, d.export_report, snapshot.copy.actions.open_session_picker][i],
       group: d.navigation,
-      run: () => openModal(kind)
+      run: () => kind === 'quick' ? openQuickView() : openModal(kind)
     })),
     { label: light ? d.dark : d.light, group: d.config, run: toggleTheme },
     ...snapshot.tools

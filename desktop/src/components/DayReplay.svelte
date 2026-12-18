@@ -229,7 +229,7 @@
   .clock strong { font-size:clamp(29px,3.1vw,50px); letter-spacing:-.065em; line-height:1.1; font-weight:600; }
   small,p { font-size:12px; color:var(--color-muted); }
   .clock small { display:block; margin-top:4px; font-size:11px; }
-  .metric { min-width:0; border-left:1px solid var(--color-border-soft); padding-inline:clamp(12px,1.7vw,36px); display:grid; grid-template-columns:minmax(0,1fr); gap:3px; }
+  .metric { min-width:0; padding-inline:clamp(12px,1.7vw,36px); display:grid; grid-template-columns:minmax(0,1fr); gap:3px; }
   .metric:last-child { padding-right:0; }
   .metric small { gap:6px; }
   .metric :global(svg), .metric span b { color:var(--tone); }
@@ -254,7 +254,7 @@
   .columns span:nth-child(3) { display: flex; gap: 7px; align-items: center; }
   .columns span:nth-child(n+5) { text-align: right; }
   .columns:disabled { opacity: 1; }
-  .active { background: var(--color-rank-fill); box-shadow: inset 2px 0 var(--color-primary); }
+  .active { background: var(--color-rank-fill); font-weight: 600; }
   .active span:first-child { color: var(--color-primary); }
   .columns:enabled:hover { background: var(--color-neutral-hover); }
   .headings { color: var(--color-muted); background: var(--color-neutral); font-size: 11px; }

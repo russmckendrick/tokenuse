@@ -28,6 +28,12 @@ User think-time between turns is `think_gap_ms` (next turn start − next turn l
 
 Archive v5 adds interaction, token, and timestamp provenance. Coach accepts only `timestamp_quality == exact` for timing-sensitive analysis: flow, think gaps, slow response, pace, late-night/weekend work, speed-accept, activity blocks/calendar, weekly score buckets, and language-over-time. Grok Build store/tracking/transcript session or file timestamps remain available to normal period attribution and call listings, but never create artificial Coach timing. Pre-v5 non-Grok Build timestamped rows migrate as exact.
 
+## Recent coaching
+
+`src/coach/recent.rs` selects six hours of exact, interactive calls from the calendar scope. Each three-hour window groups its own calls into turns. The boundary belongs to the newer window and its final bin includes the current instant. The 12 bins count turn starts. Only the newer window runs the recent rule subset. It respects prompt ignores, tool signal gates and the existing thresholds for runaway loops, cancellations, repeated prompts, slow responses, speed accept, cache starvation and retries. Cancellations also require at least three interruptions. The most recent linked example among those retained by each rule supplies an optional session link. These results do not alter the period grade.
+
+For opted-in desktop alerts the app compares the incoming and previous live archives at the same instant, without visible filters. It chooses one newly triggered rule, favouring high severity and recent evidence. It skips initial baselines, manual refreshes and the hour following a queued suggestion. Rules first seen during cooldown are not replayed. Only numeric template fields and static advice enter the native notification.
+
 ## Practice scores (`src/coach/score.rs`)
 
 - Severity penalties: high = 12, medium = 7, low = 3, applied once per **triggered** rule — occurrence counts do not move the score.

@@ -45,7 +45,7 @@
     ToolId
   } from './types';
 
-  type ModalKind = 'jump' | 'shortcuts' | 'quick' | 'project' | 'session' | 'currency' | 'report' | 'subscription_cookie' | null;
+  type ModalKind = 'jump' | 'shortcuts' | 'project' | 'session' | 'currency' | 'report' | 'subscription_cookie' | null;
   type SubscriptionProvider = 'claude' | 'codex';
   type DesktopUpdateUiState = {
     checking: boolean;
@@ -328,6 +328,11 @@
   // change, so a title derived there went stale on tool-to-tool navigation
   // (Claude Code -> Codex kept "Claude Code"). Template expressions track
   // rune reads, so the header calls pageTitle() directly.
+
+  function openQuickView() {
+    closeModal();
+    void api.toggleQuickView().catch(err => showStatusToast(String(err), 'error'));
+  }
 
   function openModal(kind: Exclude<ModalKind, null>) {
     modal = kind;
@@ -688,6 +693,10 @@
       await commit(() => api.setPeriod(requested));
       if (pendingPeriod === requested) pendingPeriod = null;
     }
+  }
+
+  function setAlert(coach: boolean, enabled: boolean) {
+    void commit(() => api.setAlertEnabled(coach, enabled));
   }
 
   function setOpenAtLoginFromEvent(event: Event) {
@@ -1178,7 +1187,7 @@
               {/await}
               {/key}
             {:else if router.route.page === 'coach'}
-              <CoachPage bind:this={coachPage} {snapshot} {openSession} {openProject} />
+              <CoachPage {setAlert} bind:this={coachPage} {snapshot} {openSession} {openProject} />
             {:else if router.route.page === 'scrollback'}
               <ScrollbackPage bind:this={scrollbackPage} {snapshot} {openSession} />
             {:else if router.route.page === 'tools'}
@@ -1205,6 +1214,8 @@
                 checkDesktopUpdate={() => void checkDesktopUpdate()}
                 installDesktopUpdate={() => void installDesktopUpdate()}
                 toggleSampleData={() => void commit(() => api.toggleDataSource())}
+                {setAlert}
+                setShowAllTools={enabled => void commit(() => api.setShowAllTools(enabled))}
                 {setOpenAtLoginFromEvent}
                 {setShowDockOrTaskbarIconFromEvent}
                 {setPlanPriceFromEvent}
@@ -1227,7 +1238,7 @@
     </div>
       <StatusBar
         shortcuts={() => openModal('shortcuts')}
-        quick={() => openModal('quick')}
+        quick={openQuickView}
         copy={snapshot.copy}
         source={snapshot.source}
         currency={snapshot.currency}
@@ -1256,9 +1267,6 @@
   {#if modal}
     <div class="scrim" role="presentation" use:fadeIn>
       <button class="backdrop" type="button" aria-label={snapshot.copy.actions.close_dialog} onclick={closeModal}></button>
-      {#if modal === 'quick'}
-        <div class="quick-dialog" role="dialog" aria-modal="true" tabindex="-1"><TrayPopover dismiss={closeModal} /></div>
-      {:else}
       <section class="modal" role="dialog" aria-modal="true" tabindex="-1" use:reveal={{ y: 8 }}>
         <div class="modal-head">
           <div class="modal-title">
@@ -1275,7 +1283,7 @@
         </div>
 
         {#if modal === 'jump'}
-          <Jump {snapshot} {navigate} {openModelPage} {openProjectPage} {openModal} {closeModal} {toggleTheme} {light}/>
+          <Jump {snapshot} {openQuickView} {navigate} {openModelPage} {openProjectPage} {openModal} {closeModal} {toggleTheme} {light}/>
         {:else if modal === 'shortcuts'}
           <div class="shortcuts">
             {#each [...(snapshot.copy.keymap.footers.desktop ?? []).map(h => [h.keys,h.label]),
@@ -1465,7 +1473,6 @@
           <button class="primary-command" type="button" disabled={!reportProjects.length || busy} onclick={runReport}><Download size={16} /> {snapshot.copy.actions.export}</button>
         {/if}
       </section>
-      {/if}
     </div>
   {/if}
 

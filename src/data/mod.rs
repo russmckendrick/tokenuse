@@ -51,6 +51,8 @@ pub struct LimitsData {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ToolLimitSection {
+    /// Any recorded calls across the archive, or a visible quota window.
+    pub has_data: bool,
     pub tool: &'static str,
     pub limits: Vec<LimitMetric>,
     pub usage: RecentUsageMetric,
@@ -283,6 +285,7 @@ pub struct AnalyticsData {
 /// ids carried here.
 #[derive(Debug, Clone, Serialize)]
 pub struct CoachData {
+    pub recent: crate::coach::recent::Recent,
     /// Local Mondays corresponding to practice trends, oldest first.
     pub trend_weeks: Vec<String>,
     pub overall: CoachOverall,
@@ -1297,6 +1300,7 @@ impl From<WireLimitsData> for LimitsData {
 impl From<WireToolLimitSection> for ToolLimitSection {
     fn from(wire: WireToolLimitSection) -> Self {
         Self {
+            has_data: wire.usage.calls > 0 || !wire.models.is_empty() || !wire.limits.is_empty(),
             tool: leak(wire.tool),
             limits: wire.limits.into_iter().map(Into::into).collect(),
             usage: wire.usage.into(),
@@ -2573,6 +2577,7 @@ fn leak(s: String) -> &'static str {
 /// deterministic demo content without touching real archives.
 pub fn coach_sample(period: Period) -> CoachData {
     CoachData {
+        recent: crate::coach::recent::sample(),
         trend_weeks: Vec::new(),
         // Rules-weighted mean of the group scores below: 2356/27 -> 87.
         overall: CoachOverall {

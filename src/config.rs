@@ -140,6 +140,10 @@ impl Default for UserConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DesktopConfig {
     #[serde(default)]
+    pub coach_alerts: bool,
+    #[serde(default)]
+    pub show_all_tools: bool,
+    #[serde(default)]
     pub open_at_login: bool,
     #[serde(default = "default_show_dock_or_taskbar_icon")]
     pub show_dock_or_taskbar_icon: bool,
@@ -148,6 +152,8 @@ pub struct DesktopConfig {
 impl Default for DesktopConfig {
     fn default() -> Self {
         Self {
+            coach_alerts: false,
+            show_all_tools: false,
             open_at_login: false,
             show_dock_or_taskbar_icon: default_show_dock_or_taskbar_icon(),
         }
@@ -382,6 +388,8 @@ mod tests {
         let config = UserConfig::default();
 
         assert!(config.background_alerts.enabled);
+        assert!(!config.desktop.coach_alerts);
+        assert!(!config.desktop.show_all_tools);
         assert!(!config.desktop.open_at_login);
         assert!(config.desktop.show_dock_or_taskbar_icon);
         assert_eq!(
@@ -479,6 +487,7 @@ mod tests {
         let config = UserConfig::load(&paths).unwrap();
 
         assert_eq!(config.currency, "GBP");
+        assert!(!config.desktop.show_all_tools);
         assert!(!config.desktop.open_at_login);
         assert!(config.desktop.show_dock_or_taskbar_icon);
         assert!(!config.background_alerts.enabled);
@@ -508,6 +517,12 @@ mod tests {
 
         let config = UserConfig::load(&paths).unwrap();
 
+        assert!(!config.desktop.show_all_tools);
+        let mut config = config;
+        config.desktop.show_all_tools = true;
+        config.save(&paths).unwrap();
+        let config = UserConfig::load(&paths).unwrap();
+        assert!(config.desktop.show_all_tools);
         assert!(config.desktop.open_at_login);
         assert!(!config.desktop.show_dock_or_taskbar_icon);
 

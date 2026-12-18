@@ -140,7 +140,7 @@
   .gridline { position:absolute; width:100%; height:1px; background:var(--chart-grid) }
   .step { flex:1; height:100%; position:relative; min-height:0 }
   .step:hover, .step:focus-visible { background:color-mix(in srgb,var(--ink) 6%,transparent) }
-  .bar { position:absolute; left:15%; width:70%; min-height:2px; background:linear-gradient(170deg,var(--ink),color-mix(in srgb,var(--ink) 55%,transparent)); border-top:2px solid var(--ink) }
+  .bar { position:absolute; left:15%; width:70%; min-height:2px; background:linear-gradient(170deg,var(--ink),color-mix(in srgb,var(--ink) 55%,transparent)) }
   .total .bar {
     background:repeating-linear-gradient(-55deg,transparent 0 4px,color-mix(in srgb,var(--ink) 14%,transparent) 4px 5px),
       linear-gradient(var(--ink),color-mix(in srgb,var(--ink) 12%,transparent));

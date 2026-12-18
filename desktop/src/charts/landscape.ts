@@ -26,7 +26,7 @@ export function landscape(
   plot?: { ramp: Ramp; maximum: number }
 ) {
   const c = canvas.getContext('2d');
-  if (!c || !W || !H || !values.length) return;
+  if (!c || !W || !H) return;
   const scale = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(W * scale);
   canvas.height = Math.round(H * scale);
@@ -84,7 +84,7 @@ export function landscape(
       c.fillStyle = color(palette[light ? 1 : 0]);
       c.fillRect(x - width / 2, y, width, Math.min(1.5, base - y));
     }
-    return points;
+    return { points };
   }
   const sin = Math.sin,
     cos = Math.cos,
@@ -170,15 +170,7 @@ export function landscape(
     }
     c.restore();
   }
-  let seed = 188;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < W * (plot ? 0.47 : 0.75); i++) {
-    const x = random() * W,
-      dy = random() ** 2 * (plot ? H * 0.3 : 95);
-    if (plot && profile(x, 0) >= base - 1) continue;
-    c.fillStyle = color(palette[1], random() * 0.52 * (1 - dy / 100));
-    c.fillRect(x, profile(x, 0) - dy, 0.6 + random(), 0.6 + random());
-  }
+  const skyParticles = particleField(W, H, base, x => profile(x, 0), color(palette[1]));
   // At subpixel spacing, spend the available resolution on the outer
   // silhouette. Keep the work for decorative lines bounded on long histories.
   const rows = plot ? Math.max(1, Math.min(56, Math.round(H / 4), Math.floor(52000 / N))) : 76;
@@ -216,11 +208,58 @@ export function landscape(
     c.lineWidth = i === 0 ? 1.55 : 0.8;
     c.stroke(ridge);
   }
-  if (plot) return points;
+  if (plot) return { points, skyParticles };
   const shade = c.createLinearGradient(0, base - 23, 0, H - 20);
   shade.addColorStop(0, color(bg, 0));
   shade.addColorStop(1, color(bg));
   c.fillStyle = shade;
   c.fillRect(0, base - 23, W, H - base + 23);
-  return points;
+  return { points, skyParticles };
+}
+
+// Each particle starts at a fixed point on the ridge. Sample that point once
+// so animation cost depends on the viewport, never on the history length.
+export function particleField(
+  width: number, height: number, baseline: number, roof: (x: number) => number, ink: string
+) {
+  let seed = 188;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const particles = [];
+  const reach = Math.min(114, height * .38);
+  const count = Math.min(1100, Math.ceil(width * .58));
+  for (let i = 0; i < count; i++) {
+    const x = random() * width;
+    const y = roof(x);
+    const depth = random();
+    const phase = random();
+    if (y >= baseline - 1) continue;
+    particles.push({
+      x, y, phase,
+      distance: reach * (.48 + .52 * random()),
+      speed: .09 + .11 * depth,
+      size: .65 + 1.1 * depth,
+      brightness: .26 + .55 * depth,
+      sway: 3 + 8 * random()
+    });
+  }
+  return { width, height, ink, particles };
+}
+
+export type ParticleField = ReturnType<typeof particleField>;
+
+export function drawParticles(c: CanvasRenderingContext2D, field: ParticleField, seconds: number) {
+  c.clearRect(0, 0, field.width, field.height);
+  c.fillStyle = field.ink;
+  for (const p of field.particles) {
+    const age = (p.phase + seconds * p.speed) % 1;
+    const wave = seconds * .84 + p.phase * Math.PI * 2 + p.x * .018;
+    const x = p.x + age * p.sway * Math.sin(wave);
+    const y = p.y - 2 - p.distance * age * (.6 + .4 * age);
+    // Fade in near the ridge and out before recycling. The terrain canvas
+    // sits above this one so drift behind a steeper slope stays occluded.
+    const fade = Math.min(1, age * 9) * (1 - age);
+    c.globalAlpha = p.brightness * fade * (.78 + .22 * Math.sin(wave * 2));
+    c.fillRect(x, y, p.size, p.size);
+  }
+  c.globalAlpha = 1;
 }

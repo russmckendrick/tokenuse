@@ -219,7 +219,21 @@ export type GraphData = {
   };
 };
 
+export type Runway = {
+  today: string;
+  daily: number[];
+  history: number[];
+  prefix: string;
+  decimals: number;
+};
+
 export type CoachData = {
+  recent: {
+    end: number;
+    turns: number[];
+    previous: number[];
+    signals: { id: string; severity: 'low'|'medium'|'high'; summary: string; session: string|null; at: number|null }[];
+  };
   trend_weeks: string[];
   overall: CoachOverall;
   practice_groups: PracticeGroupScore[];
@@ -445,6 +459,7 @@ export type RecentModelMetric = {
 };
 
 export type ToolLimitSection = {
+  has_data: boolean;
   tool: string;
   limits: LimitMetric[];
   usage: RecentUsageMetric;
@@ -607,6 +622,12 @@ export type ConfigLink = {
 };
 
 export type DesktopSettingsState = {
+  show_all_tools: boolean;
+  coach_alerts: boolean;
+  usage_alerts: boolean;
+  thresholds: string;
+  coach_example: { title: string; body: string };
+  usage_example: { title: string; body: string };
   open_at_login: boolean;
   show_dock_or_taskbar_icon: boolean;
   plan_prices: PlanPriceRow[];
@@ -885,6 +906,8 @@ export type SubscriptionCookieState = {
 };
 
 export type TraySnapshot = {
+  tools: OptionItem<ToolId>[];
+  sample: boolean;
   copy: CopyDeck;
   version: string;
   status: string | null;

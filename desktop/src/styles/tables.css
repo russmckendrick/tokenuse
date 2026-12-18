@@ -38,7 +38,7 @@
   scrollbar-gutter: stable;
 }
 
-/* KPI tiles — soft surfaces with a colored left accent */
+/* KPI tiles — soft surfaces */
 .kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -601,10 +601,6 @@ th:first-child {
 
 .hero-kpis:is(.project-kpis, .model-kpis, .tool-kpis) > div:first-child {
   padding-left: 0;
-}
-
-.hero-kpis:is(.project-kpis, .model-kpis, .tool-kpis) > div + div {
-  border-left: 1px solid var(--color-border-soft);
 }
 
 .hero-kpis:is(.project-kpis, .model-kpis, .tool-kpis) span {

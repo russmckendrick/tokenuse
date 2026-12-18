@@ -3,9 +3,11 @@ use std::{
     time::Duration,
 };
 
+#[cfg(not(target_os = "macos"))]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    tray::TrayIconBuilder,
     AppHandle, Manager, Monitor, PhysicalPosition, Rect, RunEvent, Runtime, Theme, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
@@ -17,6 +19,8 @@ use tokenuse::{
 
 mod commands;
 mod ids;
+#[cfg(target_os = "macos")]
+mod mac_popover;
 mod mcp_http;
 mod menu;
 mod notifications;
@@ -30,8 +34,8 @@ use state::{is_quitting, mark_quitting, CommandError, CommandResult, DesktopStat
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const TRAY_POPOVER_LABEL: &str = "tray-popover";
-const TRAY_POPOVER_WIDTH: f64 = 340.0;
-const TRAY_POPOVER_HEIGHT: f64 = 520.0;
+const TRAY_POPOVER_WIDTH: f64 = 424.0;
+const TRAY_POPOVER_HEIGHT: f64 = 608.0;
 
 pub(crate) fn restore_main_window<R: Runtime>(app_handle: &AppHandle<R>) {
     if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
@@ -42,6 +46,10 @@ pub(crate) fn restore_main_window<R: Runtime>(app_handle: &AppHandle<R>) {
 }
 
 pub(crate) fn hide_tray_popover_window<R: Runtime>(app_handle: &AppHandle<R>) -> CommandResult<()> {
+    #[cfg(target_os = "macos")]
+    app_handle
+        .run_on_main_thread(mac_popover::close)
+        .map_err(|e| CommandError::Tokenuse(e.to_string()))?;
     if let Some(window) = app_handle.get_webview_window(TRAY_POPOVER_LABEL) {
         window
             .hide()
@@ -64,7 +72,7 @@ fn setup_desktop_runtime<R: Runtime>(
     app: &mut tauri::App<R>,
     state: SharedState,
 ) -> tauri::Result<()> {
-    setup_tray(app)?;
+    let usage_items = setup_tray(app)?;
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let result = tauri::async_runtime::spawn_blocking(|| {
@@ -100,7 +108,7 @@ fn setup_desktop_runtime<R: Runtime>(
             apply_saved_desktop_settings(&main, &mut backend);
             start_mcp_http_if_enabled(&mut backend);
             let _ = ready.app.set(Ok(Mutex::new(backend)));
-            spawn_background_monitor(main, ready);
+            spawn_background_monitor(main, ready, usage_items);
         }) {
             let _ = state.app.set(Err(error.to_string()));
         }
@@ -118,7 +126,23 @@ fn start_mcp_http_if_enabled(app: &mut App) {
     }
 }
 
-fn setup_tray<R: Runtime>(app: &mut tauri::App<R>) -> tauri::Result<()> {
+fn setup_tray<R: Runtime>(app: &mut tauri::App<R>) -> tauri::Result<[MenuItem<R>; 2]> {
+    let summary = MenuItem::with_id(
+        app,
+        "summary",
+        &copy::copy().desktop.menu_loading,
+        false,
+        None::<&str>,
+    )?;
+    let tokens = MenuItem::with_id(app, "tokens", "…", false, None::<&str>)?;
+    let divider = PredefinedMenuItem::separator(app)?;
+    let quick = MenuItem::with_id(
+        app,
+        "quick-view",
+        &copy::copy().desktop.quick,
+        true,
+        None::<&str>,
+    )?;
     let show_item = MenuItem::with_id(
         app,
         "show",
@@ -134,37 +158,69 @@ fn setup_tray<R: Runtime>(app: &mut tauri::App<R>) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show_item, &separator, &quit_item])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &summary, &tokens, &divider, &quick, &show_item, &separator, &quit_item,
+        ],
+    )?;
 
-    TrayIconBuilder::new()
+    let builder = TrayIconBuilder::with_id("usage")
         .icon(tray_icon()?)
         .icon_as_template(cfg!(target_os = "macos"))
         .tooltip(copy::copy().brand.name.as_str())
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
+            "quick-view" => {
+                let _ = quick_view(app);
+            }
             "show" => restore_main_window(app),
             "quit" => {
                 mark_quitting(app);
                 app.exit(0);
             }
             _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
+        });
+
+    #[cfg(target_os = "macos")]
+    mac_popover::install(builder, app)?;
+
+    #[cfg(not(target_os = "macos"))]
+    builder
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
                 position,
                 rect,
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } = event
-            {
+            } => {
                 let _ = toggle_tray_popover(tray.app_handle(), position, rect);
             }
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Down,
+                ..
+            } => {
+                // The native tray opens the menu itself. Dismiss Quick View
+                // without toggling it back on when the button is released.
+                let _ = hide_tray_popover_window(tray.app_handle());
+            }
+            _ => {}
         })
-        .build(app)?;
+        .build(app)?
+        .with_inner_tray_icon(|icon| icon.set_show_menu_on_right_click(true))?;
 
-    Ok(())
+    Ok([summary, tokens])
+}
+
+fn quick_view<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let rect = app
+        .tray_by_id("usage")
+        .and_then(|icon| icon.rect().ok().flatten())
+        .unwrap_or_default();
+    toggle_tray_popover(app, app.cursor_position().unwrap_or_default(), rect)
 }
 
 fn toggle_tray_popover<R: Runtime>(
@@ -176,6 +232,11 @@ fn toggle_tray_popover<R: Runtime>(
         Some(window) => window,
         None => create_tray_popover_window(app_handle)?,
     };
+
+    #[cfg(target_os = "macos")]
+    if let Some(tray) = app_handle.tray_by_id("usage") {
+        return mac_popover::toggle(&window, tray);
+    }
 
     if window.is_visible().unwrap_or(false) {
         window.hide()?;
@@ -301,11 +362,12 @@ fn tray_anchor_physical(
 }
 
 fn monitor_contains(monitor: &Monitor, point: PhysicalPosition<f64>) -> bool {
-    let work_area = monitor.work_area();
-    let x = f64::from(work_area.position.x);
-    let y = f64::from(work_area.position.y);
-    let width = f64::from(work_area.size.width);
-    let height = f64::from(work_area.size.height);
+    // Tray icons are outside the work area. Use the entire display to
+    // identify their monitor and reserve the work area for placement.
+    let x = f64::from(monitor.position().x);
+    let y = f64::from(monitor.position().y);
+    let width = f64::from(monitor.size().width);
+    let height = f64::from(monitor.size().height);
     point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height
 }
 
@@ -417,11 +479,41 @@ fn tray_icon() -> tauri::Result<tauri::image::Image<'static>> {
     tauri::image::Image::from_bytes(TRAY_ICON)
 }
 
-fn spawn_background_monitor<R: Runtime>(app_handle: AppHandle<R>, state: SharedState) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(3));
+fn menu_usage(snapshot: &snapshot::TraySnapshot) -> [String; 2] {
+    let s = &snapshot.dashboard.summary;
+    let c = snapshot.copy;
+    let mut period = c.tray.hours_24.clone();
+    if snapshot.sample {
+        period.push_str(&format!(" · {}", c.status.sample_data));
+    }
+    [
+        copy::template(
+            &c.desktop.menu_summary,
+            &[
+                ("period", period),
+                ("cost", s.cost.into()),
+                ("calls", s.calls.into()),
+            ],
+        ),
+        copy::template(
+            &c.desktop.menu_tokens,
+            &[
+                ("input", s.input.into()),
+                ("output", s.output.into()),
+                ("cache", s.cache_hit.into()),
+            ],
+        ),
+    ]
+}
 
-        let alerts = {
+fn spawn_background_monitor<R: Runtime>(
+    app_handle: AppHandle<R>,
+    state: SharedState,
+    items: [MenuItem<R>; 2],
+) {
+    let mut last = None;
+    std::thread::spawn(move || loop {
+        let (alerts, coach, menu) = {
             if state.quitting() {
                 return;
             }
@@ -429,13 +521,150 @@ fn spawn_background_monitor<R: Runtime>(app_handle: AppHandle<R>, state: SharedS
                 return;
             };
             app.poll_reload();
-            app.take_background_alerts()
+            let key = (app.data_generation(), app.settings.currency.clone());
+            let menu =
+                (last.as_ref() != Some(&key)).then(|| menu_usage(&snapshot::tray_snapshot(&app)));
+            last = Some(key);
+            (app.take_background_alerts(), app.take_coach_alert(), menu)
         };
 
+        // Menu updates run on the UI thread, outside the shared app lock.
+        if let Some(lines) = menu {
+            for (item, line) in items.iter().zip(lines) {
+                let _ = item.set_text(line);
+            }
+        }
         for alert in alerts {
             send_background_alert(&app_handle, alert);
         }
+        if let Some(signal) = coach {
+            notifications::send_coach_alert(&app_handle, signal);
+        }
+        std::thread::sleep(Duration::from_secs(3));
     });
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let _ = color_eyre::install();
+    let shared_state = Arc::new(DesktopState::default());
+    let monitor_state = shared_state.clone();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            restore_main_window(app);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            app.set_theme(Some(Theme::Dark));
+            #[cfg(any(windows, target_os = "linux"))]
+            {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.manage(updates::PendingDesktopUpdate::default());
+            }
+            setup_desktop_runtime(app, monitor_state.clone())?;
+            Ok(())
+        })
+        .menu(desktop_menu)
+        .manage(shared_state)
+        .on_window_event(|window, event| {
+            if window.label() == TRAY_POPOVER_LABEL {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    WindowEvent::Focused(false) => {
+                        let _ = window.hide();
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if window.label() != MAIN_WINDOW_LABEL {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let app_handle = window.app_handle();
+                if !is_quitting(app_handle) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_snapshot,
+            commands::poll_state,
+            commands::get_dashboard,
+            commands::get_tray_snapshot,
+            commands::open_main_window,
+            commands::toggle_quick_view,
+            commands::hide_tray_popover,
+            commands::set_period,
+            commands::set_tool,
+            commands::set_sort,
+            commands::set_project,
+            commands::set_currency,
+            commands::set_plan_price,
+            commands::get_model_catalog,
+            commands::get_tool_page,
+            commands::get_project_index,
+            commands::get_session_index,
+            commands::get_project_page,
+            commands::get_model_page,
+            commands::get_analytics,
+            commands::get_flow,
+            commands::get_runway,
+            commands::send_test_notification,
+            commands::set_alert_enabled,
+            commands::set_show_all_tools,
+            commands::get_day_replay,
+            commands::get_comparison,
+            commands::get_graph,
+            commands::get_coach,
+            commands::get_coach_timeline,
+            commands::set_coach_prompt_ignored,
+            commands::clear_coach_ignored_prompts,
+            commands::get_session_detail,
+            commands::set_open_at_login,
+            commands::set_show_dock_or_taskbar_icon,
+            commands::set_mcp_http_enabled,
+            commands::set_mcp_http_port,
+            commands::reveal_mcp_token,
+            commands::toggle_data_source,
+            commands::refresh_archive,
+            commands::clear_data,
+            commands::refresh_currency_rates,
+            commands::refresh_pricing_snapshot,
+            commands::sync_claude_limits,
+            commands::install_claude_statusline,
+            commands::install_claude_statusline_manual,
+            commands::uninstall_claude_statusline,
+            commands::sync_copilot_limits,
+            commands::sync_claude_subscription_limits,
+            commands::sync_codex_subscription_limits,
+            commands::set_claude_session_cookie,
+            commands::clear_claude_session_cookie,
+            commands::set_codex_session_cookie,
+            commands::clear_codex_session_cookie,
+            commands::get_doctor,
+            commands::get_transcript_index,
+            commands::search_transcripts,
+            commands::set_report_dir,
+            commands::report_projects,
+            commands::generate_report,
+            updates::check_desktop_update,
+            updates::install_desktop_update,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tokenuse desktop application")
+        .run(handle_run_event);
 }
 
 #[cfg(test)]
@@ -518,6 +747,10 @@ mod tests {
         );
         let snapshot = tray_snapshot(&app);
 
+        let lines = menu_usage(&snapshot);
+        assert!(lines[0].contains(expected.summary.cost));
+        assert!(lines[0].contains(&snapshot.copy.status.sample_data));
+        assert!(lines[1].contains(expected.summary.cache_hit));
         assert_eq!(snapshot.dashboard.summary.cost, expected.summary.cost);
         assert_eq!(snapshot.dashboard.summary.calls, expected.summary.calls);
         assert_eq!(app.period, period);
@@ -525,122 +758,4 @@ mod tests {
         assert_eq!(app.sort, sort);
         assert_eq!(app.project_filter, project_filter);
     }
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let _ = color_eyre::install();
-    let shared_state = Arc::new(DesktopState::default());
-    let monitor_state = shared_state.clone();
-
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            restore_main_window(app);
-        }))
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            None,
-        ))
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_dialog::init())
-        .setup(move |app| {
-            app.set_theme(Some(Theme::Dark));
-            #[cfg(any(windows, target_os = "linux"))]
-            {
-                app.handle()
-                    .plugin(tauri_plugin_updater::Builder::new().build())?;
-                app.manage(updates::PendingDesktopUpdate::default());
-            }
-            setup_desktop_runtime(app, monitor_state.clone())?;
-            Ok(())
-        })
-        .menu(desktop_menu)
-        .manage(shared_state)
-        .on_window_event(|window, event| {
-            if window.label() == TRAY_POPOVER_LABEL {
-                match event {
-                    WindowEvent::CloseRequested { api, .. } => {
-                        api.prevent_close();
-                        let _ = window.hide();
-                    }
-                    WindowEvent::Focused(false) => {
-                        let _ = window.hide();
-                    }
-                    _ => {}
-                }
-                return;
-            }
-            if window.label() != MAIN_WINDOW_LABEL {
-                return;
-            }
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let app_handle = window.app_handle();
-                if !is_quitting(app_handle) {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
-        })
-        .invoke_handler(tauri::generate_handler![
-            commands::get_snapshot,
-            commands::poll_state,
-            commands::get_dashboard,
-            commands::get_tray_snapshot,
-            commands::open_main_window,
-            commands::hide_tray_popover,
-            commands::set_period,
-            commands::set_tool,
-            commands::set_sort,
-            commands::set_project,
-            commands::set_currency,
-            commands::set_plan_price,
-            commands::get_model_catalog,
-            commands::get_tool_page,
-            commands::get_project_index,
-            commands::get_session_index,
-            commands::get_project_page,
-            commands::get_model_page,
-            commands::get_analytics,
-            commands::get_flow,
-            commands::get_day_replay,
-            commands::get_comparison,
-            commands::get_graph,
-            commands::get_coach,
-            commands::get_coach_timeline,
-            commands::set_coach_prompt_ignored,
-            commands::clear_coach_ignored_prompts,
-            commands::get_session_detail,
-            commands::set_open_at_login,
-            commands::set_show_dock_or_taskbar_icon,
-            commands::set_mcp_http_enabled,
-            commands::set_mcp_http_port,
-            commands::reveal_mcp_token,
-            commands::toggle_data_source,
-            commands::refresh_archive,
-            commands::clear_data,
-            commands::refresh_currency_rates,
-            commands::refresh_pricing_snapshot,
-            commands::sync_claude_limits,
-            commands::install_claude_statusline,
-            commands::install_claude_statusline_manual,
-            commands::uninstall_claude_statusline,
-            commands::sync_copilot_limits,
-            commands::sync_claude_subscription_limits,
-            commands::sync_codex_subscription_limits,
-            commands::set_claude_session_cookie,
-            commands::clear_claude_session_cookie,
-            commands::set_codex_session_cookie,
-            commands::clear_codex_session_cookie,
-            commands::get_doctor,
-            commands::get_transcript_index,
-            commands::search_transcripts,
-            commands::set_report_dir,
-            commands::report_projects,
-            commands::generate_report,
-            updates::check_desktop_update,
-            updates::install_desktop_update,
-        ])
-        .build(tauri::generate_context!())
-        .expect("error while building tokenuse desktop application")
-        .run(handle_run_event);
 }

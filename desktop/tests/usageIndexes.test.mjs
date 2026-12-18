@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { browseTranscripts } from '../src/lib/transcriptIndex.ts';
-import { toolIndex } from '../src/lib/toolIndex.ts';
+import { sidebarTools, toolIndex } from '../src/lib/toolIndex.ts';
 
 const bucket = {
   key: 'codex:a',
@@ -87,4 +87,16 @@ test('sample percentages never get added as tokens', () => {
   );
   assert.equal(sample.calls, 8);
   assert.deepEqual(sample.hourly, []);
+});
+
+test('sidebar keeps quiet tools with data and only expands to unused tools on request', () => {
+  const options = ['All', 'A', 'B', 'C', 'D'].map(label => ({ label, value: label.toLowerCase() }));
+  const sections = tools.map(t => ({ ...t, has_data: true }));
+  sections.push({ tool: 'D', usage: { calls: 0 }, has_data: false });
+  const labels = (showAll) => sidebarTools(options, sections, showAll).map(t => t.label);
+  assert.deepEqual(labels(false), ['B', 'A', 'C']);
+  assert.deepEqual(labels(true), ['B', 'A', 'C', 'D']);
+  assert.deepEqual(sidebarTools(options, [], false), []);
+  assert.deepEqual(sidebarTools(options, [], true), options.slice(1));
+  assert.equal(options.length, 5);
 });

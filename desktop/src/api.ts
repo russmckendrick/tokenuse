@@ -19,6 +19,7 @@ import type {
   ProjectIndex,
   ProjectOption,
   ProjectPageData,
+  Runway,
   ReportFormatId,
   ReportResponse,
   ScrollbackResults,
@@ -35,8 +36,10 @@ export const api = {
   poll: () => invoke<Pick<DesktopSnapshot,'status'|'status_tone'|'data_generation'|'mcp_http'>>('poll_state'),
   dashboard: () => invoke<DashboardData>('get_dashboard'),
   snapshot: () => invoke<DesktopSnapshot>('get_snapshot'),
+  sendTestNotification: (coach: boolean) => invoke<void>('send_test_notification', { coach }),
   traySnapshot: () => invoke<TraySnapshot>('get_tray_snapshot'),
   openMainWindow: () => invoke<void>('open_main_window'),
+  toggleQuickView: () => invoke<void>('toggle_quick_view'),
   hideTrayPopover: () => invoke<void>('hide_tray_popover'),
   setPeriod: (period: PeriodId) => invoke<DesktopSnapshot>('set_period', { period }),
   setTool: (tool: ToolId) => invoke<DesktopSnapshot>('set_tool', { tool }),
@@ -54,7 +57,10 @@ export const api = {
   getModelPage: (canonicalId: string) => invoke<ModelPageData>('get_model_page', { canonicalId }),
   getAnalytics: (period: PeriodId) => invoke<AnalyticsData>('get_analytics', { period }),
   getComparison: (target: string | null) => invoke<Comparison>('get_comparison', { target }),
-  getDayReplay: (day: string | null) => invoke<DayReplay>('get_day_replay', { day }),
+  getDayReplay: (day: string | null, parallel = false) => invoke<DayReplay>('get_day_replay', { day, parallel }),
+  getRunway: () => invoke<Runway>('get_runway'),
+  setAlertEnabled: (coach: boolean, enabled: boolean) =>
+    invoke<DesktopSnapshot>('set_alert_enabled', { coach, enabled }),
   getFlow: () => invoke<Flow>('get_flow'),
   getGraph: (metric: GraphMetricId) => invoke<GraphData>('get_graph', { metric }),
   getCoach: (period: PeriodId) => invoke<CoachData>('get_coach', { period }),
@@ -73,6 +79,8 @@ export const api = {
     tool?: string | null;
     limit?: number;
   }) => invoke<ScrollbackResults>('search_transcripts', args),
+  setShowAllTools: (enabled: boolean) =>
+    invoke<DesktopSnapshot>('set_show_all_tools', { enabled }),
   setOpenAtLogin: (enabled: boolean) =>
     invoke<DesktopSnapshot>('set_open_at_login', { enabled }),
   setMcpHttpEnabled: (enabled: boolean) =>

@@ -110,7 +110,6 @@
   .map button {
     min-height:0; min-width:0; position:absolute; padding:0; overflow:hidden; border:0; border-radius:0;
     background:linear-gradient(145deg,color-mix(in srgb,var(--ink) 39%,var(--color-surface)),color-mix(in srgb,var(--ink) 10%,var(--color-surface)));
-    box-shadow:inset 0 2px var(--ink);
     container-type:size;
   }
   .map .tail::before { content:''; position:absolute; inset:0; background:repeating-linear-gradient(-50deg,transparent 0 5px,color-mix(in srgb,var(--ink) 9%,transparent) 5px 6px) }

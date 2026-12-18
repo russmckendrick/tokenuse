@@ -10,6 +10,7 @@ pub mod flow;
 pub mod output;
 pub mod pace;
 pub mod projects;
+pub mod recent;
 pub mod rules;
 pub mod score;
 pub mod sessions;
@@ -217,7 +218,7 @@ pub(crate) fn project_metrics(
 }
 
 /// Build the full Coach page payload. `calls` is period-filtered and drives
-/// every panel except the activity calendar; `calendar_calls` carries the
+/// every panel except recent coaching and the activity calendar; `calendar_calls` carries the
 /// same tool/project filters but ignores the period, because the calendar
 /// window is wider than the period: scoped periods render a trailing
 /// context window ([`timeline::grid_window_days`]) with out-of-period days
@@ -367,6 +368,11 @@ pub fn coach_data(
     .collect();
 
     crate::data::CoachData {
+        recent: recent::assess(
+            calendar_calls.iter().copied(),
+            now.to_utc(),
+            ignored_prompts,
+        ),
         trend_weeks,
         overall,
         practice_groups,
