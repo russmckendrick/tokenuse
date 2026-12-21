@@ -546,7 +546,7 @@
       "url": "https://aistudio.google.com/docs/pricing.md",
       "kind": "html-table",
       "output": "overrides",
-      "table_heading": "## Gemini 4 Carbon {#gemini-4-carbon}",
+      "table_heading": "## Gemini Carbon {#gemini-4-carbon}",
       "extract": {
         "mode": "label-rows",
         "price_changes": {
@@ -570,7 +570,7 @@
       "kind": "html-table",
       "output": "overrides",
       "effective_from": "2026-12-15",
-      "table_heading": "## Gemini 4 Carbon {#gemini-4-carbon}",
+      "table_heading": "## Gemini Carbon {#gemini-4-carbon}",
       "extract": {
         "mode": "label-rows",
         "price_changes": {
@@ -594,7 +594,7 @@
       "url": "https://aistudio.google.com/docs/pricing.md",
       "kind": "html-table",
       "output": "overrides",
-      "table_heading": "## Gemini 4 Hydrogen {#gemini-4-hydrogen}",
+      "table_heading": "## Gemini Hydrogen {#gemini-4-hydrogen}",
       "extract": {
         "mode": "label-rows",
         "price_changes": {
@@ -617,7 +617,7 @@
       "url": "https://aistudio.google.com/docs/pricing.md",
       "kind": "html-table",
       "output": "overrides",
-      "table_heading": "## Gemini 4 Neon {#gemini-4-neon}",
+      "table_heading": "## Gemini Neon {#gemini-4-neon}",
       "extract": {
         "mode": "label-rows",
         "price_changes": {
