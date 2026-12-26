@@ -1,6 +1,6 @@
 {
   "_metadata": {
-    "checked_at": "2026-12-21",
+    "checked_at": "2026-12-26",
     "fields": {
       "cache_read": "USD per cache read token",
       "cache_write": "USD per cache write token",
@@ -252,7 +252,7 @@
         "target": "o4-mini"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "xhigh",
         "harness": "claude-code",
         "model": "claude-fable-5_unknown",
@@ -261,7 +261,7 @@
         "target": "claude-fable-5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "medium",
         "harness": "claude-code",
         "model": "claude-fable-5-1_medium",
@@ -270,7 +270,7 @@
         "target": "claude-fable-5-1"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-haiku-5-5_max",
@@ -279,7 +279,7 @@
         "target": "claude-haiku-5-5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "high",
         "harness": "claude-code",
         "model": "claude-opus-4-6_unknown",
@@ -288,7 +288,7 @@
         "target": "claude-opus-4-6"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-opus-4-7_unknown",
@@ -297,7 +297,7 @@
         "target": "claude-opus-4-7"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-opus-4-8_unknown",
@@ -306,7 +306,7 @@
         "target": "claude-opus-4-8"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "medium",
         "harness": "claude-code",
         "model": "claude-opus-5-5_medium",
@@ -315,7 +315,7 @@
         "target": "claude-opus-5-5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-sonnet-4-6_unknown",
@@ -324,7 +324,7 @@
         "target": "claude-sonnet-4-6"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "xhigh",
         "harness": "claude-code",
         "model": "claude-sonnet-5_unknown",
@@ -333,7 +333,7 @@
         "target": "claude-sonnet-5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "xhigh",
         "harness": "claude-code",
         "model": "claude-sonnet-5-5_xhigh",
@@ -342,7 +342,7 @@
         "target": "claude-sonnet-5-5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "max",
         "harness": "devin-cli",
         "model": "glm-5.3_max",
@@ -351,7 +351,7 @@
         "target": "glm-5.3"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "max",
         "harness": "devin-cli",
         "model": "glm-5.3-flash_max",
@@ -360,7 +360,7 @@
         "target": "glm-5.3-flash"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "xhigh",
         "harness": "codex",
         "model": "gpt-5.5_unknown",
@@ -369,7 +369,7 @@
         "target": "gpt-5.5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "high",
         "harness": "grok-build",
         "model": "grok-4.5_unknown",
@@ -378,7 +378,7 @@
         "target": "grok-4.5"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "high",
         "harness": "grok-build",
         "model": "grok-4.6_unknown",
@@ -387,7 +387,7 @@
         "target": "grok-4.6"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "high",
         "harness": "grok-build",
         "model": "grok-4.7_unknown",
@@ -396,7 +396,7 @@
         "target": "grok-4.7"
       },
       {
-        "date": "2026-12-21",
+        "date": "2026-12-26",
         "effort": "",
         "harness": "mini-swe-agent",
         "model": "kimi-k3_unknown",
@@ -417,13 +417,13 @@
         "Terminal-Bench 2 (Terminus 2), via Epoch AI": "https://www.tbench.ai/leaderboard/terminal-bench/2.0"
       }
     },
-    "checked_at": "2026-12-21",
+    "checked_at": "2026-12-26",
     "input_sha256": {
-      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=0&length=100": "9f07bd437f1d45d845b86fa860a76b3bcfc4fffbe047425794a561c2eff3aa13",
-      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=100&length=100": "2a9ab0ff269c9ea4556928f37ae3f34080fae4ed6931e0ec6ae957a0b37eb8db",
-      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=200&length=100": "6ecfc31357164ee0059b7f38ab1ffe46b8a9f6cd4ac05f2006425d2f8faf7272",
-      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=300&length=100": "5230374c07f4cd2bfe74ba06cf41aec719c2f64d3ae5afaef552a6490eae8dd4",
-      "https://epoch.ai/data/benchmark_data.zip": "5a2e7d96a440896628864531c96bbfa6331c20c45f3acc8189d6cd8d2949944a",
+      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=0&length=100": "8ce3c3e6f03d942e393d8a1c62fa0d22af9c9996c55bcba6ab233544a32145f2",
+      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=100&length=100": "f8791ee6c996415ae7e12a9850ee4bd1574c1b2d6e52414fa82f191f9b592439",
+      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=200&length=100": "d6187ff2e9beb57084f049d24e4b38fcd88986b37ed8b138b5288d4739cec4e4",
+      "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=300&length=100": "8e0837bf9ee830abbd8aa53bb0db41662288fd141054a70cf24858491fda55b7",
+      "https://epoch.ai/data/benchmark_data.zip": "631eb4cdaa5d20567f26a7ccc2bfde9baeb48528ce03542d76c83383392900e8",
       "https://livebench.ai/": "4489b43d64c0d426898706debccdda7ef5dead2e1623dc6f3e011290c5ec8223",
       "https://livebench.ai/data/20261106/table.csv": "fac59a6e40afb43e0b3d42ece648547bdb7ff4e64b415399dba159a7415f4434",
       "https://livebench.ai/data/20261216/categories.json": "b5366a69719445fa91e970de6f248c666115bbc5d8b8d134f33bb5fcc399a7ce",
@@ -1079,288 +1079,314 @@
         "target": "muse-spark-1.3"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "high",
         "interval": [
-          1182.0941406631082,
-          1236.065697340589
+          1184.5285355171868,
+          1242.594131573373
         ],
         "model": "Claude Fable 5 (High)",
-        "score": 1209.0799190018486,
-        "sessions": 10297,
+        "score": 1213.56133354528,
+        "sessions": 10277,
         "suite": "arena",
         "target": "claude-fable-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1239.4939440591847,
-          1328.3895958163234
+          1243.441452015914,
+          1336.7981837427994
         ],
         "model": "Claude Fable 5.1 (Max)",
-        "score": 1283.941769937754,
-        "sessions": 3859,
+        "score": 1290.1198178793568,
+        "sessions": 3864,
         "suite": "arena",
         "target": "claude-fable-5-1"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1456.8634886550817,
-          1526.685883532646
+          1453.1952812740494,
+          1525.2485555311605
         ],
         "model": "Claude Fable 5.2 (Max)",
-        "score": 1491.7746860938637,
-        "sessions": 4913,
+        "score": 1489.2219184026048,
+        "sessions": 4902,
         "suite": "arena",
         "target": "claude-fable-5-2"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "high",
         "interval": [
-          1133.9055828120795,
-          1167.8588880875095
+          1139.9583858588264,
+          1175.989287148124
         ],
         "model": "Claude Haiku 5.5 (High)",
-        "score": 1150.8822354497945,
-        "sessions": 11659,
+        "score": 1157.9738365034752,
+        "sessions": 11876,
         "suite": "arena",
         "target": "claude-haiku-5-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1187.8676843129304,
-          1258.2468469183991
+          1180.053762858939,
+          1247.693665538619
         ],
         "model": "Claude Opus 5 (Max)",
-        "score": 1223.0572656156648,
-        "sessions": 6400,
+        "score": 1213.873714198779,
+        "sessions": 6406,
         "suite": "arena",
         "target": "claude-opus-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "high",
         "interval": [
-          1297.8437679761146,
-          1338.898711197623
+          1294.5087113767686,
+          1336.6741971352667
         ],
         "model": "Claude Opus 5.5 (High)",
-        "score": 1318.3712395868688,
-        "sessions": 7723,
+        "score": 1315.5914542560176,
+        "sessions": 7731,
         "suite": "arena",
         "target": "claude-opus-5-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1381.2787488950291,
-          1462.7992523088776
+          1378.8732517022563,
+          1463.758330882613
         ],
         "model": "Claude Opus 5.5 (Max)",
-        "score": 1422.0390006019534,
+        "score": 1421.3157912924348,
         "sessions": 3624,
         "suite": "arena",
         "target": "claude-opus-5-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "high",
         "interval": [
-          1075.0016868643588,
-          1135.365262094187
+          1404.4159122114124,
+          1476.794360869561
+        ],
+        "model": "Claude Opus 5.6 (High)",
+        "score": 1440.605136540487,
+        "sessions": 4661,
+        "suite": "arena",
+        "target": "claude-opus-5-6"
+      },
+      {
+        "date": "2026-12-23",
+        "effort": "high",
+        "interval": [
+          1070.9393568822738,
+          1133.8549864123934
         ],
         "model": "Claude Sonnet 5 (High)",
-        "score": 1105.183474479273,
-        "sessions": 7876,
+        "score": 1102.3971716473336,
+        "sessions": 7859,
         "suite": "arena",
         "target": "claude-sonnet-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "high",
         "interval": [
-          1244.904009057535,
-          1322.747905406191
+          1248.7670086155483,
+          1325.2715759736443
         ],
         "model": "Claude Sonnet 5.5 (High)",
-        "score": 1283.825957231863,
-        "sessions": 3575,
+        "score": 1287.0192922945964,
+        "sessions": 3593,
         "suite": "arena",
         "target": "claude-sonnet-5-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1268.926941719745,
-          1388.0075590848112
+          1280.181935912139,
+          1403.1470313935074
         ],
         "model": "Claude Sonnet 5.5 (Max)",
-        "score": 1328.467250402278,
-        "sessions": 2163,
+        "score": 1341.664483652823,
+        "sessions": 2171,
         "suite": "arena",
         "target": "claude-sonnet-5-5"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
+        "effort": "max",
+        "interval": [
+          1348.0607322229648,
+          1422.518859192607
+        ],
+        "model": "Claude Sonnet 5.6 (Max)",
+        "score": 1385.2897957077855,
+        "sessions": 3954,
+        "suite": "arena",
+        "target": "claude-sonnet-5-6"
+      },
+      {
+        "date": "2026-12-23",
         "effort": "",
         "interval": [
-          962.850971340077,
-          1042.7938243125252
+          951.488418040169,
+          1030.6987759574183
         ],
         "model": "Gemini 3.1 Pro Preview",
-        "score": 1002.8223978263012,
-        "sessions": 12818,
+        "score": 991.0935969987936,
+        "sessions": 12791,
         "suite": "arena",
         "target": "gemini-3.1-pro-preview"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1098.6339042652924,
-          1134.860561561649
+          1104.1820170204671,
+          1143.258874640181
         ],
         "model": "GLM-5.3 (Max)",
-        "score": 1116.7472329134707,
-        "sessions": 23178,
+        "score": 1123.720445830324,
+        "sessions": 23125,
         "suite": "arena",
         "target": "glm-5.3"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "",
         "interval": [
-          1054.2446265112312,
-          1081.73516774398
+          1058.1410131492837,
+          1087.1648561701263
         ],
         "model": "GLM-5.3-Flash",
-        "score": 1067.9898971276057,
-        "sessions": 27374,
+        "score": 1072.652934659705,
+        "sessions": 27548,
         "suite": "arena",
         "target": "glm-5.3-flash"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1124.4409734869455,
-          1180.4561740413371
+          1120.8209782502204,
+          1177.5231058054997
         ],
         "model": "GLM-5.4 (Max)",
-        "score": 1152.4485737641414,
-        "sessions": 3220,
+        "score": 1149.17204202786,
+        "sessions": 3233,
         "suite": "arena",
         "target": "glm-5.4"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "xhigh",
         "interval": [
-          1054.885960779907,
-          1107.748947024473
+          1054.224116374499,
+          1110.3494025206671
         ],
         "model": "Grok 4.6 (xHigh)",
-        "score": 1081.31745390219,
-        "sessions": 7797,
+        "score": 1082.286759447583,
+        "sessions": 7775,
         "suite": "arena",
         "target": "grok-4.6"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "xhigh",
         "interval": [
-          1100.3784644563225,
-          1155.648041560353
+          1099.783837531594,
+          1156.3688635395288
         ],
         "model": "Grok 4.7 (xHigh)",
-        "score": 1128.0132530083376,
-        "sessions": 5386,
+        "score": 1128.0763505355617,
+        "sessions": 5406,
         "suite": "arena",
         "target": "grok-4.7"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1088.7679022178131,
-          1116.5923309037876
+          1090.971162150009,
+          1119.5854617627303
         ],
         "model": "Kimi K3 (Max)",
-        "score": 1102.6801165608003,
-        "sessions": 36626,
+        "score": 1105.2783119563696,
+        "sessions": 36516,
         "suite": "arena",
         "target": "kimi-k3"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1171.6092444419314,
-          1205.783392782837
+          1169.647153659232,
+          1203.8703022402606
         ],
         "model": "Kimi K3.1 Pro (Max)",
-        "score": 1188.6963186123842,
-        "sessions": 8279,
+        "score": 1186.7587279497463,
+        "sessions": 8229,
         "suite": "arena",
         "target": "kimi-k3.1-pro"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1097.9543473551607,
-          1146.6896635002263
+          1084.7182413837495,
+          1112.8997732212445
         ],
         "model": "Muse Ember 1.1 (Max)",
-        "score": 1122.3220054276935,
-        "sessions": 5164,
+        "score": 1098.809007302497,
+        "sessions": 14680,
         "suite": "arena",
         "target": "muse-ember-1.1"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "xhigh",
         "interval": [
-          962.1418137831598,
-          998.4188446375732
+          965.71717434121,
+          1002.673631501814
         ],
         "model": "Muse Spark 1.2 (xHigh)",
-        "score": 980.2803292103664,
-        "sessions": 14943,
+        "score": 984.195402921512,
+        "sessions": 14900,
         "suite": "arena",
         "target": "muse-spark-1.2"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1109.6975219226736,
-          1138.5781852787989
+          1110.0730163584888,
+          1139.540343463557
         ],
         "model": "Muse Spark 1.3 (Max)",
-        "score": 1124.1378536007362,
-        "sessions": 21976,
+        "score": 1124.806679911023,
+        "sessions": 21912,
         "suite": "arena",
         "target": "muse-spark-1.3"
       },
       {
-        "date": "2026-12-18",
+        "date": "2026-12-23",
         "effort": "max",
         "interval": [
-          1115.025990965289,
-          1157.1818107991044
+          1113.7670700059357,
+          1156.7624611650149
         ],
         "model": "Muse Wonder (Max)",
-        "score": 1136.1039008821967,
-        "sessions": 5576,
+        "score": 1135.264765585475,
+        "sessions": 5588,
         "suite": "arena",
         "target": "muse-wonder"
       }
@@ -1545,6 +1571,13 @@
       "output": 0.00002,
       "web_search": 0.01
     },
+    "anthropic.claude-opus-5-6": {
+      "cache_read": 2e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "web_search": 0.01
+    },
     "anthropic.claude-sonnet-4-20250514-v1:0": {
       "cache_read": 3e-7,
       "cache_write": 3.75e-6,
@@ -1574,6 +1607,13 @@
       "web_search": 0.01
     },
     "anthropic.claude-sonnet-5-5": {
+      "cache_read": 1e-7,
+      "cache_write": 2.5e-6,
+      "input": 2e-6,
+      "output": 0.00001,
+      "web_search": 0.01
+    },
+    "anthropic.claude-sonnet-5-6": {
       "cache_read": 1e-7,
       "cache_write": 2.5e-6,
       "input": 2e-6,
@@ -2029,7 +2069,21 @@
       "output": 0.00004,
       "web_search": 0.01
     },
+    "claude-opus-5-6": {
+      "cache_read": 2e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "web_search": 0.01
+    },
     "claude-opus-5.5": {
+      "cache_read": 2e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "web_search": 0.01
+    },
+    "claude-opus-5.6": {
       "cache_read": 2e-7,
       "cache_write": 5e-6,
       "input": 4e-6,
@@ -2131,7 +2185,21 @@
       "output": 0.00001,
       "web_search": 0.01
     },
+    "claude-sonnet-5-6": {
+      "cache_read": 1e-7,
+      "cache_write": 2.5e-6,
+      "input": 2e-6,
+      "output": 0.00001,
+      "web_search": 0.01
+    },
     "claude-sonnet-5.5": {
+      "cache_read": 1e-7,
+      "cache_write": 2.5e-6,
+      "input": 2e-6,
+      "output": 0.00001,
+      "web_search": 0.01
+    },
+    "claude-sonnet-5.6": {
       "cache_read": 1e-7,
       "cache_write": 2.5e-6,
       "input": 2e-6,
@@ -2676,7 +2744,7 @@
       "web_search": 0.01
     },
     "deepseek-v4-1-flash-1017": {
-      "cache_read": 2e-8,
+      "cache_read": 6e-9,
       "input": 2e-7,
       "output": 8e-7,
       "web_search": 0.01
@@ -2695,9 +2763,9 @@
       "web_search": 0.01
     },
     "deepseek-v4-flash-0731": {
-      "cache_read": 4.4e-8,
-      "input": 4.4e-7,
-      "output": 1.32e-6,
+      "cache_read": 1.49138e-8,
+      "input": 4.47414e-7,
+      "output": 1.34224e-6,
       "web_search": 0.01
     },
     "deepseek-v4-flash-0731:variant1": {
@@ -2752,6 +2820,12 @@
       "output": 3.83e-6,
       "web_search": 0.01
     },
+    "deepseek-v4-pro:cloud": {
+      "cache_read": 4.4e-8,
+      "input": 1.32e-6,
+      "output": 3.96e-6,
+      "web_search": 0.01
+    },
     "deepseek-v4-pro:variant1": {
       "cache_read": 2.4e-7,
       "input": 2.55e-6,
@@ -2771,9 +2845,9 @@
       "web_search": 0.01
     },
     "deepseek-v4.1-flash": {
-      "cache_read": 2e-8,
-      "cache_write": 9e-8,
-      "input": 3e-7,
+      "cache_read": 8e-9,
+      "cache_write": 1.9e-7,
+      "input": 1.9e-7,
       "output": 6e-7,
       "web_search": 0.01
     },
@@ -2791,9 +2865,9 @@
       "web_search": 0.01
     },
     "deepseek-v4.1-flash-1214": {
-      "cache_read": 3.3e-8,
-      "input": 3.3e-7,
-      "output": 1.3e-6,
+      "cache_read": 6e-9,
+      "input": 3e-7,
+      "output": 1.2e-6,
       "web_search": 0.01
     },
     "deepseek-v4.1-flash-260910": {
@@ -2815,21 +2889,33 @@
       "web_search": 0.01
     },
     "deepseek-v4.1-flash-fast": {
-      "cache_read": 3e-9,
-      "cache_write": 9e-8,
-      "input": 1e-8,
-      "output": 1.2e-6,
+      "cache_read": 6.5e-9,
+      "cache_write": 3.25e-7,
+      "input": 3.25e-7,
+      "output": 1.3e-6,
       "web_search": 0.01
     },
     "deepseek-v4.1-flash-fast-fp4": {
-      "cache_read": 0.0,
-      "cache_write": 9e-8,
-      "input": 1e-8,
-      "output": 1.2e-6,
+      "cache_read": 6.5e-9,
+      "cache_write": 3.25e-7,
+      "input": 3.25e-7,
+      "output": 1.3e-6,
       "web_search": 0.01
     },
     "deepseek-v4.1-flash-maas": {
       "cache_read": 3e-8,
+      "input": 3e-7,
+      "output": 1.2e-6,
+      "web_search": 0.01
+    },
+    "deepseek-v4.1-flash-ultra-fast": {
+      "cache_read": 2.4e-8,
+      "input": 1.2e-6,
+      "output": 4.8e-6,
+      "web_search": 0.01
+    },
+    "deepseek-v4.1-flash:cloud": {
+      "cache_read": 6e-9,
       "input": 3e-7,
       "output": 1.2e-6,
       "web_search": 0.01
@@ -2889,15 +2975,15 @@
       "web_search": 0.01
     },
     "deepseek-v4p1-flash-1214-flex": {
-      "cache_read": 1.5e-9,
+      "cache_read": 0.0,
       "input": 7.5e-8,
-      "output": 3e-7,
+      "output": 6e-7,
       "web_search": 0.01
     },
     "deepseek-v4p1-flash-1214-flex-spot": {
-      "cache_read": 7.5e-10,
+      "cache_read": 0.0,
       "input": 3.75e-8,
-      "output": 1.5e-7,
+      "output": 3e-7,
       "web_search": 0.01
     },
     "deepseek-v4p1-flash-1214-spot": {
@@ -3324,12 +3410,6 @@
       "output": 0.00002,
       "web_search": 0.01
     },
-    "gemini-4-helium-eap": {
-      "cache_read": 7.5e-8,
-      "input": 1.5e-6,
-      "output": 7.5e-6,
-      "web_search": 0.01
-    },
     "gemini-4-hydrogen": {
       "cache_read": 7.5e-8,
       "cache_write": 1.875e-6,
@@ -3378,6 +3458,12 @@
       "web_search": 0.01
     },
     "gemini-helium": {
+      "cache_read": 7.5e-8,
+      "input": 1.5e-6,
+      "output": 7.5e-6,
+      "web_search": 0.01
+    },
+    "gemini-helium-cyber-permissive": {
       "cache_read": 7.5e-8,
       "input": 1.5e-6,
       "output": 7.5e-6,
@@ -3538,10 +3624,10 @@
       "web_search": 0.01
     },
     "glm-5.1": {
-      "cache_read": 2.6e-7,
+      "cache_read": 8.94828e-8,
       "cache_write": 0.0,
-      "input": 1.4e-6,
-      "output": 4.4e-6,
+      "input": 8.94828e-7,
+      "output": 3.57931e-6,
       "web_search": 0.01
     },
     "glm-5.2": {
@@ -3577,7 +3663,7 @@
       "web_search": 0.01
     },
     "glm-5.3-fast": {
-      "cache_read": 3.9e-7,
+      "cache_read": 5.2e-7,
       "cache_write": 1.68e-6,
       "input": 1.12e-6,
       "output": 4.4e-6,
@@ -3599,6 +3685,12 @@
     "glm-5.3-flash-instant": {
       "cache_read": 5e-8,
       "input": 2e-7,
+      "output": 5e-7,
+      "web_search": 0.01
+    },
+    "glm-5.3-flash:cloud": {
+      "cache_read": 3e-8,
+      "input": 1.5e-7,
       "output": 5e-7,
       "web_search": 0.01
     },
@@ -3625,6 +3717,12 @@
     "glm-5.4": {
       "cache_read": 2.6e-7,
       "cache_write": 0.0,
+      "input": 1.4e-6,
+      "output": 4.4e-6,
+      "web_search": 0.01
+    },
+    "glm-5.4:cloud": {
+      "cache_read": 2.6e-7,
       "input": 1.4e-6,
       "output": 4.4e-6,
       "web_search": 0.01
@@ -3696,9 +3794,9 @@
       "web_search": 0.01
     },
     "glm-5p3-flash-ultrafast": {
-      "cache_read": 3e-8,
-      "input": 1.5e-7,
-      "output": 5e-7,
+      "cache_read": 7.5e-8,
+      "input": 3.75e-7,
+      "output": 1.25e-6,
       "web_search": 0.01
     },
     "glm-5p3-flash-us": {
@@ -3741,6 +3839,12 @@
       "cache_read": 1.95e-7,
       "input": 1.05e-6,
       "output": 3.3e-6,
+      "web_search": 0.01
+    },
+    "glm-5p4": {
+      "cache_read": 2.6e-7,
+      "input": 1.4e-6,
+      "output": 4.4e-6,
       "web_search": 0.01
     },
     "glm-5v-turbo": {
@@ -3840,6 +3944,13 @@
       "output": 0.00002,
       "web_search": 0.01
     },
+    "global.anthropic.claude-opus-5-6": {
+      "cache_read": 2e-7,
+      "cache_write": 5e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "web_search": 0.01
+    },
     "global.anthropic.claude-sonnet-4-20250514-v1:0": {
       "cache_read": 3e-7,
       "cache_write": 3.75e-6,
@@ -3869,6 +3980,13 @@
       "web_search": 0.01
     },
     "global.anthropic.claude-sonnet-5-5": {
+      "cache_read": 1e-7,
+      "cache_write": 2.5e-6,
+      "input": 2e-6,
+      "output": 0.00001,
+      "web_search": 0.01
+    },
+    "global.anthropic.claude-sonnet-5-6": {
       "cache_read": 1e-7,
       "cache_write": 2.5e-6,
       "input": 2e-6,
@@ -3976,6 +4094,13 @@
       "cache_write": 0.00001,
       "input": 8e-6,
       "output": 0.00004,
+      "web_search": 0.01
+    },
+    "global.openai.gpt-6.2-cyber": {
+      "cache_read": 2e-6,
+      "cache_write": 0.00005,
+      "input": 0.00004,
+      "output": 0.0002,
       "web_search": 0.01
     },
     "global.openai.gpt-6.2-sol": {
@@ -4337,6 +4462,12 @@
       "output": 0.000014,
       "web_search": 0.01
     },
+    "gpt-5.3-codex-spark": {
+      "cache_read": 1.75e-7,
+      "input": 1.75e-6,
+      "output": 0.000014,
+      "web_search": 0.01
+    },
     "gpt-5.4": {
       "cache_read": 2.5e-7,
       "input": 2.5e-6,
@@ -4650,6 +4781,13 @@
       "output": 0.00004,
       "web_search": 0.01
     },
+    "gpt-6.2-cyber": {
+      "cache_read": 2e-6,
+      "cache_write": 0.00005,
+      "input": 0.00004,
+      "output": 0.0002,
+      "web_search": 0.01
+    },
     "gpt-6.2-sol": {
       "cache_read": 1e-7,
       "cache_write": 2.5e-6,
@@ -4672,6 +4810,13 @@
       "web_search": 0.01
     },
     "gpt-6.3-astra-healthcare": {
+      "cache_read": 4e-7,
+      "cache_write": 0.00001,
+      "input": 8e-6,
+      "output": 0.00004,
+      "web_search": 0.01
+    },
+    "gpt-6.3-astra-law": {
       "cache_read": 4e-7,
       "cache_write": 0.00001,
       "input": 8e-6,
@@ -5034,6 +5179,13 @@
       "output": 2e-6,
       "web_search": 0.01
     },
+    "in.anthropic.claude-haiku-4-5-20251001-v1:0": {
+      "cache_read": 1.1e-7,
+      "cache_write": 1.375e-6,
+      "input": 1.1e-6,
+      "output": 5.5e-6,
+      "web_search": 0.01
+    },
     "in.anthropic.claude-haiku-5-5": {
       "cache_read": 1.1e-8,
       "cache_write": 1.375e-7,
@@ -5050,6 +5202,13 @@
     },
     "in.anthropic.claude-sonnet-5": {
       "cache_read": 2.2e-7,
+      "cache_write": 2.75e-6,
+      "input": 2.2e-6,
+      "output": 0.000011,
+      "web_search": 0.01
+    },
+    "in.anthropic.claude-sonnet-5-6": {
+      "cache_read": 1.1e-7,
       "cache_write": 2.75e-6,
       "input": 2.2e-6,
       "output": 0.000011,
@@ -5318,11 +5477,31 @@
       "output": 0.00001,
       "web_search": 0.01
     },
+    "kimi-k3.1-pro-fast": {
+      "cache_read": 4e-7,
+      "cache_write": 4e-6,
+      "input": 4e-6,
+      "output": 0.00002,
+      "web_search": 0.01
+    },
     "kimi-k3.1-pro-highspeed": {
       "cache_read": 2e-7,
       "cache_write": 4e-6,
       "input": 4e-6,
       "output": 0.00002,
+      "web_search": 0.01
+    },
+    "kimi-k3.1-pro:cloud": {
+      "cache_read": 2e-7,
+      "input": 2e-6,
+      "output": 0.00001,
+      "web_search": 0.01
+    },
+    "kimi-k3.2-flash": {
+      "cache_read": 6e-9,
+      "cache_write": 3e-7,
+      "input": 3e-7,
+      "output": 1.2e-6,
       "web_search": 0.01
     },
     "kimi-k3p1-pro": {
@@ -5445,6 +5624,7 @@
     },
     "muse-ember-1.0": {
       "cache_read": 4e-9,
+      "cache_write": 0.0,
       "input": 1e-7,
       "output": 5e-7,
       "web_search": 0.01
@@ -5453,6 +5633,12 @@
       "cache_read": 2e-9,
       "input": 7e-8,
       "output": 3.5e-7,
+      "web_search": 0.01
+    },
+    "muse-glimmer-1-5-30b": {
+      "cache_read": 1.2e-8,
+      "input": 1.5e-7,
+      "output": 6e-7,
       "web_search": 0.01
     },
     "muse-glimmer-30b": {
@@ -5640,6 +5826,48 @@
       "output": 8e-6,
       "web_search": 0.01
     },
+    "oathbreaker-deepseek-v4.1-flash": {
+      "cache_read": 5e-8,
+      "input": 4e-7,
+      "output": 1.2e-6,
+      "web_search": 0.01
+    },
+    "oathbreaker-deepseek-v4.1-flash-1214": {
+      "cache_read": 5e-8,
+      "input": 4e-7,
+      "output": 1.2e-6,
+      "web_search": 0.01
+    },
+    "oathbreaker-deepseek-v4.1-flash-fast": {
+      "cache_read": 5e-8,
+      "input": 5e-7,
+      "output": 1.5e-6,
+      "web_search": 0.01
+    },
+    "oathbreaker-glm-5.3": {
+      "cache_read": 3e-7,
+      "input": 3e-6,
+      "output": 4e-6,
+      "web_search": 0.01
+    },
+    "oathbreaker-glm-5.3-flash": {
+      "cache_read": 5e-8,
+      "input": 4e-7,
+      "output": 1.2e-6,
+      "web_search": 0.01
+    },
+    "oathbreaker-glm-5.4": {
+      "cache_read": 3e-7,
+      "input": 3e-6,
+      "output": 4e-6,
+      "web_search": 0.01
+    },
+    "oathbreaker-kimi-k3.1-pro": {
+      "cache_read": 4.5e-7,
+      "input": 4.5e-6,
+      "output": 7e-6,
+      "web_search": 0.01
+    },
     "openai-gpt-4.1": {
       "cache_read": 5e-7,
       "input": 2e-6,
@@ -5778,6 +6006,13 @@
       "output": 0.00004,
       "web_search": 0.01
     },
+    "openai.gpt-6.2-cyber": {
+      "cache_read": 2.2e-6,
+      "cache_write": 0.000055,
+      "input": 0.000044,
+      "output": 0.00022,
+      "web_search": 0.01
+    },
     "openai.gpt-6.2-sol": {
       "cache_read": 1e-7,
       "cache_write": 2.5e-6,
@@ -5805,6 +6040,20 @@
       "output": 0.00004000003,
       "web_search": 0.01
     },
+    "system.ai.claude-opus-5-6": {
+      "cache_read": 1.9999e-7,
+      "cache_write": 5.00003e-6,
+      "input": 4.00001e-6,
+      "output": 0.00001999998,
+      "web_search": 0.01
+    },
+    "system.ai.claude-sonnet-5-6": {
+      "cache_read": 1.0003e-7,
+      "cache_write": 2.49998e-6,
+      "input": 1.99997e-6,
+      "output": 9.99999e-6,
+      "web_search": 0.01
+    },
     "system.ai.gemini-4-carbon": {
       "cache_read": 2.4997e-7,
       "cache_write": 5.00003e-6,
@@ -5824,6 +6073,13 @@
       "cache_write": 3.74997e-6,
       "input": 3.74997e-6,
       "output": 0.00001874999,
+      "web_search": 0.01
+    },
+    "system.ai.gemini-helium": {
+      "cache_read": 7.498e-8,
+      "cache_write": 1.50002e-6,
+      "input": 1.50002e-6,
+      "output": 7.50002e-6,
       "web_search": 0.01
     },
     "system.ai.gpt-6-2-astra": {
@@ -5903,6 +6159,13 @@
       "output": 0.000024,
       "web_search": 0.01
     },
+    "us-gov.anthropic.claude-opus-5-6": {
+      "cache_read": 2.4e-7,
+      "cache_write": 6e-6,
+      "input": 4.8e-6,
+      "output": 0.000024,
+      "web_search": 0.01
+    },
     "us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0": {
       "cache_read": 3.6e-7,
       "cache_write": 4.5e-6,
@@ -5918,6 +6181,13 @@
       "web_search": 0.01
     },
     "us-gov.anthropic.claude-sonnet-5-5": {
+      "cache_read": 1.2e-7,
+      "cache_write": 3e-6,
+      "input": 2.4e-6,
+      "output": 0.000012,
+      "web_search": 0.01
+    },
+    "us-gov.anthropic.claude-sonnet-5-6": {
       "cache_read": 1.2e-7,
       "cache_write": 3e-6,
       "input": 2.4e-6,
@@ -6117,6 +6387,13 @@
       "output": 0.000022,
       "web_search": 0.01
     },
+    "us.anthropic.claude-opus-5-6": {
+      "cache_read": 2.2e-7,
+      "cache_write": 5.5e-6,
+      "input": 4.4e-6,
+      "output": 0.000022,
+      "web_search": 0.01
+    },
     "us.anthropic.claude-sonnet-4-20250514-v1:0": {
       "cache_read": 3e-7,
       "cache_write": 3.75e-6,
@@ -6146,6 +6423,13 @@
       "web_search": 0.01
     },
     "us.anthropic.claude-sonnet-5-5": {
+      "cache_read": 1.1e-7,
+      "cache_write": 2.75e-6,
+      "input": 2.2e-6,
+      "output": 0.000011,
+      "web_search": 0.01
+    },
+    "us.anthropic.claude-sonnet-5-6": {
       "cache_read": 1.1e-7,
       "cache_write": 2.75e-6,
       "input": 2.2e-6,
@@ -6253,6 +6537,13 @@
       "cache_write": 0.000011,
       "input": 8.8e-6,
       "output": 0.000044,
+      "web_search": 0.01
+    },
+    "us.openai.gpt-6.2-cyber": {
+      "cache_read": 2.2e-6,
+      "cache_write": 0.000055,
+      "input": 0.000044,
+      "output": 0.00022,
       "web_search": 0.01
     },
     "us.openai.gpt-6.2-sol": {
@@ -6412,7 +6703,7 @@
       "web_search": 0.01
     },
     "zai-glm-5-4": {
-      "cache_read": 1.4e-7,
+      "cache_read": 1.8e-7,
       "input": 1.4e-6,
       "output": 4.4e-6,
       "web_search": 0.01

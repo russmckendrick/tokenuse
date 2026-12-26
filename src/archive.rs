@@ -19,7 +19,7 @@ use crate::tools::{
 
 pub const SYNC_INTERVAL: Duration = crate::ingest_cache::TTL;
 
-const ARCHIVE_SCHEMA_VERSION: u32 = 12;
+const ARCHIVE_SCHEMA_VERSION: u32 = 13;
 
 /// Rates the v8 repair reasons about, frozen as literals rather than read
 /// from the books: the repair has to reproduce what was actually charged at
@@ -109,7 +109,8 @@ mod claude_2026_09_repair {
         cache_read: 0.5e-6,
     };
 
-    /// Opus 5.5 launched 2026-09-22 at $4/$20 with 0.05x cache reads.
+    /// Opus 5.5 launched 2026-09-22 at $4/$20 with 0.05x cache reads. Opus
+    /// 5.6 launched 2026-12-21 at the same rates.
     pub const OPUS_5_5: ClaudeRepairRates = ClaudeRepairRates {
         input: 4e-6,
         output: 20e-6,
@@ -117,7 +118,7 @@ mod claude_2026_09_repair {
         cache_read: 0.2e-6,
     };
 
-    /// Claude Code fast mode is 2x on both Opus 5 and Opus 5.5.
+    /// Fast mode is 2x on Opus 5, Opus 5.5, and Opus 5.6.
     pub const OPUS_5_FAST_MULTIPLIER: f64 = 2.0;
 }
 
@@ -151,6 +152,7 @@ mod claude_2026_10_repair {
     pub const HAIKU_5_5_FACTOR: f64 = 1.0 / 30.0;
 
     /// Sonnet 5.5 keeps Sonnet 5's rates but halves cache reads to $0.10.
+    /// Sonnet 5.6 launched at the same rates.
     pub const SONNET_5_5: ClaudeRepairRates = ClaudeRepairRates {
         cache_read: 0.1e-6,
         ..super::claude_2026_09_repair::SONNET_5
@@ -849,6 +851,16 @@ impl Archive {
             tx.execute_batch("PRAGMA user_version = 12;")?;
             tx.commit()?;
         }
+        if version < 13 {
+            // v13 re-runs the two Claude checks that learned about the
+            // 2026-12-21 launches: Opus 5.6 calls charged at inherited Opus 5
+            // rates and Sonnet 5.6 calls charged Sonnet 5's cache-read rate.
+            let tx = self.conn.unchecked_transaction()?;
+            reprice_opus_5_point_calls_charged_at_opus_5(&tx, None, None)?;
+            reprice_unlisted_claude_calls(&tx, None, None)?;
+            tx.execute_batch("PRAGMA user_version = 13;")?;
+            tx.commit()?;
+        }
         Ok(())
     }
 
@@ -1470,13 +1482,15 @@ fn inferred_one_hour_cache_writes(
     .then_some(inferred_one_hour)
 }
 
-/// Repair Opus 5.5 calls archived before the books had an Opus 5.5 row. The
-/// id inherited Opus 5 through longest-prefix matching, so these calls were
+/// Repair Opus 5.5 and 5.6 calls archived before the books had their rows. The
+/// ids inherited Opus 5 through longest-prefix matching, so these calls were
 /// charged $5/$25 with 0.1x cache reads instead of $4/$20 with 0.05x. The
 /// buckets do not scale by one factor, so the hidden 1-hour cache-write count
 /// is recovered from the Opus 5 hypothesis and carried into the recompute.
-/// Both rows bill fast mode at 2x, which is divided out before the check.
-fn reprice_opus_5_5_calls_charged_at_opus_5(
+/// All three rows bill fast mode at 2x, which is divided out before the check.
+/// Copilot is only eligible for 5.6 ids, and only without web searches because
+/// it has no per-search charge.
+fn reprice_opus_5_point_calls_charged_at_opus_5(
     tx: &Transaction<'_>,
     min_call_id: Option<i64>,
     max_call_id: Option<i64>,
@@ -1485,6 +1499,7 @@ fn reprice_opus_5_5_calls_charged_at_opus_5(
 
     let claude_code = crate::tools::claude_code::config::TOOL_ID;
     let cursor = crate::tools::cursor::config::TOOL_ID;
+    let copilot = crate::tools::copilot::config::TOOL_ID;
     let mut candidates = Vec::new();
     {
         let mut stmt = tx.prepare(
@@ -1493,14 +1508,19 @@ fn reprice_opus_5_5_calls_charged_at_opus_5(
                    input_tokens, output_tokens, cache_creation_input_tokens,
                    cache_read_input_tokens, web_search_requests
             FROM calls
-            WHERE tool IN (?1, ?2)
-              AND id >= COALESCE(?3, 0)
-              AND id <= COALESCE(?4, 9223372036854775807)
-              AND (lower(model) LIKE '%opus-5-5%' OR lower(model) LIKE '%opus-5.5%')
+            WHERE tool IN (?1, ?2, ?3)
+              AND id >= COALESCE(?4, 0)
+              AND id <= COALESCE(?5, 9223372036854775807)
+              AND (
+                    lower(model) LIKE '%opus-5-5%'
+                 OR lower(model) LIKE '%opus-5.5%'
+                 OR lower(model) LIKE '%opus-5-6%'
+                 OR lower(model) LIKE '%opus-5.6%'
+              )
             ",
         )?;
         let rows = stmt.query_map(
-            params![claude_code, cursor, min_call_id, max_call_id],
+            params![claude_code, cursor, copilot, min_call_id, max_call_id],
             |row| {
                 Ok(ClaudeRepairCandidate {
                     id: row.get(0)?,
@@ -1523,15 +1543,23 @@ fn reprice_opus_5_5_calls_charged_at_opus_5(
         }
     }
 
-    let launch = NaiveDate::from_ymd_opt(2026, 9, 22).expect("valid Opus 5.5 launch date");
+    let launch_5_5 = NaiveDate::from_ymd_opt(2026, 9, 22).expect("valid Opus 5.5 launch date");
+    let launch_5_6 = NaiveDate::from_ymd_opt(2026, 12, 21).expect("valid Opus 5.6 launch date");
     let mut repriced = 0usize;
     for call in candidates {
-        if call.pricing_date().is_none_or(|date| date < launch)
-            || !is_any_model_or_variant(
-                &crate::models::canonical_key(&call.model),
-                &["claude-opus-5-5", "claude-opus-5.5"],
-            )
+        let model = crate::models::canonical_key(&call.model);
+        let launch = if is_any_model_or_variant(&model, &["claude-opus-5-6", "claude-opus-5.6"])
+            && (call.tool != copilot || call.web_search_requests == 0)
         {
+            launch_5_6
+        } else if is_any_model_or_variant(&model, &["claude-opus-5-5", "claude-opus-5.5"])
+            && call.tool != copilot
+        {
+            launch_5_5
+        } else {
+            continue;
+        };
+        if call.pricing_date().is_none_or(|date| date < launch) {
             continue;
         }
         let multiplier = match call.speed.as_str() {
@@ -1687,7 +1715,7 @@ fn repair_v9_mispriced_calls(
         reprice_mispriced_september_2026_claude_calls(tx, min_call_id, max_call_id)?
             + reprice_zero_priced_codex_spark_calls(tx, min_call_id, max_call_id)?
             + reprice_fallback_calls(tx, min_call_id, max_call_id)?
-            + reprice_opus_5_5_calls_charged_at_opus_5(tx, min_call_id, max_call_id)?
+            + reprice_opus_5_point_calls_charged_at_opus_5(tx, min_call_id, max_call_id)?
             + reprice_unlisted_claude_calls(tx, min_call_id, max_call_id)?,
     )
 }
@@ -1701,7 +1729,7 @@ fn repair_v9_mispriced_calls(
 /// rescaled with web search held out. Any tool can hit the global fallback,
 /// so the same token rates apply across tools.
 ///
-/// Sonnet 5.5 inherited Sonnet 5 through longest-prefix matching and paid
+/// Sonnet 5.5 and 5.6 inherited Sonnet 5 through longest-prefix matching and paid
 /// double for cache reads. That move is not proportional, so the hidden
 /// 1-hour cache-write count is recovered from the stale hypothesis and carried
 /// into the recompute. Dotted ids escaped the v9 Sonnet 5 repair, so the
@@ -1734,6 +1762,8 @@ fn reprice_unlisted_claude_calls(
                  OR lower(model) LIKE '%haiku-5.5%'
                  OR lower(model) LIKE '%sonnet-5-5%'
                  OR lower(model) LIKE '%sonnet-5.5%'
+                 OR lower(model) LIKE '%sonnet-5-6%'
+                 OR lower(model) LIKE '%sonnet-5.6%'
                  OR lower(model) LIKE '%fable-5%'
                  OR lower(model) LIKE '%mythos-5%'
               )
@@ -1806,8 +1836,15 @@ fn reprice_unlisted_claude_calls(
             } else {
                 web_cost + tokens
             }
-        } else if is_any_model_or_variant(&model, &["claude-sonnet-5-5", "claude-sonnet-5.5"])
-            && (call.tool != copilot || call.web_search_requests == 0)
+        } else if is_any_model_or_variant(
+            &model,
+            &[
+                "claude-sonnet-5-5",
+                "claude-sonnet-5.5",
+                "claude-sonnet-5-6",
+                "claude-sonnet-5.6",
+            ],
+        ) && (call.tool != copilot || call.web_search_requests == 0)
         {
             let mut stale = [SONNET_5, SONNET_5_STALE]
                 .into_iter()
@@ -4976,6 +5013,212 @@ mod tests {
             archive
                 .conn
                 .execute_batch("PRAGMA user_version = 11;")
+                .unwrap();
+        }
+        let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
+    fn migrate_v13_repairs_claude_5_6_calls_charged_at_inherited_rates() {
+        use claude_2026_09_repair::{OPUS_5, OPUS_5_5, SONNET_5};
+        use claude_2026_10_repair::SONNET_5_5;
+
+        let mut call = claude_5_5_repair_call("claude-code", "claude-opus-5-6");
+        call.timestamp = Some(Utc.with_ymd_and_hms(2026, 12, 22, 12, 0, 0).unwrap());
+        let opus_stale = historical_claude_cost(&call, OPUS_5);
+        let opus = historical_claude_cost(&call, OPUS_5_5);
+        let sonnet_stale = historical_claude_cost(&call, SONNET_5);
+        let sonnet = historical_claude_cost(&call, SONNET_5_5);
+        assert!(opus_stale > opus && sonnet_stale > sonnet);
+        // The repair must land where live pricing now puts each call.
+        for tool in ["claude-code", "cursor"] {
+            call.tool = tool;
+            for (model, speed, expected) in [
+                ("claude-opus-5-6", Speed::Standard, opus),
+                ("claude-sonnet-5-6", Speed::Standard, sonnet),
+            ] {
+                let live = crate::pricing::cost(model, &call, speed);
+                assert!((live - expected).abs() < 1e-9, "{tool} {model}: {live}");
+            }
+        }
+        call.tool = "claude-code";
+        let fast = crate::pricing::cost("claude-opus-5-6", &call, Speed::Fast);
+        assert!((fast - 2.0 * opus).abs() < 1e-9);
+
+        // Copilot has no per-search charge, so only zero-search rows qualify.
+        let mut no_search = call.clone();
+        no_search.web_search_requests = 0;
+        let copilot_stale = historical_claude_cost(&no_search, OPUS_5);
+        let copilot = historical_claude_cost(&no_search, OPUS_5_5);
+
+        let at = "2026-12-22T12:00:00Z";
+        let early = "2026-12-20T12:00:00Z";
+        // (key, tool, model, speed, timestamp, call, stored cost, expected cost)
+        let cases = [
+            (
+                "opus",
+                "claude-code",
+                "claude-opus-5-6",
+                "standard",
+                at,
+                &call,
+                opus_stale,
+                opus,
+            ),
+            (
+                "opus-dated",
+                "claude-code",
+                "anthropic/claude-opus-5-6-20261221",
+                "standard",
+                at,
+                &call,
+                opus_stale,
+                opus,
+            ),
+            (
+                "opus-dotted",
+                "cursor",
+                "claude-opus-5.6",
+                "standard",
+                at,
+                &call,
+                opus_stale,
+                opus,
+            ),
+            (
+                "opus-fast",
+                "claude-code",
+                "claude-opus-5-6",
+                "fast",
+                at,
+                &call,
+                2.0 * opus_stale,
+                2.0 * opus,
+            ),
+            (
+                "opus-correct",
+                "claude-code",
+                "claude-opus-5-6",
+                "standard",
+                at,
+                &call,
+                opus,
+                opus,
+            ),
+            (
+                "opus-early",
+                "claude-code",
+                "claude-opus-5-6",
+                "standard",
+                early,
+                &call,
+                opus_stale,
+                opus_stale,
+            ),
+            (
+                "opus-odd",
+                "claude-code",
+                "claude-opus-5-6",
+                "standard",
+                at,
+                &call,
+                opus_stale + 0.25,
+                opus_stale + 0.25,
+            ),
+            (
+                "opus-copilot",
+                "copilot",
+                "claude-opus-5.6",
+                "standard",
+                at,
+                &no_search,
+                copilot_stale,
+                copilot,
+            ),
+            (
+                "opus-copilot-search",
+                "copilot",
+                "claude-opus-5.6",
+                "standard",
+                at,
+                &call,
+                opus_stale,
+                opus_stale,
+            ),
+            (
+                "opus-5",
+                "claude-code",
+                "claude-opus-5",
+                "standard",
+                at,
+                &call,
+                opus_stale,
+                opus_stale,
+            ),
+            (
+                "sonnet",
+                "claude-code",
+                "claude-sonnet-5-6",
+                "standard",
+                at,
+                &call,
+                sonnet_stale,
+                sonnet,
+            ),
+            (
+                "sonnet-dotted",
+                "cursor",
+                "claude-sonnet-5.6",
+                "standard",
+                at,
+                &call,
+                sonnet_stale,
+                sonnet,
+            ),
+            (
+                "sonnet-correct",
+                "claude-code",
+                "claude-sonnet-5-6",
+                "standard",
+                at,
+                &call,
+                sonnet,
+                sonnet,
+            ),
+            (
+                "sonnet-5",
+                "claude-code",
+                "claude-sonnet-5",
+                "standard",
+                at,
+                &call,
+                sonnet_stale,
+                sonnet_stale,
+            ),
+        ];
+        let mut rows = cases
+            .iter()
+            .map(|(key, tool, model, speed, at, call, stored, _)| {
+                legacy_september_claude_row(key, tool, model, speed, Some(at), at, *stored, call)
+            })
+            .collect::<Vec<_>>();
+        rows.push("PRAGMA user_version = 12;".to_string());
+        let paths = temp_paths("migrate-v13-claude-5-6");
+        create_legacy_db(&paths, &rows.join("\n"));
+
+        // The second pass proves the correction is never applied twice.
+        for _ in 0..2 {
+            let archive = Archive::open(&paths).unwrap();
+            for (key, .., expected) in &cases {
+                let got = cost_of(&archive, key);
+                assert!(
+                    (got - expected).abs() < 1e-9,
+                    "{key}: got {got}, want {expected}"
+                );
+            }
+            archive
+                .conn
+                .execute_batch("PRAGMA user_version = 12;")
                 .unwrap();
         }
         let _ = fs::remove_dir_all(paths.dir);

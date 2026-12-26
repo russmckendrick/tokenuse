@@ -1206,6 +1206,14 @@ mod tests {
         for (tool, model, input, read, write, output) in [
             ("claude-code", "claude-fable-5-2", 8.0, 0.2, 10.0, 40.0),
             ("claude-code", "claude-mythos-5.2", 8.0, 0.2, 10.0, 40.0),
+            ("claude-code", "claude-opus-5-6", 4.0, 0.2, 5.0, 20.0),
+            ("claude-code", "claude-opus-5.6", 4.0, 0.2, 5.0, 20.0),
+            ("claude-code", "claude-sonnet-5-6", 2.0, 0.1, 2.5, 10.0),
+            ("claude-code", "claude-sonnet-5.6", 2.0, 0.1, 2.5, 10.0),
+            ("copilot", "Claude Opus 5.6", 4.0, 0.2, 5.0, 20.0),
+            ("copilot", "Claude Sonnet 5.6", 2.0, 0.1, 2.5, 10.0),
+            ("cursor", "claude-opus-5.6", 4.0, 0.2, 5.0, 20.0),
+            ("cursor", "claude-sonnet-5-6", 2.0, 0.1, 2.5, 10.0),
             ("codex", "gpt-6.1-terra", 1.0, 0.05, 1.25, 5.0),
             ("codex", "gpt-6.2-sol", 2.0, 0.1, 2.5, 10.0),
             ("codex", "gpt-6.2-astra-ultrafast", 24.0, 1.2, 30.0, 120.0),
@@ -1241,7 +1249,7 @@ mod tests {
                 );
             }
         }
-        for model in ["claude-fable-5-2", "claude-mythos-5.2"] {
+        for model in ["claude-fable-5-2", "claude-mythos-5.2", "claude-opus-5-6"] {
             assert_eq!(
                 table.lookup_for("claude-code", model, at).fast_multiplier,
                 Some(2.0)

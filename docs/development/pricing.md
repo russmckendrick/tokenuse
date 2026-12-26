@@ -1,6 +1,6 @@
 # Pricing And Cache Rates
 
-Last checked December 17, 2026.
+Last checked December 26, 2026.
 
 `tokenuse` calculates cost from local usage files. It does not call provider billing APIs during ingestion. Pricing is loaded from two books:
 
@@ -35,7 +35,7 @@ Copilot moved every plan to usage-based billing ("AI Credits", 1 credit = $0.01)
 
 That scope matters: `GPT-5.6 Terra`, `Claude Opus 5`, `Gemini 3.5 Flash`, and similar display names are mapped for Copilot only. They do not override Codex, Claude Code, Gemini, or Grok Build calls with similar model names.
 
-The importer checks each provider table for a Model column and selects the Default tier wherever a Tier column exists. Untiered models such as MAI Code 2 and Kimi K3.1 Pro remain eligible. Footnotes on model names are ignored. The separate image and review-effort tables do not supply text generation rates. Model aliases include GPT-6.1 through 6.3, Claude Fable 5.2, Haiku and Sonnet 5.5, Gemini 4 Carbon, Hydrogen and Neon, Grok 4.7, Kimi K3.1 Pro, and MAI Code 2 and 2 Flash.
+The importer checks each provider table for a Model column and selects the Default tier wherever a Tier column exists. Untiered models such as MAI Code 2 and Kimi K3.1 Pro remain eligible. Footnotes on model names are ignored. The separate image and review-effort tables do not supply text generation rates. Model aliases include GPT-6.1 through 6.3, Claude Fable 5.2, Opus and Sonnet 5.6, Haiku and Sonnet 5.5, Gemini 4 Carbon, Hydrogen and Neon, Grok 4.7, Kimi K3.1 Pro, and MAI Code 2 and 2 Flash.
 
 Copilot CLI usage events expose cache buckets. Legacy transcripts without those counts remain estimates. GitHub lists MAI Code 2 and 2 Flash at promotional prices through May 16, 2027. On May 17, both models’ input, cached input and output rates double.
 
@@ -45,7 +45,7 @@ The UI's `Cache` column remains observed cache-hit behavior from local usage dat
 
 Current important rows:
 
-- Claude Fable and Mythos 5.2 cost $8 input, $10 per five-minute cache write, $0.20 per cache read and $40 output per million tokens. Both support 2× Fast rates. The 5.1 and 5.2 cache-read rate is 2.5% of input. Opus and Sonnet 5.5 read at 5%, and most older Claude models at 10%. The formula adds a 1.6× premium to the one-hour share of five-minute cache writes. See [Architecture](architecture.md#pricing).
+- Claude Fable and Mythos 5.2 cost $8 input, $10 per five-minute cache write, $0.20 per cache read and $40 output per million tokens. Both support 2× Fast rates. The 5.1 and 5.2 cache-read rate is 2.5% of input. Opus and Sonnet 5.5 and 5.6 read at 5%, and most older Claude models at 10%. The formula adds a 1.6× premium to the one-hour share of five-minute cache writes. See [Architecture](architecture.md#pricing).
 - Grok Build's legacy Enterprise Auto row reads at 20% of input and writes at the input rate, but it expires on September 7, 2026. Current Auto modes bill the list price of the model chosen for each request; local Grok Build artifacts often expose only `default`, so those unresolved post-transition calls deliberately surface through fallback visibility rather than retaining the obsolete flat estimate.
 - Grok Build prices cover GLM 5.2 at $1.40/$0.26 cached/$4.40, Kimi K2.7 Code at $0.95/$0.19 cached/$4, and GPT-5 Fast at $2.50/$0.25 cached/$20 per MTok. GPT-5.4 Fast is 2x its standard row, GPT-5.5 Fast uses its published $12.50/$1.25 cached/$75 rates, and GPT-5.6 Luna/Sol/Terra Fast are 2x including cache writes. These are explicit `*-fast` rows rather than base-model multipliers, so the fixed $0.01 web-search charge is not multiplied. Grok Build bracket ids with a numeric `context` above 272K select the corresponding GPT-5.4 or GPT-5.6 Luna/Sol/Terra long-context row; 272K exactly remains on the default tier.
 - GPT-6.1 Sol and GPT-6.2 Sol cost $2 input and $10 output per million tokens. GPT-6.1 Terra costs $1 and $5. GPT-6.2 and 6.3 Astra cost $8 and $40. These models charge 5% for cache reads and 125% for 30-minute writes. Original GPT-6 variants use 10% for reads. Explicit Fast and Ultrafast ids use their own rows. A log containing only the base id uses the standard short-context tier. GPT-6.2 Ultrafast costs 3× the standard price through February 28, 2027 and 6× from March 1. The importer uses UTC dates, so calls near the Pacific time cutoff may fall on the adjacent pricing day.
@@ -55,8 +55,9 @@ Current important rows:
 - Antigravity and Gemini CLI use the standard paid tier for Gemini 4 Carbon, Neon and Hydrogen. Cache reads cost 5% of input. Carbon and Argon used half their current standard rates through November 30, 2026. From December 1, Google routes 2.5 Pro to 3.8 Flash and 2.5 Flash to 3.5 Flash-Lite. Google also routes Argon to Carbon from December 15. The 3.6 and 3.8 Flash rates double on January 1, 2027. Gemini 4 cache writes cost 1.25× the input rate from January 12, 2027. Gemini CLI currently reports no cache writes.
 - Archived Gemini 1.5 Flash calls from August 12, 2024 use $0.075 input, $0.01875 cached input and $0.30 output per million tokens. Prompts above 128K remain a 2× estimate gap.
 - Anthropic made Sonnet 5 launch pricing permanent at $2 input, $2.50 five-minute cache writes, $0.20 cache reads, and $10 output per MTok; the previously announced September 1 increase never took effect. Sonnet 5.5 keeps those rates but halves cache reads to $0.10, so it has its own row rather than inheriting Sonnet 5 through prefix matching.
+- Claude Opus 5.6 and Sonnet 5.6 launched on December 21, 2026 at the 5.5 rates. Opus 5.6 is $4 input, $5 five-minute cache writes, $0.20 cache reads and $20 output per MTok. Sonnet 5.6 is $2, $2.50, $0.10 and $10. Both have their own rows because the ids would otherwise inherit Opus 5 and Sonnet 5 through prefix matching. Copilot and Grok Build list the same rates.
 - Claude Haiku 5.5 is $0.10 input, $0.125 cache write, $0.01 cache read, and $0.50 output per MTok for prompts up to 100,000 tokens. Prompts over 100,000 tokens (counting cache reads and writes) pay 5x; the parser cannot yet choose that tier per call, so first-match keeps the standard tier and long-prompt Haiku 5.5 calls are under-estimated.
-- Claude Code fast mode is modelled as `fast_multiplier` on the base row: 2x for Fable 5.2, Mythos 5.2, Opus 5.5, Opus 5, and Opus 4.8, 6x for Opus 4.7 and the historical Opus 4.6 rows. Opus 4.7 fast mode was deprecated on June 25, 2026 and removed on July 24, 2026; its row keeps the 6x multiplier so archived fast-mode calls from before removal still price correctly.
+- Claude Code fast mode is modelled as `fast_multiplier` on the base row: 2x for Fable 5.2, Mythos 5.2, Opus 5.6, Opus 5.5, Opus 5, and Opus 4.8, 6x for Opus 4.7 and the historical Opus 4.6 rows. Opus 4.7 fast mode was deprecated on June 25, 2026 and removed on July 24, 2026; its row keeps the 6x multiplier so archived fast-mode calls from before removal still price correctly. Opus 4.8 fast mode was removed on November 30, 2026 and keeps its 2x multiplier for the same reason. On the Anthropic API, Opus 5.6 runs at standard speed even with fast mode on; its multiplier covers Claude Models on Google Cloud (Anthropic managed), where Anthropic lists fast mode at $8 input and $40 output.
 
 ## Fallback Visibility
 
@@ -132,7 +133,7 @@ The TUI and desktop Config pages can download published pricing books after conf
 - `<config dir>/tokenuse/pricing-upstream.json`
 - `<config dir>/tokenuse/pricing-overrides.json`
 
-The app reloads pricing in-process after a successful download. New rates normally apply only to newly imported calls. [Archive migrations](architecture.md#archive-and-sync) repair specific historical errors only when the stored cost matches a known stale formula. Schema v12 adds Codex GPT-6.1 through 6.3, Gemini 4 Carbon, Hydrogen and Neon, Claude Code Fable and Mythos 5.2, and scoped Sonnet 5.5 cache corrections. It uses the call date and preserves the one-hour write split whenever that split can be uniquely recovered. Unrelated or ambiguous costs stay unchanged.
+The app reloads pricing in-process after a successful download. New rates normally apply only to newly imported calls. [Archive migrations](architecture.md#archive-and-sync) repair specific historical errors only when the stored cost matches a known stale formula. Schema v12 adds Codex GPT-6.1 through 6.3, Gemini 4 Carbon, Hydrogen and Neon, Claude Code Fable and Mythos 5.2, and scoped Sonnet 5.5 cache corrections. It uses the call date and preserves the one-hour write split whenever that split can be uniquely recovered. Schema v13 does the same for Opus and Sonnet 5.6 calls charged at Opus 5 and Sonnet 5 rates. Unrelated or ambiguous costs stay unchanged.
 
 Downloaded books override the embedded pair only while their latest `checked_at`/`generated_at` date is at least as new. A newer application build automatically uses its embedded books instead of an older download, and the Config status reports `EmbeddedBooks`; this prevents a stale local `pricing-overrides.json` from forcing a newly released model such as GPT-6 Astra through fallback pricing.
 
