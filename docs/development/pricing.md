@@ -9,6 +9,8 @@ Last checked December 17, 2026.
 
 `costs/pricing-sources.json` owns the live source configuration: URLs, aliases, source kind, table headings, columns, row matches, scope, defaults, and published local-download URLs. Rust implements generic JSON-map, Markdown table and list, and HTML table/text extraction, plus maintainer-pinned historical or otherwise non-extractable rows; provider-specific selectors stay in JSON.
 
+A `table_heading` that ends in a Markdown anchor, such as `## Gemini Carbon {#gemini-4-carbon}`, matches the first heading line carrying that anchor, so a renamed section title still resolves. Headings without an anchor, or pages whose anchors no longer match, fall back to the full heading text. HTML tables stay inside the matched `## ` section either way.
+
 The desktop [model simulator](../guides/desktop-usage.md#analytics) selects named models with explicit nonzero input and output prices. It reuses per-tool rates by UTC billing date within a query and skips fallback estimates. Recorded spend stays intact.
 
 ## Source Policy

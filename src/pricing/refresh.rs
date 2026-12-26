@@ -1194,7 +1194,7 @@ fn markdown_price_list(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>
     for line in raw.lines().map(str::trim) {
         if let Some(heading) = heading {
             if line.starts_with('#') {
-                active = comparable(line.trim_start_matches('#')) == comparable(heading);
+                active = heading_line_matches(line, heading);
             }
         }
         if !active {
@@ -1233,7 +1233,7 @@ fn markdown_tables(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>> {
     let mut lines = raw.lines();
     if let Some(heading) = heading {
         for line in lines.by_ref() {
-            if comparable(line.trim().trim_matches('#')) == comparable(heading) {
+            if heading_line_matches(line, heading) {
                 break;
             }
         }
@@ -1456,7 +1456,7 @@ fn html_to_text(raw: &str) -> String {
 
 fn html_tables(raw: &str, heading: Option<&str>) -> Vec<Vec<Vec<String>>> {
     let start = match heading {
-        Some(heading) => match find_ascii_case_insensitive(raw, heading) {
+        Some(heading) => match find_heading(raw, heading) {
             Some(idx) => idx,
             None => return Vec::new(),
         },
@@ -1534,6 +1534,43 @@ fn html_cells(row: &str) -> Vec<String> {
         rest = &rest[cell_end + close_tag.len()..];
     }
     cells
+}
+
+/// The `{#id}` anchor of a configured heading such as `## Gemini Carbon {#gemini-4-carbon}`.
+/// Providers rename section titles more often than they change anchors, so a
+/// heading line carrying the same anchor matches even when its text differs.
+fn heading_anchor(heading: &str) -> Option<&str> {
+    let start = heading.find("{#")?;
+    let len = heading[start..].find('}')? + 1;
+    let anchor = &heading[start..start + len];
+    (anchor.len() > "{#}".len()).then_some(anchor)
+}
+
+fn heading_line_matches(line: &str, heading: &str) -> bool {
+    let line = line.trim();
+    if let Some(anchor) = heading_anchor(heading) {
+        if line.starts_with('#') && find_ascii_case_insensitive(line, anchor).is_some() {
+            return true;
+        }
+    }
+    comparable(line.trim_matches('#')) == comparable(heading)
+}
+
+/// Byte offset where the configured heading starts: the first Markdown heading
+/// line carrying its anchor, else the first case-insensitive match of its text.
+fn find_heading(raw: &str, heading: &str) -> Option<usize> {
+    if let Some(anchor) = heading_anchor(heading) {
+        let mut offset = 0;
+        for line in raw.split_inclusive('\n') {
+            let indent = line.len() - line.trim_start().len();
+            let trimmed = &line[indent..];
+            if trimmed.starts_with('#') && find_ascii_case_insensitive(trimmed, anchor).is_some() {
+                return Some(offset + indent);
+            }
+            offset += line.len();
+        }
+    }
+    find_ascii_case_insensitive(raw, heading)
 }
 
 fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
@@ -2017,6 +2054,39 @@ after
         assert!(html_tables(raw, Some("## First")).is_empty());
         assert!(html_tables(raw, Some("## Missing")).is_empty());
         assert_eq!(html_tables(raw, Some("## Next")).len(), 1);
+    }
+
+    #[test]
+    fn renamed_headings_still_match_by_anchor() {
+        let raw = "## Gemini Carbon Lite {#gemini-4-carbon-lite}\n<table><tr><td>Lite</td></tr></table>\n\
+                   ## Gemini Carbon {#gemini-4-carbon}\n<table><tr><td>Carbon</td></tr></table>\n\
+                   ## Gemini Neon {#gemini-4-neon}\nUnavailable\n\
+                   ## Next {#next}\n<table><tr><td>Next</td></tr></table>";
+        let carbon = html_tables(raw, Some("## Gemini 4 Carbon {#gemini-4-carbon}"));
+        assert_eq!(carbon, vec![vec![vec!["Carbon".to_string()]]]);
+        // A renamed section with no table must not borrow the next model's table.
+        assert!(html_tables(raw, Some("## Gemini 4 Neon {#gemini-4-neon}")).is_empty());
+        assert!(html_tables(raw, Some("## Gemini 4 Argon {#gemini-4-argon}")).is_empty());
+
+        let markdown = "## Old Name {#model-a}\n| Model | Input |\n| --- | --- |\n| a | $1 |\n";
+        assert_eq!(
+            markdown_table(markdown, Some("## New Name {#model-a}"))[1],
+            vec!["a".to_string(), "$1".to_string()]
+        );
+        let list = "## Old Name {#model-a}\n* Model A (model-a): input $1/M, output $2/M\n";
+        assert_eq!(
+            markdown_price_list(list, Some("New Name {#model-a}")).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn headings_without_anchors_match_by_text() {
+        assert_eq!(heading_anchor("## Plain heading"), None);
+        assert_eq!(heading_anchor("## Empty {#}"), None);
+        assert_eq!(heading_anchor("## Named {#named}"), Some("{#named}"));
+        assert!(heading_line_matches("### Auto pricing", "Auto pricing"));
+        assert!(!heading_line_matches("### Manual pricing", "Auto pricing"));
     }
 
     #[test]
