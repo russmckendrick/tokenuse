@@ -4,11 +4,13 @@ The desktop app is a Tauri v2 and Svelte frontend over the same local Rust core 
 
 ## Try the desktop demo
 
-Open the [interactive demo](https://tokenuse.app/#dashboard) to explore a week of sample activity before installing. The tour runs once when it comes into view. Select **Pause** or use any view to take over. With reduced motion enabled, choose **Play demo** to start the tour.
+Open the [interactive demo](https://tokenuse.app/#dashboard) to explore a week of sample activity before installing. Choose any view to explore it yourself, or select **Play tour** for a guided pass. Select **Pause** or use any view to take over. The sample week ends on your local calendar date.
 
 In **Overview**, select a project to see how its spend splits across tools and models in **Trace**. Switch to **Matrix** to compare project and tool pairs. In **Transcript search**, try `calendar` and open the first match. Step through the calls in **Call Detail** to see which commands ran and what each call cost.
 
-Try [Runway](https://tokenuse.app/#runway) with the seven-day average. Move **Change future pace** from 0% to −10% to bring the sample forecast below its $650 monthly target. Switch to **28 days** to see how a longer history changes the estimate. The [Quick View preview](https://tokenuse.app/#quick-view) shows the same 24 hours of sample usage with either **Plan limits** or **Tool activity**.
+In [Runway](https://tokenuse.app/#runway), switch between the 7-day and 28-day averages to see how the forecast changes. Adjust **Future daily spend** to try a different pace for the remaining days. On the last day of the month, the example shows the total so far.
+
+The [Model Simulator](https://tokenuse.app/#simulator) lists the cheapest models that meet a minimum benchmark score for a set of sample calls. The [Quick View preview](https://tokenuse.app/#quick-view) shows 24 hours of activity and weekly plan limits. In [Reports](https://tokenuse.app/#reports), switch on **Hide project names** to see how redaction changes the sample exports.
 
 The website searches synthetic examples in your browser. The installed app searches your local archive even in sample mode.
 
