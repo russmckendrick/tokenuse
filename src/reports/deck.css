@@ -1,128 +1,150 @@
-* { box-sizing: border-box }
-:root {
-  --ink:#111b35; --muted:#455471; --paper:white; --canvas:#eff2f9; --line:#dce2ef;
-  --accent:#4745d9; --violet:#7950ce; --cyan:#006ca4; --pink:#ba2e93;
-  --mint:#00765c; --amber:#995000; --red:#c22458;
-  --mono:"JetBrains Mono",Menlo,Consolas,monospace;
-}
-@media screen and (prefers-color-scheme:dark) {
-  :root {
-    --ink:#faf8f4; --muted:#b3b1bc; --paper:#101013; --canvas:#0c0c10; --line:#29292f;
-    --accent:#ff9259; --violet:#9e9cff; --cyan:#68d4d2; --pink:#dc91ea;
-    --mint:#72deb1; --amber:#ffc075; --red:#ff767f;
-  }
-  .day { display:none }
-  section .night { display:block }
-}
-body { margin:0; background:var(--canvas); color:var(--ink); font:14px Inter,system-ui,sans-serif }
-main { margin:24px auto; max-width:1220px }
-section { margin:0 0 24px; padding:36px 4%; background:var(--paper) }
-footer, .caption, .rank, .axis { display:flex; align-items:center; justify-content:space-between; gap:12px }
-header {display:flex; align-items:center; margin-bottom:32px}
-.wordmark {display:flex; align-items:center; flex:none; white-space:nowrap}
-.wordmark svg {display:block; width:22px; height:28px; flex:none}
-.wordmark b {padding-left:12px; font-size:20px; font-weight:700; line-height:28px; letter-spacing:-.5px}
-header span,footer, .fact span, .axis, p, .caption span { color:var(--muted); font-size:13px }
-header span { margin-left:auto; padding-left:28px; overflow-wrap:anywhere; text-align:right }
-footer { margin-top:28px; font-size:11px; padding-top:12px; border-top:1px solid var(--line) }
+/* Colours are custom properties written by theme.rs. Keep literals out. */
+* { box-sizing:border-box }
+body { margin:0; background:var(--canvas); color:var(--ink); font:400 14px/1.35 var(--sans) }
 h1,h2,p { margin:0 }
-h1 { display:flex; align-items:center; padding-left:42px; font-size:18px; font-weight:600; line-height:28px; white-space:nowrap }
-h1 em { padding-right:12px; font:600 13px var(--mono); color:var(--accent) }
-h2 { font-size:17px }
-p { margin-top:15px; line-height:1.45 }
-.hero,.four,.ranks { display:grid; gap:16px; margin-bottom:26px }
-.hero { grid-template-columns:1.55fr repeat(4,1fr); align-items:start }
-.four { grid-template-columns:repeat(4,1fr) }
-.stats { margin:24px 0; padding:19px; background:var(--canvas) }
-small, th { display:block; font-weight:600; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:1px }
-strong, .rank b, .axis, td { font-family:var(--mono); font-variant-numeric:tabular-nums }
-strong { display:block; margin-top:8px; font-size:21px; overflow-wrap:anywhere }
-.hero strong { font-size:28px; line-height:50px }
-.hero .fact.long strong {font-size:20px}
-.hero .fact:first-child strong { font-size:42px; color:var(--accent) }
-.pulse { width:100%; height:auto; margin:14px auto 0 }
+main { max-width:1220px; margin:0 auto }
+section { position:relative; background:var(--paper); margin-bottom:20px; padding-bottom:26px }
+header,.body,footer { padding-left:44px; padding-right:44px }
+header { display:flex; align-items:center; height:76px }
+.wordmark { display:flex; align-items:center; flex:none }
+.wordmark svg { display:block; width:20px; height:26px; flex:none }
+.wordmark b { padding-left:11px; font-size:19px; font-weight:700; white-space:nowrap }
+h1 { padding-left:30px; font-size:16px; font-weight:400; color:var(--muted); white-space:nowrap }
+header span { margin-left:auto; padding-left:28px; color:var(--muted); font-size:13px; text-align:right; overflow-wrap:anywhere }
+h2 { font-size:15px; font-weight:700 }
+p { color:var(--muted); font-size:12px; margin-top:14px }
+small { font-size:12px; color:var(--muted) }
+b,strong,.mono { font-weight:400 }
+strong,.mono { font-family:var(--mono) }
+footer { display:flex; justify-content:space-between; gap:20px; margin-top:24px }
+footer span { color:var(--faint); font-size:11px }
+.caption { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px }
+.caption span { color:var(--muted); font-size:12px }
+
+/* Overview: headline over the landscape */
+.hero { position:relative }
+.headline { position:absolute; left:44px; top:2px; z-index:2; pointer-events:none }
+.headline small { display:block; font-size:15px }
+.headline strong { display:block; font-size:64px; line-height:72px; letter-spacing:-4.5px; white-space:nowrap }
+.headline strong.long { font-size:42px; letter-spacing:-3px }
+.headline strong i { font-style:normal; color:var(--faint) }
+.headline p { margin-top:6px; font-size:14px }
+.headline p span { white-space:nowrap }
+.headline p i { font-style:normal }
+.headline p b { font-family:var(--mono); color:var(--ink) }
+.plot { position:relative }
+.terrain { display:block; width:100%; height:auto }
 .night { display:none }
-.axis { margin:6px 0 30px; font-size:12px }
-.axis b { color:var(--ink); font-weight:500 }
-.empty { text-align:center; padding:75px 0 }
-.mix { display:flex; margin:14px 0; height:10px }
-.mix i:nth-child(1) { background:var(--violet) }
-.mix i:nth-child(2) { background:var(--accent) }
-.mix i:nth-child(3) { background:var(--cyan) }
-.mix i:nth-child(4) { background:var(--pink) }
-.mix-values .fact:nth-child(1) strong { color:var(--violet) }
-.mix-values .fact:nth-child(2) strong { color:var(--accent) }
-.mix-values .fact:nth-child(3) strong { color:var(--cyan) }
-.mix-values .fact:nth-child(4) strong { color:var(--pink) }
-.ranks { grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 40px }
-article .caption { margin-bottom:7px }
-.rank { position:relative; padding:6px 8px; font-size:14px; border-bottom:1px solid var(--line) }
-.rank i { position:absolute; left:0; bottom:0; height:100%; background:var(--violet); opacity:.1; pointer-events:none }
+/* Fulgur places an absolute box from its parent, so every layer is positioned. */
+.slots { position:absolute; left:0; top:0; width:100%; height:100% }
+.slot { position:absolute; top:0; height:100% }
+.slot time { position:absolute; bottom:10px; left:50%; width:96px; margin-left:-48px; text-align:center; font-size:12px; color:var(--muted); white-space:nowrap }
+.slot.peak time { color:var(--s0); font-weight:700 }
+.pin { position:absolute; left:50%; width:0; height:0 }
+.pin .dot { position:absolute; left:-7px; top:-7px; width:14px; height:14px; border-radius:7px; background:var(--s0); border:2px solid var(--paper) }
+.pin .stem { position:absolute; left:-1px; top:-25px; width:1px; height:18px; background:var(--s0) }
+.pin .badge { position:absolute; left:-92px; top:-55px; width:184px; height:30px; padding:0 12px; display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--muted); background:var(--paper); border:1px solid var(--s0); border-radius:5px; white-space:nowrap }
+.pin.start .badge { left:-20px }
+.pin.end .badge { left:-164px }
+.pin .badge b { font-family:var(--mono); color:var(--ink); font-size:13px }
+.empty { text-align:center; padding:200px 0 90px }
+
+/* Token mix */
+.mix { display:flex; height:7px; margin:16px 0 9px }
+.legend { display:flex; justify-content:space-between; gap:16px; margin-bottom:22px }
+.legend span { font-size:12px; color:var(--muted) }
+.legend b { font-family:var(--mono); font-size:13px; }
+
+/* Ranked rows with a trend, a share and an exact value */
+.ranks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 40px }
+.rank { display:grid; grid-template-columns:16px minmax(0,1fr) 110px 48px 92px; gap:12px; align-items:center; height:32px; border-top:1px solid var(--line); font-size:13px }
 .rank span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.rank b { font-size:13px; color:var(--accent) }
-table { width:100%; border-spacing:3px; table-layout:fixed; margin-top:16px }
-th { display:table-cell; text-align:center }
-.matrix td { height:24px; background:var(--line) }
-.matrix .l1,.key .l1 { background:#bdccff }
-.matrix .l2,.key .l2 { background:#889eff }
-.matrix .l3,.key .l3 { background:#5579f5 }
-.matrix .l4,.key .l4 { background:#8241fa }
-.matrix .l5,.key .l5 { background:#f13697 }
-.quota { table-layout:auto }
-.quota td,.quota th { padding:12px; text-align:left; border-bottom:1px solid var(--line) }
-.quota td div { height:6px; margin-top:6px; background:var(--line) }
-.quota i { display:block; height:100%; background:currentColor }
-.warn { color:var(--amber) }
-.danger { color:var(--red) }
-.good { color:var(--mint) }
-@media screen and (max-width:900px) {
-  main { margin:0 }
-  section { padding:22px 4%; overflow:auto }
-  .hero { grid-template-columns:repeat(3,1fr) }
-  .hero strong,.hero .fact:first-child strong { font-size:24px; line-height:1.3 }
-  .four { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  header,footer,.caption,.axis { flex-wrap:wrap }
+.rank em,.rank b { font:400 12.5px var(--mono); text-align:right; white-space:nowrap }
+.rank em { color:var(--muted) }
+.rank svg { display:block }
+.dot8 { width:8px; height:8px; margin-left:4px; border-radius:4px; background:currentColor }
+.folder { color:var(--faint) }
+.bar { height:4px; border-radius:2px; background:var(--line) }
+.bar i { display:block; height:4px; border-radius:2px; background:currentColor }
 
+/* Activity */
+.pulse { display:block; width:100%; height:auto }
+.axis { display:flex; justify-content:space-between; margin:4px 0 24px; font:400 12px var(--mono); color:var(--muted) }
+.axis b { color:var(--ink) }
+.heat { display:grid; grid-template-columns:34px repeat(24,minmax(0,1fr)); gap:3px }
+.heat span { font-size:11px; color:var(--muted); line-height:22px; height:22px }
+.heat .hour { text-align:center; line-height:16px; height:16px }
+.heat i { height:22px; border-radius:2px }
+.key { display:flex; justify-content:flex-end; align-items:center; gap:3px; margin:8px 0 22px }
+.key i { width:14px; height:10px; border-radius:2px }
+.key small { font-size:11px; padding:0 5px }
+.facts { display:grid; gap:18px 20px }
+.six { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.four { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:24px }
+.fact small { display:block; line-height:16px }
+.fact strong { display:block; margin-top:3px; font-size:19px; line-height:25px; overflow-wrap:anywhere }
+.four strong { font-size:25px; line-height:32px }
+.fact span { font-size:12px; color:var(--muted) }
+
+/* Spend trace. Labels are HTML so they use the embedded fonts everywhere. */
+.flow { position:relative }
+.flow svg { display:block; width:100%; height:auto }
+.flow div { position:absolute; height:20px; margin-top:-10px; line-height:20px; font-size:13px; white-space:nowrap }
+.flow .left { left:0; width:20.2%; text-align:right }
+.flow .right { left:79.8%; width:20.2% }
+.flow .tool { left:43%; width:14%; height:36px; margin-top:-18px; line-height:18px; text-align:center }
+.flow b { display:block; font-weight:700; font-size:14px }
+.flow em { font:400 12px var(--mono); color:var(--muted) }
+
+/* Account limits */
+.gauges { display:flex; justify-content:space-around; gap:16px; margin:24px 0 30px }
+.gauge { width:170px; text-align:center }
+.dial { position:relative; width:140px; height:140px; margin:0 auto 10px }
+.dial svg { position:absolute; left:0; top:0 }
+.dial strong { position:absolute; left:0; top:56px; width:100%; font-size:20px; line-height:28px }
+.gauge span,.gauge small { display:block }
+.quota { display:grid; grid-template-columns:minmax(0,2.1fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 80px; gap:20px; align-items:center; min-height:46px; border-top:1px solid var(--line); font-size:13px }
+.quota.head { min-height:30px; border-top:0; color:var(--muted); font-size:12px }
+.quota .mono { font-size:12.5px }
+.quota .bar { margin-top:5px }
+
+@media screen {
+  .pin { opacity:0; transition:opacity .12s }
+  .peak .pin { opacity:1 }
+  .slots:hover .pin { opacity:0 }
+  .slots .slot:hover .pin { opacity:1; z-index:3 }
+  .strand { transition:opacity .12s }
+  .flow svg:hover .strand { opacity:.3 }
+  .flow svg .strand:hover { opacity:1 }
+}
+@media screen and (max-width:1080px) {
+  .headline { position:static; padding:0 44px 14px }
+  .headline p i { display:none }
+  .headline p span { display:inline-block; margin-right:20px }
+  .plot svg { height:300px }
+  .six { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media screen and (max-width:760px) {
+  header,.body,footer,.headline { padding-left:20px; padding-right:20px }
+  header { height:auto; flex-wrap:wrap; padding-top:18px; padding-bottom:16px }
+  h1 { padding-left:14px }
+  header span { width:100%; margin:8px 0 0; padding:0; text-align:left }
+  footer,.legend { flex-wrap:wrap; justify-content:flex-start }
+  .headline strong { font-size:44px; line-height:52px; letter-spacing:-3px }
+  .headline strong.long { font-size:30px; letter-spacing:-2px }
+  .plot svg { height:220px }
+  .slot:not(.peak) time { display:none }
   .ranks { grid-template-columns:minmax(0,1fr) }
-  .matrix { border-spacing:1px }
-  .matrix th { font-size:9px; letter-spacing:0 }
-  .matrix th:first-child { width:26px }
-  .matrix td { height:17px }
-  .quota td,.quota th { padding:4px; overflow-wrap:anywhere; font-size:11px }
-  .quota { table-layout:fixed }
+  .rank { grid-template-columns:16px minmax(0,1fr) 60px 48px 84px; gap:8px }
+  .rank svg:not(.folder) { width:100% }
+  .six,.four { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .axis b { display:none }
+  .heat { gap:1px; grid-template-columns:28px repeat(24,minmax(0,1fr)) }
+  .heat .hour { font-size:0 }
+  .heat .hour:nth-child(6n+2) { font-size:9px }
+  .scroll { overflow-x:auto }
+  .flow { min-width:680px }
+  .gauges { flex-wrap:wrap }
+  .quota { grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.8fr) 44px; gap:8px }
+  .quota .mono { font-size:11px; overflow-wrap:anywhere }
 }
-@media screen and (max-width:550px) {
-  .hero { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .hero .fact:first-child { grid-column:1/-1 }
-  .hero .fact:first-child strong { font-size:34px }
-  .matrix th:nth-child(odd):not(:first-child) { color:transparent; font-size:0 }
-  .axis b { order:3; width:100% }
-  .axis {font-size:10px}
-  strong {font-size:17px}
-  .stats {padding:12px}
-
-}
-.key {display:flex; justify-content:flex-end; gap:4px; align-items:center; margin-top:6px}
-.key i {width:14px; height:10px}
-.key small {font-size:10px}
-.flow {overflow:auto}
-.flow .caption {min-width:640px; margin-bottom:12px}
-.flow svg {display:block; width:100%; height:auto; min-width:640px; fill:var(--ink)}
-@media screen and (max-width:740px) {
-  header {margin-bottom:22px; justify-content:space-between}
-  header span {width:100%; margin:12px 0 0; text-align:left; padding:0}
-  h1 {padding-left:12px; font-size:16px}
-  h1 em {padding-right:8px}
-  .wordmark b {font-size:17px; padding-left:9px}
-  .wordmark svg {width:18px; height:23px}
-}
-@media screen and (max-width:400px) {
-  header {align-items:flex-start; flex-direction:column}
-  h1 {padding:12px 0 0}
-}
-.gauges {display:flex; justify-content:space-evenly; margin:12px 0; flex-wrap:wrap}
-.gauges div {position:relative; text-align:center; min-width:170px}
-.gauges svg,.gauges b {display:block; margin:auto}
-.gauges strong {position:absolute; top:50px; left:0; width:100%; font-size:18px}
-.gauges small {margin-top:4px}
-.flow path:hover {stroke:var(--ink); stroke-width:1}

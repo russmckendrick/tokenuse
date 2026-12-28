@@ -1,4 +1,5 @@
 //! Period-scoped signals shared by visual and tabular reports.
+use super::theme::Tone;
 use super::*;
 use chrono::{TimeZone, Timelike};
 
@@ -82,6 +83,7 @@ pub(super) fn work_hours(calls: &[&ParsedCall]) -> Vec<WorkHour> {
 fn attribute(
     counts: &mut HashMap<String, Totals>,
     call: &ParsedCall,
+    slot: Option<usize>,
     names: impl Iterator<Item = String>,
 ) {
     let names: Vec<_> = names.filter(|name| !name.is_empty()).collect();
@@ -90,6 +92,7 @@ fn attribute(
     for (i, name) in names.into_iter().enumerate() {
         let acc = counts.entry(name).or_default();
         acc.calls += 1;
+        acc.mark(slot, 1.);
         acc.cost_usd += call.cost_usd / n as f64;
         acc.tokens += tokens / n + u64::from((i as u64) < tokens % n);
     }
@@ -97,16 +100,25 @@ fn attribute(
 
 pub(super) fn capabilities(
     calls: &[&ParsedCall],
+    slots: &[Option<usize>],
     currency: &CurrencyFormatter,
     redacted: bool,
 ) -> (Vec<ReportCount>, Vec<ReportCount>, Vec<ReportCount>) {
     let mut core = HashMap::new();
     let mut commands = HashMap::new();
     let mut servers = HashMap::new();
-    for call in calls {
+    // A script's name can identify a project, so redaction leaves these out.
+    if !redacted {
+        let names = crate::tools::shell::command_names_by_call(calls);
+        for ((call, &slot), names) in calls.iter().zip(slots).zip(names) {
+            attribute(&mut commands, call, slot, names.into_iter());
+        }
+    }
+    for (call, &slot) in calls.iter().zip(slots) {
         attribute(
             &mut core,
             call,
+            slot,
             call.tools
                 .iter()
                 .filter(|t| !t.starts_with("mcp__"))
@@ -115,6 +127,7 @@ pub(super) fn capabilities(
         attribute(
             &mut servers,
             call,
+            slot,
             call.tools.iter().filter_map(|t| {
                 t.strip_prefix("mcp__")?
                     .split("__")
@@ -122,21 +135,66 @@ pub(super) fn capabilities(
                     .map(str::to_owned)
             }),
         );
-        if !redacted {
-            attribute(
-                &mut commands,
-                call,
-                call.bash_commands
-                    .iter()
-                    .map(|cmd| crate::tools::jsonl::first_word(cmd)),
-            );
-        }
     }
     (
         report_count_rows(core, currency),
         report_count_rows(commands, currency),
         report_count_rows(servers, currency),
     )
+}
+
+/// Overview's buckets, and the bucket each call falls in. Sharing the flow
+/// helpers keeps a report's peaks identical to the ones on screen.
+pub(super) fn landscape(
+    calls: &[&ParsedCall],
+    period: Period,
+    now: DateTime<Local>,
+    currency: &CurrencyFormatter,
+) -> (Vec<PulseBucket>, Vec<Option<usize>>) {
+    use crate::graph::flow::{bucket, buckets};
+    let labels = buckets(period, now, calls);
+    let slots: Vec<_> = calls
+        .iter()
+        .map(|c| {
+            bucket(
+                c.timestamp?.with_timezone(&Local),
+                period,
+                now,
+                labels.len(),
+            )
+        })
+        .collect();
+    let mut totals = vec![(0., 0); labels.len()];
+    for (call, slot) in calls.iter().zip(&slots) {
+        if let Some((cost, count)) = slot.and_then(|i| totals.get_mut(i)) {
+            *cost += call.cost_usd;
+            *count += 1;
+        }
+    }
+    let rows = labels
+        .into_iter()
+        .zip(totals)
+        .map(|(start, (cost_usd, calls))| PulseBucket {
+            start,
+            cost: currency.format_money(cost_usd),
+            cost_usd,
+            calls,
+        })
+        .collect();
+    (rows, slots)
+}
+
+/// Axis label for a landscape bucket, in the Overview's short form.
+pub(super) fn bucket_label(start: &str) -> String {
+    let month = start.len() == 7;
+    let date = if month {
+        format!("{start}-01")
+    } else {
+        start.to_owned()
+    };
+    NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+        .map(|d| d.format(if month { "%b %y" } else { "%b %-d" }).to_string())
+        .unwrap_or_else(|_| start.to_owned())
 }
 
 pub(super) fn pulse(
@@ -243,10 +301,19 @@ pub(super) fn hours_csv(data: &ReportDataset) -> CsvRows {
     }
 }
 
+/// What identifies a row: a folder, a brand colour, or just its trend.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mark {
+    Project,
+    Tone(Tone),
+    Series,
+}
 pub(super) struct Rank {
     pub name: String,
     pub value: String,
     pub amount: f64,
+    pub history: Vec<f64>,
+    pub mark: Mark,
 }
 fn ranked(rows: impl Iterator<Item = Rank>) -> Vec<Rank> {
     let mut rows: Vec<_> = rows.collect();
@@ -262,6 +329,8 @@ pub(super) fn projects(d: &ReportDataset) -> Vec<Rank> {
         name: r.project.clone(),
         value: r.cost.clone(),
         amount: r.cost_usd,
+        history: r.history.clone(),
+        mark: Mark::Project,
     }))
 }
 pub(super) fn models(d: &ReportDataset) -> Vec<Rank> {
@@ -273,25 +342,43 @@ pub(super) fn models(d: &ReportDataset) -> Vec<Rank> {
         },
         value: r.cost.clone(),
         amount: r.cost_usd,
+        history: r.history.clone(),
+        mark: Mark::Tone(Tone::provider(&r.provider)),
     }))
 }
 pub(super) fn sessions(d: &ReportDataset) -> Vec<Rank> {
-    ranked(d.sessions.iter().map(|r| Rank {
-        name: format!(
-            "{} · {} {}",
-            r.project,
-            r.tool,
-            format_short_report_date(&r.started_at)
-        ),
-        value: r.cost.clone(),
-        amount: r.cost_usd,
+    ranked(d.sessions.iter().map(|r| {
+        Rank {
+            name: [
+                format_short_report_date(&r.started_at),
+                r.project.clone(),
+                r.tool.clone(),
+            ]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · "),
+            value: r.cost.clone(),
+            amount: r.cost_usd,
+            history: vec![],
+            mark: Mark::Project,
+        }
     }))
+}
+pub(super) fn tools(d: &ReportDataset) -> Vec<Rank> {
+    let mut rows = spend(&d.tools);
+    for row in &mut rows {
+        row.mark = Mark::Tone(Tone::tool(&row.name));
+    }
+    rows
 }
 pub(super) fn spend(rows: &[ReportCount]) -> Vec<Rank> {
     ranked(rows.iter().map(|r| Rank {
         name: r.name.clone(),
         value: r.cost.clone(),
         amount: r.cost_usd,
+        history: r.history.clone(),
+        mark: Mark::Series,
     }))
 }
 pub(super) fn counts(rows: &[ReportCount]) -> Vec<Rank> {
@@ -299,6 +386,8 @@ pub(super) fn counts(rows: &[ReportCount]) -> Vec<Rank> {
         name: r.name.clone(),
         value: format_int(r.calls),
         amount: r.calls as f64,
+        history: r.history.clone(),
+        mark: Mark::Series,
     }))
 }
 pub(super) fn ratio(v: f64, total: f64) -> f64 {

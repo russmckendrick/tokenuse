@@ -2367,10 +2367,21 @@ impl App {
         self.export_dir_picker = Some(FolderPickerModal::new(self.export_dir.clone()));
     }
 
-    /// Same vector scene as the share image. No files or raw call rows.
-    pub fn report_preview(&self, period: Period, scope: ReportScope, redacted: bool) -> String {
+    /// The share image or a social banner as SVG. No files or raw call rows.
+    pub fn report_preview(
+        &self,
+        format: ReportFormat,
+        period: Period,
+        scope: ReportScope,
+        redacted: bool,
+    ) -> String {
         let request = ReportRequest {
-            format: ReportFormat::Svg,
+            // Detailed formats would build raw call rows the image never uses.
+            format: if format.banner() {
+                format
+            } else {
+                ReportFormat::Svg
+            },
             period,
             scope,
             redacted,

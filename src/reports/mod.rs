@@ -1,7 +1,11 @@
+mod banner;
+mod charts;
 mod deck;
 mod excel;
+mod fonts;
 mod insights;
 mod summary;
+mod theme;
 mod trace;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -48,6 +52,9 @@ pub enum ReportFormat {
     Html,
     Pdf,
     Xlsx,
+    Banner,
+    BannerSquare,
+    BannerStory,
 }
 
 impl ReportFormat {
@@ -56,6 +63,7 @@ impl ReportFormat {
         match self {
             Self::Svg | Self::Png => &c.image_short,
             Self::Html | Self::Pdf => &c.deck_short,
+            _ if self.banner() => &c.banner_short,
             _ => &c.detail_short,
         }
     }
@@ -63,7 +71,12 @@ impl ReportFormat {
         matches!(self, Self::Csv | Self::Json | Self::Xlsx)
     }
 
-    pub const ALL: [Self; 7] = [
+    /// Social banners carry totals only, so they are safe to post.
+    pub fn banner(self) -> bool {
+        matches!(self, Self::Banner | Self::BannerSquare | Self::BannerStory)
+    }
+
+    pub const ALL: [Self; 10] = [
         Self::Html,
         Self::Pdf,
         Self::Svg,
@@ -71,6 +84,9 @@ impl ReportFormat {
         Self::Json,
         Self::Xlsx,
         Self::Csv,
+        Self::Banner,
+        Self::BannerSquare,
+        Self::BannerStory,
     ];
 
     pub fn label(self) -> &'static str {
@@ -83,6 +99,9 @@ impl ReportFormat {
             Self::Html => copy.reports.html.as_str(),
             Self::Pdf => copy.reports.pdf.as_str(),
             Self::Xlsx => copy.reports.xlsx.as_str(),
+            Self::Banner => copy.reports.banner.as_str(),
+            Self::BannerSquare => copy.reports.banner_square.as_str(),
+            Self::BannerStory => copy.reports.banner_story.as_str(),
         }
     }
 }
@@ -172,6 +191,10 @@ pub struct ReportDataset {
     pub summary: ReportSummary,
     pub activity: Vec<ReportActivity>,
     pub pulse: Vec<PulseBucket>,
+    /// Overview's buckets for the same period: hours, days or calendar months.
+    /// Drawing input only, so the detailed exports keep a single time series.
+    #[serde(skip)]
+    pub landscape: Vec<PulseBucket>,
     pub work_hours: Vec<WorkHour>,
     pub core_tools: Vec<ReportCount>,
     pub projects: Vec<ReportProject>,
@@ -249,6 +272,9 @@ pub struct ReportProject {
     pub calls: u64,
     pub sessions: u64,
     pub tokens: u64,
+    /// Value per landscape bucket, for the row trend. Not exported as data.
+    #[serde(skip)]
+    pub history: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -327,6 +353,9 @@ pub struct ReportModel {
     pub tokens: u64,
     pub cache_read_tokens: u64,
     pub cache_read_rate: String,
+    /// Value per landscape bucket, for the row trend. Not exported as data.
+    #[serde(skip)]
+    pub history: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -336,6 +365,9 @@ pub struct ReportCount {
     pub tokens: u64,
     pub cost: String,
     pub cost_usd: f64,
+    /// Value per landscape bucket, for the row trend. Not exported as data.
+    #[serde(skip)]
+    pub history: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -499,6 +531,14 @@ fn write_dataset_to_dir(
             write_xlsx_report(&path, dataset)?;
             path
         }
+        ReportFormat::Banner | ReportFormat::BannerSquare | ReportFormat::BannerStory => {
+            // Filenames travel with an upload, so leave the project out.
+            let (w, h) = banner::pixels(format);
+            let period = period_slug(&dataset.metadata.period);
+            let path = reports_root.join(format!("tokenuse-banner-{stamp}-{period}-{w}x{h}.png"));
+            banner::write(&path, dataset, format)?;
+            path
+        }
     };
     Ok(ReportResponse { path, format })
 }
@@ -508,18 +548,27 @@ pub(crate) fn preview_ingested(
     ingested: &Ingested,
     currency: &CurrencyFormatter,
 ) -> String {
-    summary::summary_svg(&build_ingested_dataset(
-        request, ingested, currency, "live", "",
-    ))
+    preview(
+        request.format,
+        &build_ingested_dataset(request, ingested, currency, "live", ""),
+    )
 }
 pub(crate) fn preview_sample(
     request: &ReportRequest,
     dashboard: &DashboardData,
     currency: &CurrencyFormatter,
 ) -> String {
-    summary::summary_svg(&build_sample_dataset(
-        request, dashboard, currency, "sample", "",
-    ))
+    preview(
+        request.format,
+        &build_sample_dataset(request, dashboard, currency, "sample", ""),
+    )
+}
+fn preview(format: ReportFormat, dataset: &ReportDataset) -> String {
+    if format.banner() {
+        banner::svg(dataset, format)
+    } else {
+        summary::summary_svg(dataset)
+    }
 }
 fn build_ingested_dataset(
     request: &ReportRequest,
@@ -541,13 +590,15 @@ fn build_ingested_dataset(
         })
         .collect();
 
+    let (landscape, slots) = landscape(&filtered, request.period, now, currency);
     let labels = project_label_lookup(filtered.iter().map(|call| call.project.as_str()));
     let mut redactor = Redactor::new(request.redacted);
     let mut metadata = report_metadata(request, currency, source_label, stamp, None);
     metadata.fallback_priced_models = fallback_priced_models(&filtered);
     let summary = summarize_calls(&filtered, currency);
     let activity = aggregate_report_activity(&filtered, currency);
-    let projects = aggregate_report_projects(&filtered, &labels, currency, &mut redactor);
+    let mut projects =
+        aggregate_report_projects(&filtered, &slots, &labels, currency, &mut redactor);
     let project_tools = aggregate_report_project_tools(&filtered, &labels, currency, &mut redactor);
     let sessions = aggregate_report_sessions(&filtered, &labels, currency, &mut redactor);
     let calls = if request.format.detailed() {
@@ -555,10 +606,30 @@ fn build_ingested_dataset(
     } else {
         Vec::new()
     };
-    let models = aggregate_report_models(&filtered, currency);
-    let tools = aggregate_report_tools(&filtered, currency);
-    let (core_tools, commands, mcp_servers) = capabilities(&filtered, currency, request.redacted);
-    let task_categories = aggregate_report_task_categories(&filtered, currency);
+    let mut models = aggregate_report_models(&filtered, &slots, currency);
+    let mut tools = aggregate_report_tools(&filtered, &slots, currency);
+    let (mut core_tools, mut commands, mut mcp_servers) =
+        capabilities(&filtered, &slots, currency, request.redacted);
+    let mut task_categories = aggregate_report_task_categories(&filtered, &slots, currency);
+    // Row trends stop at their last active bucket. Extend them so they share
+    // the landscape's time axis. Rows without dated calls keep no trend.
+    projects
+        .iter_mut()
+        .map(|row| &mut row.history)
+        .chain(models.iter_mut().map(|row| &mut row.history))
+        .chain(
+            [
+                &mut tools,
+                &mut core_tools,
+                &mut commands,
+                &mut mcp_servers,
+                &mut task_categories,
+            ]
+            .into_iter()
+            .flat_map(|rows| rows.iter_mut().map(|row| &mut row.history)),
+        )
+        .filter(|history| !history.is_empty())
+        .for_each(|history| history.resize(landscape.len(), 0.));
     let period_limits = filter_limits(&ingested.limits, request.period, now);
     let limits_latest = latest_limits(&period_limits);
     let limits_raw = if request.format.detailed() {
@@ -570,6 +641,7 @@ fn build_ingested_dataset(
     ReportDataset {
         metadata,
         summary,
+        landscape,
         pulse: pulse(&filtered, request.period, now, currency),
         work_hours: work_hours(&filtered),
         core_tools,
@@ -611,6 +683,7 @@ fn build_sample_dataset(
             cost_usd: usd(row.cost),
             sessions: row.sessions,
             tokens: 0,
+            history: vec![],
         })
         .collect();
     let project_tools = dashboard
@@ -724,18 +797,21 @@ fn build_sample_dataset(
     }
     let tools = report_count_rows(tool_totals, currency);
     let sessions_count = parse_display_u64(dashboard.summary.sessions);
+    // Samples have dated totals only, so both charts share the same points.
+    let pulse: Vec<_> = activity
+        .iter()
+        .map(|a| PulseBucket {
+            start: a.date.clone(),
+            cost: a.cost.clone(),
+            cost_usd: a.cost_usd,
+            calls: a.calls,
+        })
+        .collect();
     ReportDataset {
         core_tools,
         work_hours: vec![],
-        pulse: activity
-            .iter()
-            .map(|a| PulseBucket {
-                start: a.date.clone(),
-                cost: a.cost.clone(),
-                cost_usd: a.cost_usd,
-                calls: a.calls,
-            })
-            .collect(),
+        landscape: pulse.clone(),
+        pulse,
         metadata,
         summary: ReportSummary {
             cost: dashboard.summary.cost.to_string(),
@@ -874,9 +950,19 @@ struct Totals {
     web_search_requests: u64,
     first: Option<DateTime<Utc>>,
     last: Option<DateTime<Utc>>,
+    history: Vec<f64>,
 }
 
 impl Totals {
+    /// Add to the row trend. Undated calls count towards totals only.
+    fn mark(&mut self, slot: Option<usize>, amount: f64) {
+        let Some(slot) = slot else { return };
+        if self.history.len() <= slot {
+            self.history.resize(slot + 1, 0.);
+        }
+        self.history[slot] += amount;
+    }
+
     fn add_call(&mut self, call: &ParsedCall) {
         self.cost_usd += call.cost_usd;
         self.calls += 1;
@@ -942,15 +1028,17 @@ fn aggregate_report_activity(
 
 fn aggregate_report_projects(
     calls: &[&ParsedCall],
+    slots: &[Option<usize>],
     labels: &HashMap<String, String>,
     currency: &CurrencyFormatter,
     redactor: &mut Redactor,
 ) -> Vec<ReportProject> {
     let mut by_project: HashMap<String, (Totals, HashSet<String>)> = HashMap::new();
-    for call in calls {
+    for (call, slot) in calls.iter().zip(slots) {
         let identity = project_identity(&call.project);
         let entry = by_project.entry(identity).or_default();
         entry.0.add_call(call);
+        entry.0.mark(*slot, call.cost_usd);
         entry.1.insert(raw_project_display(&call.project));
     }
     let mut rows: Vec<_> = by_project.into_iter().collect();
@@ -975,6 +1063,7 @@ fn aggregate_report_projects(
             calls: totals.calls,
             sessions: totals.sessions.len() as u64,
             tokens: totals.tokens,
+            history: totals.history,
         })
         .collect()
 }
@@ -1121,6 +1210,7 @@ fn report_calls(
 
 fn aggregate_report_models(
     calls: &[&ParsedCall],
+    slots: &[Option<usize>],
     currency: &CurrencyFormatter,
 ) -> Vec<ReportModel> {
     #[derive(Default)]
@@ -1133,7 +1223,7 @@ fn aggregate_report_models(
     }
 
     let mut by_model: HashMap<(String, &'static str), ModelTotals> = HashMap::new();
-    for call in calls {
+    for (call, slot) in calls.iter().zip(slots) {
         let identity = crate::models::resolve(call.tool, &call.model);
         let row = by_model
             .entry((identity.canonical_id, call.tool))
@@ -1145,6 +1235,7 @@ fn aggregate_report_models(
                 totals: Totals::default(),
             });
         row.totals.add_call(call);
+        row.totals.mark(*slot, call.cost_usd);
     }
     let mut rows: Vec<_> = by_model.into_iter().collect();
     rows.sort_by(|a, b| {
@@ -1169,18 +1260,24 @@ fn aggregate_report_models(
                 tokens: row.totals.tokens,
                 cache_read_tokens: row.totals.cache_read_tokens,
                 cache_read_rate,
+                history: row.totals.history,
             }
         })
         .collect()
 }
 
-fn aggregate_report_tools(calls: &[&ParsedCall], currency: &CurrencyFormatter) -> Vec<ReportCount> {
+fn aggregate_report_tools(
+    calls: &[&ParsedCall],
+    slots: &[Option<usize>],
+    currency: &CurrencyFormatter,
+) -> Vec<ReportCount> {
     let mut counts: HashMap<String, Totals> = HashMap::new();
-    for call in calls {
-        counts
+    for (call, slot) in calls.iter().zip(slots) {
+        let row = counts
             .entry(tool_short_label(call.tool).to_string())
-            .or_default()
-            .add_call(call);
+            .or_default();
+        row.add_call(call);
+        row.mark(*slot, call.cost_usd);
     }
     report_count_rows(counts, currency)
 }
@@ -1189,15 +1286,15 @@ fn aggregate_report_tools(calls: &[&ParsedCall], currency: &CurrencyFormatter) -
 /// the category story is where the money went, not how chatty a category was.
 fn aggregate_report_task_categories(
     calls: &[&ParsedCall],
+    slots: &[Option<usize>],
     currency: &CurrencyFormatter,
 ) -> Vec<ReportCount> {
     let mut classifier = crate::categories::Classifier::default();
     let mut counts: HashMap<crate::categories::TaskCategory, Totals> = HashMap::new();
-    for call in calls {
-        counts
-            .entry(classifier.classify(call))
-            .or_default()
-            .add_call(call);
+    for (call, slot) in calls.iter().zip(slots) {
+        let row = counts.entry(classifier.classify(call)).or_default();
+        row.add_call(call);
+        row.mark(*slot, call.cost_usd);
     }
     let mut rows: Vec<_> = counts.into_iter().collect();
     rows.sort_by(|a, b| {
@@ -1214,6 +1311,7 @@ fn aggregate_report_task_categories(
             tokens: totals.tokens,
             cost: currency.format_money(totals.cost_usd),
             cost_usd: totals.cost_usd,
+            history: totals.history,
         })
         .collect()
 }
@@ -1236,6 +1334,7 @@ fn report_count_rows(
             tokens: totals.tokens,
             cost: currency.format_money(totals.cost_usd),
             cost_usd: totals.cost_usd,
+            history: totals.history,
         })
         .collect()
 }
@@ -2367,8 +2466,10 @@ mod tests {
 
     #[test]
     fn html_report_is_executive_deck_and_no_script() {
+        let mut tiny = call("/tmp/tiny", "s2", "k2", 1);
+        tiny.cost_usd = 0.0001;
         let ingested = Ingested {
-            calls: vec![call("/tmp/a", "s1", "k1", 0)],
+            calls: vec![call("/tmp/a", "s1", "k1", 0), tiny],
             limits: Vec::new(),
         };
         let dataset = build_ingested_dataset(
@@ -2385,15 +2486,22 @@ mod tests {
         assert!(html.contains("@page { size: A4 landscape"));
         assert!(html.contains("prefers-color-scheme:dark"));
         assert!(html.contains("linearGradient"));
+        assert!(html.contains("@font-face"));
+        assert!(html.contains(r#"<g class="day""#) && html.contains(r#"<g class="night""#));
+        assert!(!html.contains("https://"));
+        // `<0.1%` must not open a tag.
+        assert_eq!(summary::share(1., 10_000.), "<0.1%");
+        assert_eq!(summary::share(0., 10_000.), "0.0%");
+        assert!(html.contains("&lt;0.1%") && !html.contains("<0"));
         for label in [
-            "Cost",
-            "Calls",
-            "Sessions",
-            "Total tokens",
-            "Cache hit",
+            "Estimated spend",
+            "</b> calls",
+            "</b> sessions",
+            "</b> total tokens",
+            "</b> cache hit",
             "Web search",
         ] {
-            assert!(html.contains(label));
+            assert!(html.contains(label), "{label}");
         }
         for title in [
             "Activity pulse",
@@ -2460,13 +2568,13 @@ mod tests {
         .unwrap();
         let body = fs::read_to_string(response.path).unwrap();
         for title in [
-            "Activity pulse",
+            "Estimated spend",
             "Top projects",
             "Top models",
-            "Task categories",
-            "linearGradient",
+            "nightl0",
+            "@font-face",
         ] {
-            assert!(body.contains(title));
+            assert!(body.contains(title), "{title}");
         }
         assert!(!body.contains("Project Spend by Tool"));
         let _ = std::fs::remove_dir_all(dir);
@@ -2522,7 +2630,7 @@ mod tests {
         assert_eq!(pdf.get_pages().len(), 4, "one PDF page per report section");
         assert!(fs::read_to_string(svg.path)
             .unwrap()
-            .contains("Activity pulse"));
+            .contains("Top projects"));
         assert!(fs::read(png.path)
             .unwrap()
             .starts_with(b"\x89PNG\r\n\x1a\n"));
@@ -2645,6 +2753,137 @@ mod tests {
     }
 
     #[test]
+    fn social_banners_never_name_a_project() {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenuse-report-banner-{}",
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        let mut secret = call("/work/secretclient", "secretsession", "a", 0);
+        secret.bash_commands = vec!["secretcommand --run".into()];
+        secret.tools = vec!["mcp__secretserver__tool".into()];
+        let data = Ingested {
+            calls: vec![secret, call("/work/hiddenlab", "s2", "b", 3)],
+            limits: vec![],
+        };
+        let currency = CurrencyFormatter::usd();
+        let one = ReportScope::Project {
+            identity: "/work/secretclient".into(),
+            label: "secretclient".into(),
+        };
+        for (scope, total) in [(ReportScope::AllProjects, "$0"), (one, "One project")] {
+            for (format, size) in [
+                (ReportFormat::Banner, (1200, 630)),
+                (ReportFormat::BannerSquare, (1080, 1080)),
+                (ReportFormat::BannerStory, (1080, 1920)),
+            ] {
+                // Redaction is off, so nothing else is hiding the names.
+                let mut req = request(format, false);
+                req.scope = scope.clone();
+                let svg = preview_ingested(&req, &data, &currency);
+                let file = write_ingested_to_dir(&dir, &req, &data, &currency, "live").unwrap();
+                let name = file.path.file_name().unwrap().to_string_lossy().to_string();
+                for private in ["secret", "hiddenlab", "/work", "full prompt"] {
+                    assert!(!svg.contains(private), "{private} in {format:?}");
+                    assert!(!name.contains(private), "{private} in {name}");
+                }
+                assert!(svg.contains("Estimated spend") && svg.contains(total));
+                let png = fs::read(&file.path).unwrap();
+                let edge = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+                assert_eq!((edge(16), edge(20)), size);
+                assert!(name.ends_with(&format!("{}x{}.png", size.0, size.1)));
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn row_trends_share_the_landscape_axis_and_reconcile_with_totals() {
+        let data = Ingested {
+            calls: vec![call("/tmp/old", "s", "a", 9), call("/tmp/new", "t", "b", 0)],
+            limits: vec![],
+        };
+        let d = build_ingested_dataset(
+            &request(ReportFormat::Json, false),
+            &data,
+            &CurrencyFormatter::usd(),
+            "live",
+            "id",
+        );
+        for row in &d.projects {
+            assert_eq!(row.history.len(), d.landscape.len());
+            assert!((row.history.iter().sum::<f64>() - row.cost_usd).abs() < 1e-9);
+        }
+        for row in d
+            .tools
+            .iter()
+            .chain(&d.core_tools)
+            .chain(&d.task_categories)
+        {
+            assert_eq!(row.history.len(), d.landscape.len());
+        }
+        let drawn: f64 = d.landscape.iter().map(|bucket| bucket.cost_usd).sum();
+        assert!((drawn - d.summary.cost_usd).abs() < 1e-9);
+        // Chart data is for drawing. The JSON schema does not change.
+        let json = serde_json::to_string(&d).unwrap();
+        assert!(!json.contains("\"history\"") && !json.contains("\"landscape\""));
+    }
+
+    #[test]
+    fn command_rankings_skip_script_lines_and_reconcile() {
+        let mut scripted = call("/tmp/a", "s", "a", 0);
+        scripted.bash_commands = crate::tools::jsonl::split_bash_commands(
+            "node - <<'EOF'\nconst a = 1;\nif (a) { run(a); }\nEOF\nfor f in x; do /opt/bin/wc $f; done",
+        );
+        // Nothing here names a program, so the call has no command to rank.
+        let mut unnamed = call("/tmp/b", "t", "b", 0);
+        unnamed.bash_commands = vec!["}".into(), "done".into()];
+        let data = Ingested {
+            calls: vec![scripted, unnamed],
+            limits: vec![],
+        };
+        let d = build_ingested_dataset(
+            &request(ReportFormat::Json, false),
+            &data,
+            &CurrencyFormatter::usd(),
+            "live",
+            "id",
+        );
+        let mut names: Vec<_> = d.commands.iter().map(|row| row.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["node", "wc"]);
+        let spend: f64 = d.commands.iter().map(|row| row.cost_usd).sum();
+        assert!((spend - 0.25).abs() < 1e-9);
+        // The stored text is untouched for call details and exports.
+        assert!(d
+            .calls
+            .iter()
+            .any(|row| row.bash_commands.contains("const a = 1")));
+    }
+
+    #[test]
+    fn long_cells_do_not_fail_the_workbook() {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenuse-report-cells-{}",
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        let mut long = call("/tmp/a", "s", "a", 0);
+        long.bash_commands = vec!["é".repeat(40_000)];
+        let data = Ingested {
+            calls: vec![long],
+            limits: vec![],
+        };
+        write_ingested_to_dir(
+            &dir,
+            &request(ReportFormat::Xlsx, false),
+            &data,
+            &CurrencyFormatter::usd(),
+            "live",
+        )
+        .unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn empty_and_zero_spend_do_not_create_ridges_or_trace() {
         let mut zero = call("/tmp/zero", "s", "a", 0);
         zero.cost_usd = 0.;
@@ -2662,9 +2901,17 @@ mod tests {
             let html = build_html_report(&d);
             assert!(!html.contains("data-report-page=\"trace\""));
             assert!(!html.contains("NaN"));
+            // The activity pulse draws calls, and never a spend ridge.
+            assert!(!html.contains(r#"id="r0""#));
+            assert_eq!(html.contains(r#"id="r1""#), d.summary.calls > 0);
+            // The landscape falls back to calls, and stays out when empty.
             let svg = summary::summary_svg(&d);
-            assert!(!svg.contains("rnight0"));
-            assert_eq!(svg.contains("rnight1"), d.summary.calls > 0);
+            assert!(!svg.contains("NaN"));
+            assert_eq!(svg.contains("nightl0"), d.summary.calls > 0);
+            assert_eq!(svg.contains("No activity"), d.summary.calls == 0);
+            let banner = banner::svg(&d, ReportFormat::BannerSquare);
+            assert!(!banner.contains("NaN") && !banner.contains("Top model"));
+            assert_eq!(banner.contains("nightl0"), d.summary.calls > 0);
         }
     }
 

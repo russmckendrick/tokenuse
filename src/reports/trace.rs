@@ -1,18 +1,12 @@
 //! Two adjacent spend projections. Only the tool column is shared:
 //! a ribbon ends there and does not imply a project-to-model attribution.
+use super::summary::share;
+use super::theme::{Tone, DAY};
 use super::*;
 
-// Match desktop/src/charts/colors.ts regardless of the sort order.
-fn tool_tone(label: &str) -> &'static str {
-    match label {
-        l if l == tool_short_label("codex") => "#ff9259",
-        l if l == tool_short_label("claude-code") => "#dc91ea",
-        l if l == tool_short_label("copilot") => "#72deb1",
-        l if l == tool_short_label("gemini") => "#68d4d2",
-        l if l == tool_short_label("muse-code") => "#ffc075",
-        _ => "#9e9cff",
-    }
-}
+const HEIGHT: f64 = 440.;
+/// Ribbon edges: project side, tool column, and their mirror image.
+const EDGES: [(f64, f64); 2] = [(214., 430.), (786., 570.)];
 
 struct Group<'a> {
     name: &'a str,
@@ -59,7 +53,7 @@ fn groups<'a>(
 }
 
 fn centres(amounts: impl Iterator<Item = f64>, count: usize, scale: f64, total: f64) -> Vec<f64> {
-    let gap = (380. - scale * total) / count.max(1) as f64;
+    let gap = (HEIGHT - scale * total) / count.max(1) as f64;
     let mut y = gap / 2.;
     amounts
         .map(|v| {
@@ -72,10 +66,7 @@ fn centres(amounts: impl Iterator<Item = f64>, count: usize, scale: f64, total: 
 
 pub(super) fn draw(out: &mut String, d: &ReportDataset) {
     let c = &copy().reports;
-    let tools: Vec<_> = spend(&d.tools)
-        .into_iter()
-        .filter(|t| t.amount > 0.)
-        .collect();
+    let tools: Vec<_> = tools(d).into_iter().filter(|t| t.amount > 0.).collect();
     let total = tools.iter().map(|r| r.amount).sum::<f64>();
     if total <= 0. {
         return;
@@ -93,26 +84,33 @@ pub(super) fn draw(out: &mut String, d: &ReportDataset) {
         &tools,
     );
     // Reserve room for two lines even when a tool has a tiny share.
-    let scale = (380. - 36. * tools.len() as f64).min(260.) / total;
+    let scale = (HEIGHT - 38. * tools.len() as f64).clamp(40., 270.) / total;
     let centres_tool = centres(tools.iter().map(|t| t.amount), tools.len(), scale, total);
     let _ = write!(
         out,
-        r#"<div class="flow"><div class="caption"><h2>{}</h2><h2>{}</h2><h2>{}</h2></div><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="380" font-family="Arial, sans-serif" viewBox="0 0 1000 380" role="img"><title>{}</title>"#,
+        r#"<div class="caption"><h2>{}</h2><h2>{}</h2><h2>{}</h2></div><div class="scroll"><div class="flow"><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="{HEIGHT}" viewBox="0 0 1000 {HEIGHT}" role="img"><title>{}</title>"#,
         escape_html(&c.sheet_projects),
         escape_html(&c.tools),
         escape_html(&c.sheet_models),
         escape_html(&c.trace)
     );
-    for (i, t) in tools.iter().enumerate() {
-        let y = centres_tool[i].clamp(16., 364.);
-        let color = tool_tone(&t.name);
+    let mut labels = String::new();
+    let mut label = |class: &str, y: f64, body: String| {
         let _ = write!(
-            out,
-            r#"<defs><linearGradient id="band{i}"><stop stop-color="{color}" stop-opacity=".36"/><stop offset=".5" stop-color="{color}" stop-opacity=".95"/><stop offset="1" stop-color="{color}" stop-opacity=".36"/></linearGradient></defs><text x="500" y="{:.1}" text-anchor="middle" font-size="15" font-weight="bold">{}</text><text x="500" y="{:.1}" text-anchor="middle" font-size="13">{:.1}%</text>"#,
-            y - 2.,
-            escape_html(&t.name),
-            y + 14.,
-            100. * ratio(t.amount, total)
+            labels,
+            r#"<div class="{class}" style="top:{:.2}%">{body}</div>"#,
+            100. * y / HEIGHT
+        );
+    };
+    for (t, y) in tools.iter().zip(&centres_tool) {
+        label(
+            "tool",
+            y.clamp(18., HEIGHT - 18.),
+            format!(
+                "<b>{}</b><em>{}</em>",
+                escape_html(&t.name),
+                escape_html(&share(t.amount, total))
+            ),
         );
     }
     for (index, side) in [left, right].iter().enumerate() {
@@ -122,43 +120,72 @@ pub(super) fn draw(out: &mut String, d: &ReportDataset) {
             .zip(&centres_tool)
             .map(|(t, y)| y - t.amount * scale / 2.)
             .collect();
-        let (x, end, tx, anchor) = if index == 0 {
-            (174, 439, 162, "end")
-        } else {
-            (826, 561, 838, "start")
-        };
-        let mid = (x + end) / 2;
-        for (j, g) in side.iter().enumerate() {
-            let centre = ys[j];
+        let (x, end) = EDGES[index];
+        let mid = (x + end) / 2.;
+        for (g, centre) in side.iter().zip(ys) {
             let mut y = centre - g.total * scale / 2.;
-            let label = centre.clamp(14., 375.);
-            let _ = write!(
-                out,
-                r#"<text x="{tx}" y="{:.1}" text-anchor="{anchor}" font-size="14"><title>{}</title>{}</text>"#,
-                label + 4.,
+            let name = format!(
+                r#"<span title="{}">{}</span>"#,
                 escape_html(g.name),
                 escape_html(&truncate_middle(g.name, 19))
             );
+            let part = format!("<em>{}</em>", escape_html(&share(g.total, total)));
+            let (class, body) = if index == 0 {
+                ("left", format!("{name} \u{a0}{part}"))
+            } else {
+                ("right", format!("{part} \u{a0}{name}"))
+            };
+            label(class, centre.clamp(10., HEIGHT - 10.), body);
             for (i, amount) in g.amounts.iter().enumerate() {
                 if *amount <= 0. {
                     continue;
                 }
                 let h = amount * scale;
                 let z = offsets[i];
+                let tone = Tone::tool(&tools[i].name);
                 let _ = write!(
                     out,
-                    r#"<path fill="url(#band{i})" d="M{x} {y:.3} C{mid} {y:.3} {mid} {z:.3} {end} {z:.3} v{h:.3} C{mid} {b:.3} {mid} {a:.3} {x} {a:.3}Z"><title>{} · {} · {:.2}%</title></path>"#,
+                    r#"<g class="strand {}" color="{}" fill="none" stroke="currentColor"><title>{} · {} · {:.2}%</title><path fill="currentColor" fill-opacity=".17" stroke="none" d="M{x} {y:.2}C{mid} {y:.2} {mid} {z:.2} {end} {z:.2}v{h:.2}C{mid} {b:.2} {mid} {a:.2} {x} {a:.2}Z"/>"#,
+                    tone.class(),
+                    tone.color(&DAY),
                     escape_html(g.name),
                     escape_html(&tools[i].name),
                     100. * ratio(*amount, total),
                     a = y + h,
                     b = z + h
                 );
+                // The app's Trace draws each connection as fine threads. They
+                // stay inside the band, which carries the measured width.
+                let threads = ((h / 4.) as usize).min(18);
+                for n in 0..=threads {
+                    let shift = if threads == 0 {
+                        h / 2.
+                    } else {
+                        h * n as f64 / threads as f64
+                    };
+                    let edge = n == 0 || n == threads;
+                    let _ = write!(
+                        out,
+                        r#"<path stroke-width="{}" stroke-opacity="{:.2}" d="M{x} {a:.2}C{mid} {a:.2} {mid} {b:.2} {end} {b:.2}"/>"#,
+                        if edge { 1.05 } else { 0.72 },
+                        if edge {
+                            0.9
+                        } else {
+                            0.42 + (n as f64 * 8.).cos() * 0.2
+                        },
+                        a = y + shift,
+                        b = z + shift
+                    );
+                }
+                out.push_str("</g>");
                 offsets[i] += h;
                 y += h;
             }
         }
     }
-    out.push_str("</svg></div>");
-    let _ = write!(out, "<p>{}</p>", escape_html(&c.trace_note));
+    let _ = write!(
+        out,
+        "</svg>{labels}</div></div><p>{}</p>",
+        escape_html(&c.trace_note)
+    );
 }

@@ -126,7 +126,7 @@ On duplicate-key archive inserts, Claude Code rows replace their stored activity
 
 Walk `message.content[]` and collect `name` from every `{ "type": "tool_use" }` block.
 - `mcp__server__tool` names are kept in `tools` and surface separately in the dashboard's MCP servers panel (split on `__`).
-- For `Bash` and `BashOutput` tool calls, parse `input.command` and split on unquoted `;`, `|`, `&&`, `||`. Each split is a separate command (`tools::jsonl::split_bash_commands`). The dashboard then groups by first word (`first_word`).
+- For `Bash` and `BashOutput` tool calls, parse `input.command` and split on unquoted `;`, `|`, `&&`, `||`. Each split is stored as a separate piece (`tools::jsonl::split_bash_commands`). The Commands ranking joins the pieces and reads them as shell to find the programs (`tools::shell`). The stored text does not change.
 
 ```mermaid
 flowchart LR

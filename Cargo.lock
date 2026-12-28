@@ -4845,6 +4845,7 @@ dependencies = [
 name = "tokenuse"
 version = "1.5.1"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "color-eyre",
  "crossterm",

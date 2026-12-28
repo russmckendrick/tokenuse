@@ -110,7 +110,7 @@ The dashboard panels are built from the filtered call set:
 - Project Spend by Tool: project/tool rows with cost, calls, session count, and average cost per session.
 - By Model: model display name, cost, calls, and cache percentage.
 - Core Tools: normalized assistant tool calls.
-- Shell Commands: first word of split Bash commands.
+- Shell Commands: the programs a call's shell commands started. `tools::shell` reads the stored command text as shell and skips keywords, assignments, comments, heredoc bodies and functions the script defines. A path counts as its file name. A call's spend is split across the programs it ran, and a call that names none adds no row.
 - MCP Servers: tool names shaped like `mcp__server__tool`, grouped by server.
 - By Activity: thirteen deterministic task categories (coding, debugging, feature, refactoring, testing, exploration, planning, delegation, git, build/deploy, brainstorming, conversation, general) classified per call in `src/categories.rs` — tool patterns first, then keyword refinement on the stored prompt prefix using first-match-by-position. No LLM; the same call always lands in the same category. Rendered on the desktop Analytics page and in `tokenuse overview`.
 
@@ -201,7 +201,7 @@ flowchart LR
 - **Session** (`Page::Session`): drill-down for one `tool:session_id`. Rendered from `SessionDetailView`, computed by filtering `Ingested.calls` by `session_key(call) == key` and sorting calls with the active sort mode. Live data shows per-call timestamp, model, cost, in/out tokens, cache, tools used, and a 120-char single-line prompt snippet; selecting a call opens a modal with the full stored prompt plus reasoning/web-search counts, bash commands, interaction mode, token quality, and timestamp quality. Sample mode shows a privacy note since per-call records are not bundled. Closing the session returns to whichever page opened it (`App::session_return_page`), so Scrollback results and Deep Dive positions both survive the drill-down.
 - **Config** (`Page::Config`): currency override, local data refresh actions (rates, pricing books, Claude/Copilot limit sidecars), and clear-data archive rebuild. The desktop frontend adds native-only controls for open-at-login and Dock/taskbar visibility on its Config page without changing the TUI state machine.
 - **Project picker, Model picker, Currency picker, Session picker** (`*Modal` structs): each holds `options`, a typeable `query`, and a `filtered: Vec<usize>` mapping; all share the same case-insensitive substring filter pattern. The project and model pickers pin `All` regardless of query; a selected model becomes a `ModelFilter` that scopes the dashboard and session queries alongside the tool and project filters.
-- **Report picker** (`ExportModal`): report chooser for format, period, project/all-projects scope, and redaction. It defaults to the current period and project, always includes all tools, and writes HTML, PDF, SVG, PNG, JSON, Excel, or a CSV folder.
+- **Report picker** (`ExportModal`): report chooser for format, period, project/all-projects scope, and redaction. It defaults to the current period and project, always includes all tools, and writes HTML, PDF, SVG, PNG, JSON, Excel, a CSV folder or a social banner.
 - **Report folder picker** (`FolderPickerModal`): directory-only picker rooted at the current report folder. `Use this folder` updates `App::export_dir` for the running session; `Esc` cancels without saving to `config.json`.
 - **Help** (`help_open: bool`): full keybinding reference rendered from the shared keymap, openable from any page with `h` or `?`. Closes with `h`, `?`, or `Esc`.
 
@@ -355,22 +355,27 @@ See [Pricing and cache rates](pricing.md) for provider source quotes, current ca
 
 ## Reports
 
-Press `e` on Overview, Deep Dive, Usage, or Session to open the report picker. Output defaults to the user's Downloads folder, falling back to `~/Downloads` and then `<config dir>/tokenuse/reports/` if the platform does not expose a Downloads directory. Press `f` or `b` inside the report picker to choose another folder for the current TUI session. Filenames use a local timestamp including milliseconds and the chosen period and project slug. A CLI batch shares its timestamp and dataset.
+Press `e` on Overview, Deep Dive, Usage, or Session to open the report picker. Output defaults to the user's Downloads folder, falling back to `~/Downloads` and then `<config dir>/tokenuse/reports/` if the platform does not expose a Downloads directory. Press `f` or `b` inside the report picker to choose another folder for the current TUI session. Filenames use a local timestamp including milliseconds and the chosen period and project slug. Social banners use the period and pixel size instead of the project. A CLI batch shares its timestamp and dataset.
 
 Reports are built from raw `Ingested` calls and limits through `ReportDataset`, not from the visible dashboard snapshot. Scope is period plus project or all projects; tools are always included together. Redaction is off by default and, when enabled, replaces prompts, shell commands, raw paths, session IDs, and dedup keys with report-local placeholders while preserving totals and costs.
 
 | Format | Output | Notes |
 | --- | --- | --- |
-The desktop `report_preview` command uses the same scope resolution and SVG generator as the share image. It returns an SVG string for an image data URL. Preview and visual-only batches skip raw call serialization. A mixed batch builds the detailed dataset once. Redaction also suppresses command rankings because a command’s first word can itself be a path.
+The desktop `report_preview` command uses the same scope resolution and SVG generators as the share image and social banners. It returns an SVG string for an image data URL. Preview and visual-only batches skip raw call serialization. A mixed batch builds the detailed dataset once. Redaction also suppresses command rankings because a script’s file name can identify a project.
 
 | Format | Output | Rendering |
 | --- | --- | --- |
 | HTML | One self-contained file | Escaped markup, inline vector charts and responsive print, light and dark styles. No scripts or remote resources. |
 | PDF | A4 landscape | Fulgur renders the deck with explicit print styles. Spend trace requires live spend. Account pages group up to six latest snapshots each. |
 | SVG and PNG | 16:9 share image | A common SVG scene feeds the vector file, desktop preview, 2× PNG and Excel cover. `resvg` rasterises locally. |
+| Social banner | PNG at 1200 × 630, 1080 × 1080 or 1080 × 1920 | `banner.rs` draws period totals, the leading model and the leading tool. It must not read project, session, command or path fields. |
 | JSON | One file | Pretty-printed full `ReportDataset`. |
 | Excel | One workbook | `rust_xlsxwriter` writes the cover, Summary with charts linked to Pulse, and filterable detail sheets. Only known numeric columns become numbers. |
 | CSV | One directory | Per-area tables with spreadsheet formula protection, including pulse, work hours and core tools. |
+
+The landscape in visual reports uses Overview's buckets: 24 rolling hours, days, or calendar months for All Time. `src/reports/charts.rs` ports the `terrain` function in `desktop/src/charts/landscape.ts`. Both are tested against `desktop/tests/fixtures/terrain.json`. After an intended change to the surface, run `node tests/terrainFixture.mjs` from `desktop/` and update the Rust port to match. Row trends share the landscape's buckets. Neither is part of the JSON or CSV output.
+
+`src/reports/theme.rs` mirrors the desktop colour tokens and is tested against `tokens.css`. `src/reports/fonts/` holds static Latin subsets of Inter and JetBrains Mono. HTML and SVG embed them as data URLs, Fulgur receives them as assets, and `resvg` loads them ahead of the system fonts. See its README to rebuild them.
 
 Activity tokens sum input, output, cache reads and cache writes. Reasoning is reported separately. The live pulse keeps empty time buckets, including both partial hours of a rolling 24-hour window. Work hours use ISO weekdays and local hours. Parallel metrics group calls by elapsed minute and distinct tool-qualified session ID. Undated calls can contribute to All Time totals but never enter time charts. Core tools, commands and MCP servers each divide the parent call’s spend and tokens across their own occurrences. Keep these three families separate when totalling costs.
 

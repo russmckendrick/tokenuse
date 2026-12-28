@@ -2,7 +2,9 @@ export type PeriodId = 'today' | 'week' | 'thirty-days' | 'month' | 'all-time';
 export type ToolId = 'all' | 'claude-code' | 'cursor' | 'codex' | 'copilot' | 'gemini' | 'muse-code';
 export type SortId = 'spend' | 'date' | 'tokens';
 export type GraphMetricId = 'calls' | 'spend' | 'tokens';
-export type ReportFormatId = 'json' | 'csv' | 'svg' | 'png' | 'html' | 'pdf' | 'xlsx';
+export type ReportFormatId =
+  | 'json' | 'csv' | 'svg' | 'png' | 'html' | 'pdf' | 'xlsx'
+  | 'banner' | 'banner-square' | 'banner-story';
 
 export type OptionItem<T extends string = string> = {
   value: T;

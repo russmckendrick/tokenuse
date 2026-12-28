@@ -8,6 +8,8 @@ use rust_xlsxwriter::{
 const NAVY: Color = Color::RGB(0x111B35);
 const INDIGO: Color = Color::RGB(0x4745D9);
 const PAPER: Color = Color::RGB(0xEFF2F9);
+/// Excel's limit for one cell. Longer text makes the whole workbook fail.
+const CELL: usize = 32_767;
 
 pub(super) fn write_xlsx_report(path: &Path, d: &ReportDataset) -> Result<()> {
     let mut book = Workbook::new();
@@ -206,10 +208,21 @@ fn write_sheet(ws: &mut Worksheet, name: &str, rows: CsvRows, header: &Format) -
             if kind != 0 && !v.is_empty() {
                 ws.write_number_with_format(r, col, v.parse::<f64>()?, &style[kind])?;
             } else {
-                ws.write_string_with_format(r, col, v, &style[0])?;
+                match v.char_indices().nth(CELL) {
+                    // CSV and JSON keep the full text.
+                    Some(_) => ws.write_string_with_format(r, col, clip(v), &style[0])?,
+                    None => ws.write_string_with_format(r, col, v, &style[0])?,
+                };
             }
         }
         ws.set_column_width(col, width.clamp(15, 58) as f64)?;
     }
     Ok(())
+}
+
+/// Shorten text to one cell, ending in an ellipsis so the cut is visible.
+fn clip(text: &str) -> String {
+    let mut out: String = text.chars().take(CELL - 1).collect();
+    out.push('…');
+    out
 }
