@@ -859,15 +859,17 @@ fn report_scope(
 
 #[tauri::command]
 pub(crate) async fn report_preview(
+    format: String,
     period: String,
     project_identity: Option<String>,
     redacted: bool,
     state: State<'_, SharedState>,
 ) -> CommandResult<String> {
     with_app(state, move |app| {
+        let format = parse_report_format(&format)?;
         let period = parse_period(&period)?;
         let scope = report_scope(app, period, project_identity)?;
-        Ok(app.report_preview(period, scope, redacted))
+        Ok(app.report_preview(format, period, scope, redacted))
     })
     .await
 }

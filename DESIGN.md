@@ -449,9 +449,13 @@ Page queries use the visible filter scope. Tools has a rolling window and Transc
 
 ### Reports
 
-Keep the export picker’s format groups beside a real, scope-aware summary preview. Give redaction and its disclosure their own row above the folder and export action. Deck headers pair the orange bars with the Token Use wordmark at a fixed gap. Separate the numbered section heading from the brand and align the period and project at the far edge. Move scope below the title on narrow screens.
+Keep the export picker’s format groups beside a real, scope-aware preview. The preview shows the share image, or the chosen banner size when Social banner is selected. Give redaction and its disclosure their own row above the folder and export action. Deck headers pair the orange bars with the Token Use wordmark at a fixed gap. Separate the section heading from the brand and align the period and project at the far edge. Move scope below the title on narrow screens.
 
-The 16:9 share image and workbook cover use graphite. Offline HTML follows the reader’s theme and A4 landscape print uses white. Keep the two independently scaled pulse ridges, token composition and ranks consistent across formats. The Trace ribbons stop at each tool so separate project and model aggregates cannot imply a direct attribution. Keep timestamps on account observations and omit unavailable live-only views in sample reports.
+Visual exports open with the Overview landscape: the headline spend, one ridge through the bucket centres and a marked peak. Keep the ridge clear of the headline and keep contours below the measured silhouette. The 16:9 share image, social banners and workbook cover use graphite. Offline HTML follows the reader’s theme and A4 landscape print uses white. Ranked rows pair a mark, a name and a trend with a share and the exact value. A row without dated calls shows a relative bar instead of a trend. The two independently scaled pulse ridges belong on the Activity page.
+
+Take report colours from `src/reports/theme.rs`, which mirrors `desktop/src/styles/tokens.css` and is tested against it. Set text in the embedded Token Use Sans and Token Use Mono. PDF text inside an SVG cannot use the embedded fonts, so set deck labels in HTML over the drawing.
+
+Social banners are made to be posted in public. Show period totals, the leading model and the leading tool. Never show project, session, command or path names, and leave the project out of the filename. A banner for one project says **One project**. Keep text readable at feed size, and keep story content clear of the top and bottom controls. The Trace ribbons stop at each tool so separate project and model aggregates cannot imply a direct attribution. Keep timestamps on account observations and omit unavailable live-only views in sample reports.
 
 ### Chart vocabulary
 

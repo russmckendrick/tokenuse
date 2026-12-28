@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawParticles, hexChannels, particleField, ridgeY } from '../src/charts/landscape.ts';
+import { readFileSync } from 'node:fs';
+import { drawParticles, hexChannels, particleField, ridgeY, terrain } from '../src/charts/landscape.ts';
 
 test('daylight gradients accept minified CSS tokens and full hex stops', () => {
   assert.deepEqual(hexChannels(' #fff'), [255, 255, 255]);
@@ -40,4 +41,12 @@ test('particles move independently above active ridges and never resample the ch
   assert.equal(samples, initialSamples);
   assert.equal(particleField(400, 200, 190, () => 190, '').particles.length, 0);
   assert.ok(particleField(10000, 300, 290, () => 180, '').particles.length <= 1100);
+});
+
+test('the landscape surface matches the fixture shared with report exports', () => {
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/terrain.json', import.meta.url), 'utf8'));
+  for (const { values, samples, ...frame } of cases) {
+    const { profile } = terrain(values, frame);
+    for (const [x, d, y] of samples) assert.ok(Math.abs(profile(x, d) - y) < 1e-6, `${values.length} buckets at ${x}`);
+  }
 });

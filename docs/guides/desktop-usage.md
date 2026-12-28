@@ -309,12 +309,13 @@ Use the header refresh button or `r` to sync the archive in the background. The 
 
 ### Export a report
 
-Open **Export report** in the toolbar or press `e`. The preview shows a 16:9 overview for your chosen period and project across **all tools**. Change the period, project or redaction setting to update the preview. The folder button changes the destination for this session. The preview does not write any files.
+Open **Export report** in the toolbar or press `e`. The preview shows a 16:9 overview for your chosen period and project across **all tools**. Choose **Social banner** to preview each banner size. Change the period, project or redaction setting to update the preview. The folder button changes the destination for this session. The preview does not write any files.
 
 To try it before installing, [open the sample reports](https://tokenuse.app/#reports). Switch on redaction and compare the project labels. The website uses bundled examples throughout.
 
-- **HTML and PDF** show the activity pulse, token mix, work hours, parallel sessions, recorded AI lines and rankings. On live data with spend, Trace shows the project and model breakdowns for each tool. If available, the last account limits observed in the period appear with their capture times. These limits apply across projects and may have reset since capture. HTML follows the reader’s colour scheme and works offline. Hover over a time bucket or ribbon for detail.
-- **SVG and PNG** share the preview layout. Spend rises above the time axis and calls extend below it. Each side has its own scale.
+- **HTML and PDF** open with the Overview landscape, then show the token mix, activity pulse, work hours, parallel sessions, recorded AI lines and rankings. On live data with spend, Trace shows the project and model breakdowns for each tool. If available, the last account limits observed in the period appear with their capture times. These limits apply across projects and may have reset since capture. HTML follows the reader’s colour scheme and works offline. Hover over the landscape, a pulse bucket or a ribbon for detail. In the pulse, spend rises above the time axis and calls extend below it. Each side has its own scale.
+- **SVG and PNG** share the preview layout, with the landscape above your top projects and models.
+- **Social banner** saves your totals as a PNG to post: 1200 × 630 for link previews, 1080 × 1080 for square posts or 1080 × 1920 for stories. It shows spend, tokens, calls, sessions and active days. The square and story sizes add your top model and AI tool. Project names never appear in the image or its filename. If you choose one project, the banner says **One project**.
 - **Excel** opens on the overview. Use Summary for editable charts and the detail sheets for filtering. **JSON and CSV** include the underlying figures, including the pulse, work hours, core tool invocations, call quality and limit history. Work hours use local time, with Monday as day 1.
 
 **Before sharing**, check the project labels in visual reports. Detailed exports can include prompts, shell commands, paths and session IDs. Enable **Redaction** to mask project and session identifiers and remove prompt and command text, including the command rankings. Tool, server and model names remain visible. Sample data has no raw calls, time-of-day evidence or limit history.

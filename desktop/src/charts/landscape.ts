@@ -16,6 +16,79 @@ export type Ramp = 'pulse' | 'flow' | 'orchid';
 // its slot, including the first and last partial week.
 export const ridgeY = (value: number, max: number) => 96 - 87 * clamp(value / (max || 1));
 
+export type TerrainFrame = { width: number; pad: number; base: number; amp: number; domain: number };
+
+// The contour surface behind the Overview landscape. Reports draw the same
+// surface as vectors from src/reports/charts.rs, and both sides are tested
+// against tests/fixtures/terrain.json. Change the two together.
+export function terrain(values: number[], frame: TerrainFrame, plot = false) {
+  const { width, pad, base, amp, domain } = frame;
+  const sin = Math.sin,
+    cos = Math.cos,
+    PI = Math.PI;
+  const N = values.length,
+    len = width - 2 * pad;
+  const coords = values.map((v) => v / domain);
+  const val = (j: number) =>
+    plot
+      ? coords[Math.max(0, Math.min(N - 1, j))]
+      : j < 0
+        ? coords[0] * 0.27
+        : j >= N
+          ? coords[N - 1] * 0.36
+          : coords[j];
+  function surface(u: number) {
+    const j = Math.floor(u),
+      t = u - j;
+    const b = val(j),
+      d = val(j + 1),
+      a = val(j - 1),
+      e = val(j + 2);
+    const sl = (x: number, y: number) => (x * y <= 0 ? 0 : (2 * x * y) / (x + y));
+    const f = sl(b - a, d - b),
+      g = sl(d - b, e - d);
+    const interp = b + (t * (1 - t) ** 2 * f - t * t * (1 - t) * g) + (d - b) * t * t * (3 - 2 * t);
+    if (plot) return clamp(interp);
+    const chop =
+      (N === 7 ? 0.13 : 0.05) * sin(PI * t) ** 2 * (0.72 + 0.34 * cos(u * 9 + 1) + 0.23 * sin(u * 17));
+    return clamp(interp * (1 - chop));
+  }
+  const zoom = N === 7 ? 1 : N > 15 ? 0.28 : 0.55;
+  const profile = (x: number, d: number) => {
+    const z = (x - pad) / len,
+      u = z * N - 0.5;
+    const ang = z * PI * 2;
+    const offset =
+      zoom *
+        d *
+        (0.57 * sin(ang * 1.63 + d * 2.83 + 0.5) +
+          0.69 * cos(ang * 1.2 - d * 3.2) +
+          0.22 * sin(ang * 3.8 - d * 4.8)) +
+      0.18 * d;
+    const val = surface(u + offset);
+    const wav =
+      sin(ang * 1.6 - d * 6) * 0.58 + cos(ang * 2.25 + d * 3.3) * 0.24 + 0.21 * sin(ang * 4.4 - d * 9);
+    const sw = sin(ang * 7.3 + d * 14) + 0.5 * sin(ang * 11.6 - d * 5);
+    const variance = 1.0 + d * (0.28 * wav + 0.08 * sw);
+    if (plot) {
+      // Keep the actual profile as the silhouette. The inner contours
+      // fan out on the slopes and recede to zero on inactive intervals.
+      const roof = surface(u);
+      const depth = d * (1 - d);
+      const relief = roof * (1 - d + depth * (0.44 * wav + 0.095 * sw));
+      return base - amp * Math.max(0, Math.min(roof, relief + depth * 0.32 * (val - roof)));
+    }
+    const front = (1 - d) ** 1.24;
+    return (
+      base +
+      d * 11 -
+      amp * (val * front * variance * (1 - 0.04 * d) + d * front * (0.34 + 0.28 * wav + 0.06 * sw)) -
+      d * (1 - d) * (sin(ang * 4.8 + d * 9) * 1.1 + sin(ang * 9.2 - d * 4) * 0.78)
+    );
+  };
+  return { surface, profile };
+}
+
 export function landscape(
   canvas: HTMLCanvasElement,
   values: number[],
@@ -86,67 +159,7 @@ export function landscape(
     }
     return { points };
   }
-  const sin = Math.sin,
-    cos = Math.cos,
-    PI = Math.PI;
-  const coords = values.map((v) => v / domain);
-  const val = (j: number) =>
-    plot
-      ? coords[Math.max(0, Math.min(N - 1, j))]
-      : j < 0
-        ? coords[0] * 0.27
-        : j >= N
-          ? coords[N - 1] * 0.36
-          : coords[j];
-  function surface(u: number) {
-    const j = Math.floor(u),
-      t = u - j;
-    const b = val(j),
-      d = val(j + 1),
-      a = val(j - 1),
-      e = val(j + 2);
-    const sl = (x: number, y: number) => (x * y <= 0 ? 0 : (2 * x * y) / (x + y));
-    const f = sl(b - a, d - b),
-      g = sl(d - b, e - d);
-    const interp = b + (t * (1 - t) ** 2 * f - t * t * (1 - t) * g) + (d - b) * t * t * (3 - 2 * t);
-    if (plot) return clamp(interp);
-    const chop =
-      (N === 7 ? 0.13 : 0.05) * sin(PI * t) ** 2 * (0.72 + 0.34 * cos(u * 9 + 1) + 0.23 * sin(u * 17));
-    return clamp(interp * (1 - chop));
-  }
-  const zoom = N === 7 ? 1 : N > 15 ? 0.28 : 0.55;
-  const profile = (x: number, d: number) => {
-    const z = (x - pad) / len,
-      u = z * N - 0.5;
-    const ang = z * PI * 2;
-    const offset =
-      zoom *
-        d *
-        (0.57 * sin(ang * 1.63 + d * 2.83 + 0.5) +
-          0.69 * cos(ang * 1.2 - d * 3.2) +
-          0.22 * sin(ang * 3.8 - d * 4.8)) +
-      0.18 * d;
-    const val = surface(u + offset);
-    const wav =
-      sin(ang * 1.6 - d * 6) * 0.58 + cos(ang * 2.25 + d * 3.3) * 0.24 + 0.21 * sin(ang * 4.4 - d * 9);
-    const sw = sin(ang * 7.3 + d * 14) + 0.5 * sin(ang * 11.6 - d * 5);
-    const variance = 1.0 + d * (0.28 * wav + 0.08 * sw);
-    if (plot) {
-      // Keep the actual profile as the silhouette. The inner contours
-      // fan out on the slopes and recede to zero on inactive intervals.
-      const roof = surface(u);
-      const depth = d * (1 - d);
-      const relief = roof * (1 - d + depth * (0.44 * wav + 0.095 * sw));
-      return base - amp * Math.max(0, Math.min(roof, relief + depth * 0.32 * (val - roof)));
-    }
-    const front = (1 - d) ** 1.24;
-    return (
-      base +
-      d * 11 -
-      amp * (val * front * variance * (1 - 0.04 * d) + d * front * (0.34 + 0.28 * wav + 0.06 * sw)) -
-      d * (1 - d) * (sin(ang * 4.8 + d * 9) * 1.1 + sin(ang * 9.2 - d * 4) * 0.78)
-    );
-  };
+  const { profile } = terrain(values, { width: W, pad, base, amp, domain }, !!plot);
 
   const top = points[values.indexOf(peak)];
   const radius = plot ? Math.min(W * 0.5, H * 1.6) : W * 0.38;

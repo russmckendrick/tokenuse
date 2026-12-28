@@ -16,6 +16,7 @@ pub mod gemini;
 pub mod jsonl;
 pub mod muse_code;
 pub mod paths;
+pub mod shell;
 pub mod types;
 
 pub use types::{

@@ -194,10 +194,6 @@ fn push_command(out: &mut Vec<String>, current: &mut String) {
     current.clear();
 }
 
-pub fn first_word(command: &str) -> String {
-    command.split_whitespace().next().unwrap_or("").to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

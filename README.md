@@ -52,7 +52,7 @@ Use `1`–`5` to change the period, `t` to cycle tools and `p` or `m` to narrow 
 | `o` / `d` | Overview or Deep Dive |
 | `u` / `k` | Rolling 24-hour usage and rate limits or the Coach report |
 | `/` / `s` | Search transcripts or pick a session |
-| `e` | Export HTML, PDF, SVG, PNG, JSON, Excel or CSV |
+| `e` | Export HTML, PDF, SVG, PNG, JSON, Excel, CSV or a social banner |
 | `c` | Configure currency, plan prices, downloads and limits |
 | `Esc` / `q` | Go back or quit |
 

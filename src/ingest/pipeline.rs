@@ -2710,17 +2710,12 @@ fn aggregate_tools(calls: &[&ParsedCall], sort: SortMode) -> (Vec<CountMetric>, 
 
 fn aggregate_commands(calls: &[&ParsedCall], sort: SortMode) -> (Vec<CountMetric>, u64) {
     let mut counts: HashMap<String, CountAcc> = HashMap::new();
-    for c in calls {
-        let heads: Vec<String> = c
-            .bash_commands
-            .iter()
-            .map(|cmd| tools::jsonl::first_word(cmd))
-            .filter(|head| !head.is_empty())
-            .collect();
-        for head in &heads {
-            let entry = counts.entry(head.clone()).or_default();
+    for (c, names) in calls.iter().zip(tools::shell::command_names_by_call(calls)) {
+        let shares = names.len();
+        for name in names {
+            let entry = counts.entry(name).or_default();
             entry.calls += 1;
-            entry.stats.add_share(c, heads.len());
+            entry.stats.add_share(c, shares);
         }
     }
     top_counts(counts, sort, 10)

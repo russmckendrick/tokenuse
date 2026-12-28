@@ -97,6 +97,9 @@ pub(crate) fn parse_report_format(value: &str) -> CommandResult<ReportFormat> {
         "html" => Ok(ReportFormat::Html),
         "pdf" => Ok(ReportFormat::Pdf),
         "xlsx" => Ok(ReportFormat::Xlsx),
+        "banner" => Ok(ReportFormat::Banner),
+        "banner-square" => Ok(ReportFormat::BannerSquare),
+        "banner-story" => Ok(ReportFormat::BannerStory),
         _ => Err(unknown("report format", value)),
     }
 }
@@ -110,5 +113,8 @@ pub(crate) fn report_format_id(format: ReportFormat) -> &'static str {
         ReportFormat::Html => "html",
         ReportFormat::Pdf => "pdf",
         ReportFormat::Xlsx => "xlsx",
+        ReportFormat::Banner => "banner",
+        ReportFormat::BannerSquare => "banner-square",
+        ReportFormat::BannerStory => "banner-story",
     }
 }

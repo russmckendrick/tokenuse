@@ -679,7 +679,13 @@ mod tests {
     };
 
     #[test]
-    fn report_format_helpers_roundtrip_html_pdf_and_xlsx() {
+    fn report_format_helpers_roundtrip_every_format() {
+        for format in ReportFormat::ALL {
+            assert_eq!(
+                parse_report_format(report_format_id(format)).unwrap(),
+                format
+            );
+        }
         assert!(matches!(
             parse_report_format("html").unwrap(),
             ReportFormat::Html
