@@ -1,6 +1,6 @@
 {
   "_metadata": {
-    "checked_at": "2026-12-26",
+    "checked_at": "2026-12-28",
     "fields": {
       "cache_read": "USD per cache read token",
       "cache_write": "USD per cache write token",
@@ -252,7 +252,7 @@
         "target": "o4-mini"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "xhigh",
         "harness": "claude-code",
         "model": "claude-fable-5_unknown",
@@ -261,7 +261,7 @@
         "target": "claude-fable-5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "medium",
         "harness": "claude-code",
         "model": "claude-fable-5-1_medium",
@@ -270,7 +270,7 @@
         "target": "claude-fable-5-1"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-haiku-5-5_max",
@@ -279,7 +279,7 @@
         "target": "claude-haiku-5-5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "high",
         "harness": "claude-code",
         "model": "claude-opus-4-6_unknown",
@@ -288,7 +288,7 @@
         "target": "claude-opus-4-6"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-opus-4-7_unknown",
@@ -297,7 +297,7 @@
         "target": "claude-opus-4-7"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-opus-4-8_unknown",
@@ -306,7 +306,7 @@
         "target": "claude-opus-4-8"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "medium",
         "harness": "claude-code",
         "model": "claude-opus-5-5_medium",
@@ -315,7 +315,7 @@
         "target": "claude-opus-5-5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "max",
         "harness": "claude-code",
         "model": "claude-sonnet-4-6_unknown",
@@ -324,7 +324,7 @@
         "target": "claude-sonnet-4-6"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "xhigh",
         "harness": "claude-code",
         "model": "claude-sonnet-5_unknown",
@@ -333,7 +333,7 @@
         "target": "claude-sonnet-5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "xhigh",
         "harness": "claude-code",
         "model": "claude-sonnet-5-5_xhigh",
@@ -342,7 +342,7 @@
         "target": "claude-sonnet-5-5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "max",
         "harness": "devin-cli",
         "model": "glm-5.3_max",
@@ -351,7 +351,7 @@
         "target": "glm-5.3"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "max",
         "harness": "devin-cli",
         "model": "glm-5.3-flash_max",
@@ -360,7 +360,7 @@
         "target": "glm-5.3-flash"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "xhigh",
         "harness": "codex",
         "model": "gpt-5.5_unknown",
@@ -369,7 +369,7 @@
         "target": "gpt-5.5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "high",
         "harness": "grok-build",
         "model": "grok-4.5_unknown",
@@ -378,7 +378,7 @@
         "target": "grok-4.5"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "high",
         "harness": "grok-build",
         "model": "grok-4.6_unknown",
@@ -387,7 +387,7 @@
         "target": "grok-4.6"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "high",
         "harness": "grok-build",
         "model": "grok-4.7_unknown",
@@ -396,7 +396,7 @@
         "target": "grok-4.7"
       },
       {
-        "date": "2026-12-26",
+        "date": "2026-12-28",
         "effort": "",
         "harness": "mini-swe-agent",
         "model": "kimi-k3_unknown",
@@ -417,13 +417,13 @@
         "Terminal-Bench 2 (Terminus 2), via Epoch AI": "https://www.tbench.ai/leaderboard/terminal-bench/2.0"
       }
     },
-    "checked_at": "2026-12-26",
+    "checked_at": "2026-12-28",
     "input_sha256": {
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=0&length=100": "8ce3c3e6f03d942e393d8a1c62fa0d22af9c9996c55bcba6ab233544a32145f2",
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=100&length=100": "f8791ee6c996415ae7e12a9850ee4bd1574c1b2d6e52414fa82f191f9b592439",
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=200&length=100": "d6187ff2e9beb57084f049d24e4b38fcd88986b37ed8b138b5288d4739cec4e4",
       "https://datasets-server.huggingface.co/rows?dataset=lmarena-ai%2Fleaderboard-dataset&config=agent_capability&split=latest&offset=300&length=100": "8e0837bf9ee830abbd8aa53bb0db41662288fd141054a70cf24858491fda55b7",
-      "https://epoch.ai/data/benchmark_data.zip": "631eb4cdaa5d20567f26a7ccc2bfde9baeb48528ce03542d76c83383392900e8",
+      "https://epoch.ai/data/benchmark_data.zip": "63e3ad360807ecf295239f11c7495eed5f6ddf4f468b3a253163af6a90a9255a",
       "https://livebench.ai/": "4489b43d64c0d426898706debccdda7ef5dead2e1623dc6f3e011290c5ec8223",
       "https://livebench.ai/data/20261106/table.csv": "fac59a6e40afb43e0b3d42ece648547bdb7ff4e64b415399dba159a7415f4434",
       "https://livebench.ai/data/20261216/categories.json": "b5366a69719445fa91e970de6f248c666115bbc5d8b8d134f33bb5fcc399a7ce",
@@ -3564,7 +3564,7 @@
       "web_search": 0.01
     },
     "glm-5-2": {
-      "cache_read": 1.4e-7,
+      "cache_read": 2.6e-7,
       "input": 1.4e-6,
       "output": 4.4e-6,
       "web_search": 0.01
@@ -3588,6 +3588,7 @@
       "web_search": 0.01
     },
     "glm-5-3-flash": {
+      "cache_read": 6.75e-8,
       "input": 7.5e-8,
       "output": 2.5e-7,
       "web_search": 0.01
@@ -3715,7 +3716,7 @@
       "web_search": 0.01
     },
     "glm-5.4": {
-      "cache_read": 2.6e-7,
+      "cache_read": 3e-7,
       "cache_write": 0.0,
       "input": 1.4e-6,
       "output": 4.4e-6,
@@ -5329,7 +5330,7 @@
       "web_search": 0.01
     },
     "kimi-k2-7-code": {
-      "cache_read": 2.2e-7,
+      "cache_read": 1.9e-7,
       "input": 9.5e-7,
       "output": 4e-6,
       "web_search": 0.01
