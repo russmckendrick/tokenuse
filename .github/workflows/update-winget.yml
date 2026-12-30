@@ -93,28 +93,6 @@ jobs:
           Write-Host "Token user: $($viewer.login)"
           Write-Host "WinGet fork: $forkRepository"
 
-      - name: "🔄 Sync winget-pkgs fork with upstream"
-        shell: pwsh
-        env:
-          FORK_USER: ${{ github.repository_owner }}
-          GH_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
-        run: |
-          $forkRepository = "$env:FORK_USER/winget-pkgs"
-          Write-Host "Syncing '$forkRepository' with microsoft/winget-pkgs."
-
-          $syncOutput = & gh repo sync $forkRepository --source microsoft/winget-pkgs 2>&1
-          $syncExitCode = $LASTEXITCODE
-
-          if ($syncOutput) {
-            $syncOutput | ForEach-Object { Write-Host $_ }
-          }
-
-          if ($syncExitCode -ne 0) {
-            throw "Failed to sync '$forkRepository' with microsoft/winget-pkgs: 'gh repo sync' exited with code $syncExitCode. A stale fork makes komac fail with a misleading 'CreateRef' permission error. Confirm WINGET_CREATE_GITHUB_TOKEN has public_repo (or repo) and workflow scopes, then run 'gh repo sync $forkRepository --source microsoft/winget-pkgs' and re-run this workflow."
-          }
-
-          Write-Host "Synced '$forkRepository' with microsoft/winget-pkgs."
-
       - name: "🏷️ Resolve release tag"
         id: version
         shell: pwsh
@@ -188,16 +166,46 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: cargo binstall komac -y
 
+      # komac branches from the tip of microsoft/winget-pkgs, which GitHub only
+      # allows once the fork has that commit. Upstream merges every few seconds,
+      # so sync right before submitting and start again if it moved in between.
+      # Only that error is retried: nothing has been submitted at that point, so
+      # a retry cannot open a second pull request.
       - name: "📦 Submit WinGet package update"
-        shell: pwsh
+        shell: bash
         env:
           KOMAC_FORK_OWNER: ${{ github.repository_owner }}
           KOMAC_CREATED_WITH: tokenuse release workflow
           KOMAC_CREATED_WITH_URL: ${{ github.server_url }}/${{ github.repository }}
           GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+          FORK_REPOSITORY: ${{ github.repository_owner }}/winget-pkgs
+          VERSION: ${{ steps.msi.outputs.version }}
+          MSI_URL: ${{ steps.msi.outputs.url }}
         run: |
-          komac update 'RussMckendrick.TokenUse' --version '${{ steps.msi.outputs.version }}' --submit --urls '${{ steps.msi.outputs.url }}'
-          if ($LASTEXITCODE -ne 0) { throw "komac update exited with code $LASTEXITCODE" }
+          attempts=5
+          log="$(mktemp)"
+
+          for ((attempt = 1; attempt <= attempts; attempt++)); do
+            echo "Attempt $attempt of $attempts: syncing '$FORK_REPOSITORY' with microsoft/winget-pkgs."
+            if ! gh repo sync "$FORK_REPOSITORY" --source microsoft/winget-pkgs; then
+              echo "::error::Failed to sync '$FORK_REPOSITORY'. Confirm WINGET_CREATE_GITHUB_TOKEN has public_repo (or repo) and workflow scopes, then run 'gh repo sync $FORK_REPOSITORY --source microsoft/winget-pkgs' and re-run this workflow."
+              exit 1
+            fi
+
+            if komac update 'RussMckendrick.TokenUse' --version "$VERSION" --submit --urls "$MSI_URL" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+
+            if ! grep -qF 'Ref cannot be created' "$log"; then
+              echo "::error::komac update failed for a reason that a retry will not fix."
+              exit 1
+            fi
+            echo "::warning::microsoft/winget-pkgs moved on after the sync, so komac could not create its branch (attempt $attempt of $attempts)."
+          done
+
+          echo "::error::komac could not create its branch in $attempts attempts. Re-run this workflow."
+          exit 1
 
       - name: "🧹 Clean up merged komac branches"
         shell: pwsh
