@@ -491,7 +491,7 @@ fn process_line(
                 bash_commands: activity.bash_commands,
                 timestamp,
                 dedup_key,
-                user_message: last_user_text.clone(),
+                user_message: last_user_text.as_str().into(),
                 session_id: entry
                     .session_id
                     .clone()

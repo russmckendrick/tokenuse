@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -8,13 +10,13 @@ use color_eyre::{
     eyre::{eyre, Context},
     Result,
 };
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, types::ValueRef, Connection, OptionalExtension, Row, Transaction};
 
 use crate::config::ConfigPaths;
 use crate::ingest::Ingested;
 use crate::tools::{
-    self, InteractionMode, LimitSnapshot, ParsedCall, SessionSourceKind, Speed, TimestampQuality,
-    TokenQuality, ToolAdapter,
+    self, InteractionMode, LimitSnapshot, ParsedCall, SessionSourceKind, SharedText, Speed,
+    TimestampQuality, TokenQuality, ToolAdapter,
 };
 
 pub const SYNC_INTERVAL: Duration = crate::ingest_cache::TTL;
@@ -310,8 +312,138 @@ pub struct SyncStats {
     pub files_resumed: usize,
 }
 
+/// One archived row as it was last read: its id and a hash of every loaded
+/// column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RowKey {
+    id: i64,
+    hash: u64,
+}
+
+/// Keys for every archived row held in memory, in the same order as the
+/// `Ingested` lists they describe.
+#[derive(Debug, Default)]
+pub struct ArchiveRows {
+    calls: Vec<RowKey>,
+    limits: Vec<RowKey>,
+}
+
+/// The rows the live data currently mirrors, shared with the refresher so it
+/// reads against what is actually on screen. `None` asks for a full load.
+pub type HeldRows = Arc<Mutex<Option<Arc<ArchiveRows>>>>;
+
+/// What a read of the archive found. With a `base` it carries only the rows
+/// that are new or different; without one it carries everything.
+pub struct ArchiveUpdate {
+    base: Option<Arc<ArchiveRows>>,
+    rows: Option<Arc<ArchiveRows>>,
+    changed: Ingested,
+}
+
+/// Data that did not come from the archive replaces whatever is held.
+impl From<Ingested> for ArchiveUpdate {
+    fn from(ingested: Ingested) -> Self {
+        Self {
+            base: None,
+            rows: None,
+            changed: ingested,
+        }
+    }
+}
+
+impl ArchiveUpdate {
+    /// Calls held once this update is applied.
+    pub fn call_count(&self) -> usize {
+        self.rows
+            .as_ref()
+            .map_or(self.changed.calls.len(), |rows| rows.calls.len())
+    }
+
+    /// Limit snapshots held once this update is applied.
+    pub fn limit_count(&self) -> usize {
+        self.rows
+            .as_ref()
+            .map_or(self.changed.limits.len(), |rows| rows.limits.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.call_count() == 0 && self.limit_count() == 0
+    }
+
+    /// Bring `live` up to date in place, so a refresh never holds two copies.
+    ///
+    /// Returns false and leaves `live` alone when this update was read against
+    /// other rows, for example because another sync landed first. `held` is
+    /// then cleared, which makes the next read a full load.
+    #[must_use]
+    pub fn apply(self, live: &mut Option<Ingested>, held: &mut Option<Arc<ArchiveRows>>) -> bool {
+        if let (Some(base), Some(rows)) = (&self.base, &self.rows) {
+            let same_rows = held.as_ref().is_some_and(|held| Arc::ptr_eq(held, base));
+            match live {
+                Some(live)
+                    if same_rows
+                        && live.calls.len() == base.calls.len()
+                        && live.limits.len() == base.limits.len() =>
+                {
+                    patch_rows(
+                        &mut live.calls,
+                        &base.calls,
+                        &rows.calls,
+                        self.changed.calls,
+                    );
+                    patch_rows(
+                        &mut live.limits,
+                        &base.limits,
+                        &rows.limits,
+                        self.changed.limits,
+                    );
+                }
+                _ => {
+                    *held = None;
+                    return false;
+                }
+            }
+        } else {
+            *live = Some(self.changed);
+        }
+        *held = self.rows;
+        true
+    }
+}
+
+/// Drop deleted rows, replace changed ones and append new ones. `changed`
+/// holds the changed and new rows in id order.
+fn patch_rows<T>(rows: &mut Vec<T>, held: &[RowKey], next: &[RowKey], changed: Vec<T>) {
+    let mut held = held.iter();
+    let mut next_keys = next.iter().peekable();
+    let mut changed = changed.into_iter();
+    rows.retain_mut(|row| {
+        let Some(old) = held.next() else {
+            return true;
+        };
+        let Some(new) = next_keys.next_if(|new| new.id == old.id) else {
+            return false;
+        };
+        if new.hash != old.hash {
+            if let Some(fresh) = changed.next() {
+                *row = fresh;
+            }
+        }
+        true
+    });
+    // Grow by a little rather than doubling: these lists run to hundreds of
+    // megabytes and gain a few rows per refresh.
+    if rows.capacity() - rows.len() < changed.len() {
+        rows.reserve_exact(changed.len() + rows.len() / 16);
+    }
+    rows.extend(changed);
+    debug_assert_eq!(rows.len(), next.len());
+}
+
 pub struct StartupLoad {
     pub ingested: Ingested,
+    /// Lets the first background refresh read only what changed.
+    pub rows: Option<Arc<ArchiveRows>>,
     pub loaded_existing_archive: bool,
     pub legacy_records_imported: usize,
     pub sync_stats: Option<SyncStats>,
@@ -321,8 +453,10 @@ pub fn load_startup(paths: &ConfigPaths) -> Result<StartupLoad> {
     let mut archive = Archive::open(paths)?;
     let loaded_existing_archive = !archive.is_empty()?;
     if loaded_existing_archive {
+        let loaded = archive.load_since(None)?;
         return Ok(StartupLoad {
-            ingested: archive.load()?,
+            ingested: loaded.changed,
+            rows: loaded.rows,
             loaded_existing_archive,
             legacy_records_imported: 0,
             sync_stats: None,
@@ -331,8 +465,10 @@ pub fn load_startup(paths: &ConfigPaths) -> Result<StartupLoad> {
 
     let legacy_records_imported = archive.import_legacy_cache_if_empty()?;
     let sync_stats = archive.sync()?;
+    let loaded = archive.load_since(None)?;
     Ok(StartupLoad {
-        ingested: archive.load()?,
+        ingested: loaded.changed,
+        rows: loaded.rows,
         loaded_existing_archive,
         legacy_records_imported,
         sync_stats: Some(sync_stats),
@@ -340,19 +476,24 @@ pub fn load_startup(paths: &ConfigPaths) -> Result<StartupLoad> {
 }
 
 pub fn sync_and_load(paths: &ConfigPaths) -> Result<Ingested> {
-    sync_and_load_with_stats(paths).map(|(ingested, _)| ingested)
+    sync_and_load_since(paths, None).map(|(update, _)| update.changed)
 }
 
-pub fn sync_and_load_with_stats(paths: &ConfigPaths) -> Result<(Ingested, SyncStats)> {
+/// Sync local sources, then read what differs from `base`. Pass `None` for
+/// everything.
+pub fn sync_and_load_since(
+    paths: &ConfigPaths,
+    base: Option<Arc<ArchiveRows>>,
+) -> Result<(ArchiveUpdate, SyncStats)> {
     let mut archive = Archive::open(paths)?;
     if archive.is_empty()? {
         let _ = archive.import_legacy_cache_if_empty()?;
     }
     let stats = archive.sync()?;
-    Ok((archive.load()?, stats))
+    Ok((archive.load_since(base)?, stats))
 }
 
-pub fn reset_and_load(paths: &ConfigPaths) -> Result<(Ingested, SyncStats)> {
+pub fn reset_and_load(paths: &ConfigPaths) -> Result<(ArchiveUpdate, SyncStats)> {
     paths.ensure_dir()?;
     match fs::remove_file(&paths.archive_db_file) {
         Ok(()) => {}
@@ -368,15 +509,13 @@ pub fn reset_and_load(paths: &ConfigPaths) -> Result<(Ingested, SyncStats)> {
                 format!("drop existing archive after remove failed ({remove_err})")
             })?;
             let stats = archive.sync()?;
-            let ingested = archive.load()?;
-            return Ok((ingested, stats));
+            return Ok((archive.load_since(None)?, stats));
         }
     }
 
     let mut archive = Archive::open(paths)?;
     let stats = archive.sync()?;
-    let ingested = archive.load()?;
-    Ok((ingested, stats))
+    Ok((archive.load_since(None)?, stats))
 }
 
 impl Archive {
@@ -401,10 +540,26 @@ impl Archive {
     }
 
     pub fn load(&self) -> Result<Ingested> {
-        Ok(Ingested {
-            calls: self.load_calls()?,
-            limits: self.load_limits()?,
-        })
+        Ok(self.load_since(None)?.changed)
+    }
+
+    /// Read every row but build only those that differ from `base`. Comparing
+    /// content rather than tracking writes also catches repairs, deletions and
+    /// changes made by another tokenuse process.
+    pub fn load_since(&self, base: Option<Arc<ArchiveRows>>) -> Result<ArchiveUpdate> {
+        let calls = self.load_calls(base.as_ref().map(|rows| rows.calls.as_slice()))?;
+        let limits = self.load_limits(base.as_ref().map(|rows| rows.limits.as_slice()))?;
+        match (calls, limits) {
+            (Some((call_keys, calls)), Some((limit_keys, limits))) => Ok(ArchiveUpdate {
+                base,
+                rows: Some(Arc::new(ArchiveRows {
+                    calls: call_keys,
+                    limits: limit_keys,
+                })),
+                changed: Ingested { calls, limits },
+            }),
+            _ => self.load_since(None),
+        }
     }
 
     pub fn sync(&mut self) -> Result<SyncStats> {
@@ -889,23 +1044,9 @@ impl Archive {
         Ok(cursor.filter(|cursor| !cursor.is_empty()))
     }
 
-    fn load_calls(&self) -> Result<Vec<ParsedCall>> {
-        let mut stmt = self.conn.prepare(
-            "
-            SELECT
-                tool, model, input_tokens, output_tokens,
-                cache_creation_input_tokens, cache_read_input_tokens,
-                cached_input_tokens, reasoning_tokens, web_search_requests,
-                cost_usd, tools_json, bash_commands_json, timestamp,
-                speed, dedup_key, user_message, session_id, project,
-                is_canceled, prompt_chars, response_chars, elapsed_ms,
-                code_blocks_json, edited_files_json, referenced_files_json,
-                interaction_mode, token_quality, timestamp_quality
-            FROM calls
-            ORDER BY id ASC
-            ",
-        )?;
-        let rows = stmt.query_map([], |row| {
+    fn load_calls(&self, base: Option<&[RowKey]>) -> Result<LoadedRows<ParsedCall>> {
+        let mut prompts: HashSet<SharedText> = HashSet::new();
+        self.read_rows(CALLS_SQL, self.row_count("calls")?, base, |row| {
             let tool: String = row.get(0)?;
             let tools_json: String = row.get(10)?;
             let bash_json: String = row.get(11)?;
@@ -914,6 +1055,15 @@ impl Archive {
             let code_blocks_json: String = row.get(22)?;
             let edited_files_json: String = row.get(23)?;
             let referenced_files_json: String = row.get(24)?;
+            let prompt = row.get_ref(15)?.as_str()?;
+            let user_message = match prompts.get(prompt) {
+                Some(shared) => shared.clone(),
+                None => {
+                    let shared = SharedText::from(prompt);
+                    prompts.insert(shared.clone());
+                    shared
+                }
+            };
             Ok(ParsedCall {
                 tool: static_tool(tool),
                 model: row.get(1)?,
@@ -928,21 +1078,21 @@ impl Archive {
                 reasoning_tokens: i64_to_u64(row.get(7)?),
                 web_search_requests: i64_to_u64(row.get(8)?),
                 cost_usd: row.get(9)?,
-                tools: serde_json::from_str(&tools_json).unwrap_or_default(),
-                bash_commands: serde_json::from_str(&bash_json).unwrap_or_default(),
+                tools: list_from_db(&tools_json),
+                bash_commands: list_from_db(&bash_json),
                 timestamp: parse_datetime(timestamp),
                 speed: speed_from_db(&speed),
                 dedup_key: row.get(14)?,
-                user_message: row.get(15)?,
+                user_message,
                 session_id: row.get(16)?,
                 project: row.get(17)?,
                 is_canceled: row.get::<_, i64>(18)? != 0,
                 prompt_chars: opt_i64_to_u64(row.get(19)?),
                 response_chars: opt_i64_to_u64(row.get(20)?),
                 elapsed_ms: opt_i64_to_u64(row.get(21)?),
-                code_blocks: serde_json::from_str(&code_blocks_json).unwrap_or_default(),
-                edited_files: serde_json::from_str(&edited_files_json).unwrap_or_default(),
-                referenced_files: serde_json::from_str(&referenced_files_json).unwrap_or_default(),
+                code_blocks: list_from_db(&code_blocks_json),
+                edited_files: list_from_db(&edited_files_json),
+                referenced_files: list_from_db(&referenced_files_json),
                 interaction_mode: InteractionMode::parse(&row.get::<_, String>(25)?),
                 token_quality: TokenQuality::parse(&row.get::<_, String>(26)?),
                 timestamp_quality: TimestampQuality::parse(&row.get::<_, String>(27)?),
@@ -953,49 +1103,79 @@ impl Archive {
                 transcript_user: None,
                 transcript_assistant: None,
             })
-        })?;
-
-        let mut calls = Vec::new();
-        for row in rows {
-            calls.push(row?);
-        }
-        Ok(calls)
+        })
     }
 
-    fn load_limits(&self) -> Result<Vec<LimitSnapshot>> {
-        let mut stmt = self.conn.prepare(
-            "
-            SELECT
-                tool, limit_id, limit_name, plan_type, observed_at,
-                primary_json, secondary_json, credits_json, rate_limit_reached_type
-            FROM limit_snapshots
-            ORDER BY id ASC
-            ",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            let tool: String = row.get(0)?;
-            let observed_at: Option<String> = row.get(4)?;
-            let primary_json: Option<String> = row.get(5)?;
-            let secondary_json: Option<String> = row.get(6)?;
-            let credits_json: Option<String> = row.get(7)?;
-            Ok(LimitSnapshot {
-                tool: static_tool(tool),
-                limit_id: row.get(1)?,
-                limit_name: row.get(2)?,
-                plan_type: row.get(3)?,
-                observed_at: parse_datetime(observed_at),
-                primary: json_opt(primary_json),
-                secondary: json_opt(secondary_json),
-                credits: json_opt(credits_json),
-                rate_limit_reached_type: row.get(8)?,
-            })
-        })?;
+    fn load_limits(&self, base: Option<&[RowKey]>) -> Result<LoadedRows<LimitSnapshot>> {
+        self.read_rows(
+            LIMITS_SQL,
+            self.row_count("limit_snapshots")?,
+            base,
+            |row| {
+                let tool: String = row.get(0)?;
+                let observed_at: Option<String> = row.get(4)?;
+                let primary_json: Option<String> = row.get(5)?;
+                let secondary_json: Option<String> = row.get(6)?;
+                let credits_json: Option<String> = row.get(7)?;
+                Ok(LimitSnapshot {
+                    tool: static_tool(tool),
+                    limit_id: row.get(1)?,
+                    limit_name: row.get(2)?,
+                    plan_type: row.get(3)?,
+                    observed_at: parse_datetime(observed_at),
+                    primary: json_opt(primary_json),
+                    secondary: json_opt(secondary_json),
+                    credits: json_opt(credits_json),
+                    rate_limit_reached_type: row.get(8)?,
+                })
+            },
+        )
+    }
 
-        let mut limits = Vec::new();
-        for row in rows {
-            limits.push(row?);
+    /// Walk `sql`, which selects the id last and orders by it, and build the
+    /// rows that `base` lacks or holds with other content. Returns `None` when
+    /// a new row sits among the held ones. Ids only grow within one archive, so
+    /// that means the archive was rebuilt and needs a full load.
+    fn read_rows<T>(
+        &self,
+        sql: &str,
+        count: usize,
+        base: Option<&[RowKey]>,
+        mut build: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<LoadedRows<T>> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let id_column = stmt.column_count() - 1;
+        let mut keys = Vec::with_capacity(count);
+        let mut changed = Vec::with_capacity(if base.is_some() { 0 } else { count });
+        let last_held = base.and_then(|base| base.last()).map(|key| key.id);
+        let mut held = base.unwrap_or_default().iter().peekable();
+
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let key = RowKey {
+                id: row.get(id_column)?,
+                hash: hash_columns(row, id_column)?,
+            };
+            while held.next_if(|old| old.id < key.id).is_some() {}
+            match held.next_if(|old| old.id == key.id) {
+                Some(old) if old.hash == key.hash => {}
+                None if last_held.is_some_and(|last| key.id <= last) => return Ok(None),
+                _ => changed.push(build(row)?),
+            }
+            keys.push(key);
         }
-        Ok(limits)
+        Ok(Some((keys, changed)))
+    }
+
+    /// Sizes the resident lists up front. Growing them by doubling leaves a
+    /// trail of large freed buffers that macOS keeps charging to the process.
+    fn row_count(&self, table: &str) -> Result<usize> {
+        let count: i64 =
+            self.conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })?;
+        Ok(usize::try_from(count).unwrap_or(0))
     }
 }
 
@@ -1048,7 +1228,7 @@ fn insert_call(tx: &Transaction<'_>, call: &ParsedCall) -> Result<InsertCallOutc
             bash_json,
             datetime_to_db(call.timestamp),
             speed_to_db(call.speed),
-            call.user_message,
+            &*call.user_message,
             call.session_id,
             call.project,
             Utc::now().to_rfc3339(),
@@ -1082,7 +1262,7 @@ fn insert_call(tx: &Transaction<'_>, call: &ParsedCall) -> Result<InsertCallOutc
                  user_message = CASE WHEN user_message = '' THEN ?7 ELSE user_message END
                  WHERE tool = ?8 AND dedup_key = ?9",
                 params![call.tools.len() as i64,tools_json,call.bash_commands.len() as i64,bash_json,
-                    call.referenced_files.len() as i64,referenced_files_json,call.user_message,call.tool,call.dedup_key],
+                    call.referenced_files.len() as i64,referenced_files_json,&*call.user_message,call.tool,call.dedup_key],
             )?;
         }
         update_existing_call_enrichment(
@@ -2489,7 +2669,7 @@ fn update_existing_codex_tool_activity(
         params![
             tools_json,
             bash_json,
-            call.user_message,
+            &*call.user_message,
             call.tool,
             call.dedup_key
         ],
@@ -2696,6 +2876,58 @@ fn json_db<T: serde::Serialize>(value: &Option<T>) -> Result<Option<String>> {
         .map_err(Into::into)
 }
 
+const CALLS_SQL: &str = "
+            SELECT
+                tool, model, input_tokens, output_tokens,
+                cache_creation_input_tokens, cache_read_input_tokens,
+                cached_input_tokens, reasoning_tokens, web_search_requests,
+                cost_usd, tools_json, bash_commands_json, timestamp,
+                speed, dedup_key, user_message, session_id, project,
+                is_canceled, prompt_chars, response_chars, elapsed_ms,
+                code_blocks_json, edited_files_json, referenced_files_json,
+                interaction_mode, token_quality, timestamp_quality, id
+            FROM calls
+            ORDER BY id ASC
+";
+
+const LIMITS_SQL: &str = "
+            SELECT
+                tool, limit_id, limit_name, plan_type, observed_at,
+                primary_json, secondary_json, credits_json, rate_limit_reached_type, id
+            FROM limit_snapshots
+            ORDER BY id ASC
+";
+
+/// Keys for every row read, and the rows that were built.
+type LoadedRows<T> = Option<(Vec<RowKey>, Vec<T>)>;
+
+/// Hash the first `count` columns exactly as SQLite stores them.
+fn hash_columns(row: &Row<'_>, count: usize) -> rusqlite::Result<u64> {
+    let mut hasher = DefaultHasher::new();
+    for column in 0..count {
+        match row.get_ref(column)? {
+            ValueRef::Null => 0u8.hash(&mut hasher),
+            ValueRef::Integer(value) => (1u8, value).hash(&mut hasher),
+            ValueRef::Real(value) => (2u8, value.to_bits()).hash(&mut hasher),
+            ValueRef::Text(bytes) => (3u8, bytes).hash(&mut hasher),
+            ValueRef::Blob(bytes) => (4u8, bytes).hash(&mut hasher),
+        }
+    }
+    Ok(hasher.finish())
+}
+
+/// Decode a stored list without spare capacity. Every archived call stays
+/// resident and most lists hold one or two items, while a decoded `Vec`
+/// starts with room for four.
+fn list_from_db<T: serde::de::DeserializeOwned>(raw: &str) -> Vec<T> {
+    if raw == "[]" {
+        return Vec::new();
+    }
+    let mut list: Vec<T> = serde_json::from_str(raw).unwrap_or_default();
+    list.shrink_to_fit();
+    list
+}
+
 fn json_opt<T: serde::de::DeserializeOwned>(raw: Option<String>) -> Option<T> {
     raw.and_then(|s| serde_json::from_str(&s).ok())
 }
@@ -2878,6 +3110,234 @@ mod tests {
         assert_eq!(loaded.calls, ingested.calls);
         assert_eq!(loaded.limits, ingested.limits);
         let _ = fs::remove_dir_all(paths.dir);
+    }
+
+    #[test]
+    fn loaded_calls_share_prompts_and_carry_no_spare_capacity() {
+        let paths = temp_paths("compact-load");
+        let mut archive = Archive::open(&paths).unwrap();
+        let mut first = sample_call("compact-1");
+        first.user_message = "Run the tests".into();
+        first.tools = vec!["Bash".into()];
+        let mut second = first.clone();
+        second.dedup_key = "compact-2".into();
+        archive
+            .insert_ingested(&Ingested {
+                calls: vec![first, second],
+                limits: vec![sample_limit()],
+            })
+            .unwrap();
+
+        let loaded = archive.load().unwrap();
+        assert_eq!(loaded.calls.len(), 2);
+        assert_eq!(loaded.calls.capacity(), 2);
+        assert_eq!(loaded.limits.capacity(), loaded.limits.len());
+        for call in &loaded.calls {
+            assert_eq!(call.user_message, "Run the tests");
+            assert_eq!(call.tools, vec!["Bash"]);
+            assert_eq!(call.tools.capacity(), 1);
+        }
+        assert!(std::ptr::eq(
+            &*loaded.calls[0].user_message,
+            &*loaded.calls[1].user_message
+        ));
+    }
+
+    /// Everything a load exposes, in order, for comparing two datasets.
+    fn contents(data: &Ingested) -> Vec<String> {
+        let calls = data.calls.iter().map(|call| format!("{call:?}"));
+        let limits = data.limits.iter().map(|limit| format!("{limit:?}"));
+        calls.chain(limits).collect()
+    }
+
+    fn insert_calls(archive: &mut Archive, keys: impl IntoIterator<Item = String>) {
+        let calls = keys.into_iter().map(|key| sample_call(&key)).collect();
+        archive
+            .insert_ingested(&Ingested {
+                calls,
+                limits: Vec::new(),
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn changed_rows_match_a_full_load_after_every_kind_of_write() {
+        let paths = temp_paths("load-since");
+        let mut archive = Archive::open(&paths).unwrap();
+        insert_calls(&mut archive, (0..40).map(|n| format!("start-{n}")));
+        let (mut live, mut held) = (None, None);
+        assert!(archive
+            .load_since(None)
+            .unwrap()
+            .apply(&mut live, &mut held));
+
+        // A small fixed-seed generator keeps failures repeatable.
+        let mut seed = 7u64;
+        let mut pick = |limit: u64| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) % limit
+        };
+        for round in 0..60 {
+            for _ in 0..pick(4) {
+                let row = pick(archive.row_count("calls").unwrap().max(1) as u64);
+                let sql = match pick(4) {
+                    0 => "DELETE FROM calls WHERE id = (SELECT id FROM calls LIMIT 1 OFFSET ?1)",
+                    1 => "UPDATE calls SET cost_usd = cost_usd + 1 WHERE id = (SELECT id FROM calls LIMIT 1 OFFSET ?1)",
+                    2 => "UPDATE calls SET elapsed_ms = NULL WHERE id = (SELECT id FROM calls LIMIT 1 OFFSET ?1)",
+                    _ => "UPDATE calls SET user_message = user_message || '!' WHERE id = (SELECT id FROM calls LIMIT 1 OFFSET ?1)",
+                };
+                archive.conn.execute(sql, [row as i64]).unwrap();
+            }
+            let added = pick(3);
+            insert_calls(&mut archive, (0..added).map(|n| format!("new-{round}-{n}")));
+            if pick(3) == 0 {
+                let mut limit = sample_limit();
+                limit.limit_id = format!("limit-{round}");
+                archive
+                    .insert_ingested(&Ingested {
+                        calls: Vec::new(),
+                        limits: vec![limit],
+                    })
+                    .unwrap();
+            }
+
+            let update = archive.load_since(held.clone()).unwrap();
+            assert!(
+                update.base.is_some(),
+                "round {round} fell back to a full load"
+            );
+            assert!(update.apply(&mut live, &mut held));
+            assert_eq!(
+                contents(live.as_ref().unwrap()),
+                contents(&archive.load().unwrap()),
+                "round {round}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_change_to_any_loaded_column_is_noticed() {
+        let paths = temp_paths("load-since-columns");
+        let mut archive = Archive::open(&paths).unwrap();
+        let sample = Ingested {
+            calls: vec![sample_call("one")],
+            limits: vec![sample_limit()],
+        };
+        // Row bookkeeping that is never loaded, so it must not cause a re-read.
+        let unloaded = ["imported_at", "snapshot_key"];
+        for (table, sql) in [("calls", CALLS_SQL), ("limit_snapshots", LIMITS_SQL)] {
+            // Hash directly: a scrambled value need not parse.
+            let hash = |archive: &Archive| {
+                archive
+                    .conn
+                    .query_row(sql, [], |row| {
+                        hash_columns(row, row.as_ref().column_count() - 1)
+                    })
+                    .unwrap()
+            };
+            let columns: Vec<String> = archive
+                .conn
+                .prepare(&format!("SELECT * FROM {table}"))
+                .unwrap()
+                .column_names()
+                .map(String::from)
+                .filter(|column| column != "id")
+                .collect();
+            for column in columns {
+                archive.reset_database().unwrap();
+                archive.insert_ingested(&sample).unwrap();
+                let before = hash(&archive);
+                archive
+                    .conn
+                    .execute(
+                        &format!("UPDATE {table} SET {column} = coalesce({column}, '') || '1'"),
+                        [],
+                    )
+                    .unwrap();
+                assert_eq!(
+                    hash(&archive) != before,
+                    !unloaded.contains(&column.as_str()),
+                    "{table}.{column}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_unchanged_archive_builds_nothing_and_keeps_the_same_buffer() {
+        let paths = temp_paths("load-since-idle");
+        let mut archive = Archive::open(&paths).unwrap();
+        insert_calls(&mut archive, (0..32).map(|n| format!("call-{n}")));
+        let (mut live, mut held) = (None, None);
+        assert!(archive
+            .load_since(None)
+            .unwrap()
+            .apply(&mut live, &mut held));
+        let buffer = live.as_ref().unwrap().calls.as_ptr();
+
+        let update = archive.load_since(held.clone()).unwrap();
+        assert!(update.changed.calls.is_empty());
+        assert_eq!(update.call_count(), 32);
+        assert!(update.apply(&mut live, &mut held));
+        assert_eq!(live.as_ref().unwrap().calls.as_ptr(), buffer);
+
+        insert_calls(&mut archive, ["one-more".to_string()]);
+        let update = archive.load_since(held.clone()).unwrap();
+        assert_eq!(update.changed.calls.len(), 1);
+        assert!(update.apply(&mut live, &mut held));
+        let calls = &live.as_ref().unwrap().calls;
+        assert_eq!(calls.len(), 33);
+        assert!(calls.capacity() < 40, "grew to {}", calls.capacity());
+    }
+
+    #[test]
+    fn a_rebuilt_archive_that_reuses_ids_is_loaded_in_full() {
+        let paths = temp_paths("load-since-rebuilt");
+        let mut archive = Archive::open(&paths).unwrap();
+        insert_calls(&mut archive, (0..6).map(|n| format!("old-{n}")));
+        archive
+            .conn
+            .execute("DELETE FROM calls WHERE id IN (2, 3)", [])
+            .unwrap();
+        let (mut live, mut held) = (None, None);
+        assert!(archive
+            .load_since(None)
+            .unwrap()
+            .apply(&mut live, &mut held));
+
+        archive.reset_database().unwrap();
+        insert_calls(&mut archive, (0..5).map(|n| format!("rebuilt-{n}")));
+        let update = archive.load_since(held.clone()).unwrap();
+        assert!(update.base.is_none());
+        assert!(update.apply(&mut live, &mut held));
+        assert_eq!(
+            contents(live.as_ref().unwrap()),
+            contents(&archive.load().unwrap())
+        );
+    }
+
+    #[test]
+    fn an_update_read_against_other_rows_is_refused() {
+        let paths = temp_paths("load-since-stale");
+        let mut archive = Archive::open(&paths).unwrap();
+        insert_calls(&mut archive, ["first".to_string()]);
+        let (mut live, mut held) = (None, None);
+        assert!(archive
+            .load_since(None)
+            .unwrap()
+            .apply(&mut live, &mut held));
+
+        insert_calls(&mut archive, ["second".to_string()]);
+        let stale = archive.load_since(held.clone()).unwrap();
+        let winner = archive.load_since(held.clone()).unwrap();
+        assert!(winner.apply(&mut live, &mut held));
+        let before = contents(live.as_ref().unwrap());
+
+        assert!(!stale.apply(&mut live, &mut held));
+        assert_eq!(contents(live.as_ref().unwrap()), before);
+        assert!(held.is_none(), "the next read must load everything");
     }
 
     #[test]
@@ -3453,7 +3913,7 @@ mod tests {
 
         // Row archived before the parser captured Codex prompts.
         let mut legacy = sample_call("codex-k2");
-        legacy.user_message = String::new();
+        legacy.user_message = SharedText::default();
         archive
             .insert_ingested(&Ingested {
                 calls: vec![legacy],

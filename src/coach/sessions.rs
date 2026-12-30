@@ -103,7 +103,7 @@ pub fn group_sessions<'a>(calls: &[&'a ParsedCall]) -> Vec<CoachSession<'a>> {
 fn push_call<'a>(session: &mut CoachSession<'a>, call: &'a ParsedCall) {
     let exact_timestamp = crate::coach::exact_timestamp(call);
     let continues = |turn: &Turn<'_>| {
-        turn.user_message == call.user_message && turn.prompt_chars == call.prompt_chars
+        turn.user_message == &*call.user_message && turn.prompt_chars == call.prompt_chars
     };
     let harness = crate::coach::text::is_harness_prompt(&call.user_message);
     let target = if harness {

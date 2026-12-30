@@ -112,7 +112,7 @@ pub(crate) fn sample() -> Recent {
             session_id: format!("example-{i}"),
             timestamp: Some(now - Duration::minutes((i * i * 7) % 359)),
             timestamp_quality: crate::tools::TimestampQuality::Exact,
-            user_message: format!("Check the output for case {i}"),
+            user_message: format!("Check the output for case {i}").into(),
             is_canceled: i % 4 == 0,
             tools: vec!["Read".to_owned(); if i % 5 == 0 { 42 } else { 2 }],
             ..Default::default()

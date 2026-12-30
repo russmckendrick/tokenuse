@@ -307,7 +307,7 @@ pub fn parse_session_with_cursor(
             call.referenced_files = jsonl::dedup_files(a.refs);
         }
         if let Some(run) = runs.get_mut(&run).filter(|r| !r.prompt.is_empty()) {
-            call.user_message.clone_from(&run.prompt);
+            call.user_message = run.prompt.as_str().into();
             call.prompt_chars = Some(run.prompt_chars);
             // A multi-step run has a single prompt. Avoid multiplying large
             // transcript text by the number of model calls it generated.

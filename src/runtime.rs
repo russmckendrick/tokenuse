@@ -1,3 +1,4 @@
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use color_eyre::Result;
@@ -80,6 +81,7 @@ pub fn load_startup() -> Result<RuntimeState> {
                     }
                 }
 
+                let rows = startup.rows.filter(|_| !startup.ingested.is_empty());
                 let source = if startup.ingested.is_empty() {
                     if parts.is_empty() {
                         parts.push(copy().status.no_local_sessions_sample_data.clone());
@@ -97,7 +99,10 @@ pub fn load_startup() -> Result<RuntimeState> {
                     source,
                     parts_to_status(parts, StatusTone::Info),
                     delay,
-                    RefreshSource::Archive(Box::new(paths.clone())),
+                    RefreshSource::Archive {
+                        paths: Box::new(paths.clone()),
+                        held: Arc::new(Mutex::new(rows)),
+                    },
                 )
             }
             Err(archive_err) => match ingest::load() {

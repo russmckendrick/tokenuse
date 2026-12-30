@@ -33,7 +33,7 @@ flowchart LR
     HTTP --> CORE
 
     CORE --> CACHE["15-min TTL data cache"]
-    CACHE --> ARCHIVE["archive::sync_and_load<br/>(archive.db)"]
+    CACHE --> ARCHIVE["archive::sync_and_load_since<br/>(archive.db)"]
     CORE --> SEARCH["search_transcripts<br/>(scrollback FTS5)"]
     SEARCH --> ARCHIVE
 ```
@@ -291,7 +291,7 @@ flowchart LR
 
 ## Data freshness
 
-Every tool call goes through `McpServer::data()`, which keeps an in-memory cache with a **15-minute TTL** (matching the dashboard's background refresh cadence). On a cold or stale cache it runs `archive::sync_and_load` — an incremental archive sync plus load — under the shared mutex, so the first call after the TTL expires can be slower while it catches the archive up. `scrollback` additionally opens its **own read-only, no-mutex SQLite connection** per query (via `search_transcripts`), so transcript search never contends with the sync writer and can run from any thread.
+Every tool call goes through `McpServer::data()`, which keeps an in-memory cache with a **15-minute TTL** (matching the dashboard's background refresh cadence). On a cold or stale cache it runs `archive::sync_and_load_since` — an incremental archive sync, then a read that builds only new or changed rows and patches them into the cache — under the shared mutex, so the first call after the TTL expires can be slower while it catches the archive up. `scrollback` additionally opens its **own read-only, no-mutex SQLite connection** per query (via `search_transcripts`), so transcript search never contends with the sync writer and can run from any thread.
 
 ```mermaid
 sequenceDiagram
@@ -302,9 +302,9 @@ sequenceDiagram
     alt cache fresh (< 15 min)
         D-->>T: cached Ingested + formatter
     else cold or stale
-        D->>AR: archive::sync_and_load
-        AR-->>D: Ingested
-        D->>D: store with loaded_at = now
+        D->>AR: archive::sync_and_load_since(held rows)
+        AR-->>D: ArchiveUpdate
+        D->>D: apply, set loaded_at = now
         D-->>T: fresh Ingested + formatter
     end
 ```
