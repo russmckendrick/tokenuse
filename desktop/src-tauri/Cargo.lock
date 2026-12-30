@@ -7200,7 +7200,7 @@ dependencies = [
 
 [[package]]
 name = "tokenuse"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7225,7 +7225,7 @@ dependencies = [
 
 [[package]]
 name = "tokenuse-desktop"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "color-eyre",
  "objc2",
