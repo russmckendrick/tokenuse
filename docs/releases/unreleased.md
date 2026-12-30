@@ -12,7 +12,7 @@ No additions recorded yet.
 
 ## Fixed
 
-No fixes recorded yet.
+- `zbus` is updated to 5.19.2 and `zvariant` to 5.15.2 to clear [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) and [RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741). On Linux, a faulty message from another program could use up memory or cut Token Use off from system services such as the keychain.
 
 ## Removed
 
