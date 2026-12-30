@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
 
 use chrono::{DateTime, Datelike, Local, NaiveDate, Utc};
@@ -12,7 +13,7 @@ use crossterm::event::{
 };
 use ratatui::layout::{Constraint, Direction, Layout, Margin, Rect};
 
-use crate::archive;
+use crate::archive::{self, ArchiveUpdate};
 use crate::config::{ConfigPaths, UserConfig};
 use crate::copy::{self, copy, CopyDeck};
 use crate::currency::{CurrencyFormatter, CurrencyTable};
@@ -1047,17 +1048,21 @@ fn usage_baseline(source: &DataSource) -> Option<UsageTotals> {
 
 /// Channel pair used to talk to the long-lived refresher thread. The thread
 /// sleeps for `archive::SYNC_INTERVAL`, then syncs the local archive and sends
-/// the resulting in-memory view. `signal_tx` lets the UI request an out-of-cycle
-/// refresh (e.g. the 'r' key); `result_rx` receives finished snapshots tagged
-/// with whether they came from a manual or timer-driven trigger.
+/// the rows that differ from the ones on screen. `signal_tx` lets the UI request
+/// an out-of-cycle refresh (e.g. the 'r' key); `result_rx` receives finished
+/// updates tagged with whether they came from a manual or timer-driven trigger.
 pub struct Refresher {
-    signal_tx: Sender<()>,
+    signal_tx: Sender<RefreshKind>,
     result_rx: Receiver<RefreshOutcome>,
 }
 
 #[derive(Clone)]
 pub enum RefreshSource {
-    Archive(Box<ConfigPaths>),
+    Archive {
+        paths: Box<ConfigPaths>,
+        /// The archive rows on screen, kept current by the app.
+        held: archive::HeldRows,
+    },
     RawIngest,
 }
 
@@ -1070,7 +1075,7 @@ enum RefreshKind {
 struct RefreshOutcome {
     kind: RefreshKind,
     /// Sync stats ride along for the status line; raw ingest has none.
-    result: Result<(Ingested, Option<archive::SyncStats>)>,
+    result: Result<(ArchiveUpdate, Option<archive::SyncStats>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1079,14 +1084,14 @@ pub enum ClearDataModal {
     Running,
 }
 
-type ClearDataResult = std::result::Result<(Ingested, archive::SyncStats), String>;
+type ClearDataResult = std::result::Result<(ArchiveUpdate, archive::SyncStats), String>;
 
 struct ClearDataJob {
     result_rx: Receiver<ClearDataResult>,
 }
 
 #[cfg(feature = "quota-sync")]
-type SubscriptionSyncResult = std::result::Result<(usize, Ingested), String>;
+type SubscriptionSyncResult = std::result::Result<(usize, ArchiveUpdate), String>;
 
 #[cfg(feature = "quota-sync")]
 struct SubscriptionSyncJob {
@@ -1183,26 +1188,27 @@ impl Refresher {
     /// can render immediately and sync in the background; cold starts pass the
     /// regular interval because they just ran a synchronous sync.
     pub fn spawn(initial_delay: Duration, source: RefreshSource) -> Self {
-        let (signal_tx, signal_rx) = mpsc::channel::<()>();
+        let (signal_tx, signal_rx) = mpsc::channel::<RefreshKind>();
         let (result_tx, result_rx) = mpsc::channel::<RefreshOutcome>();
 
         std::thread::spawn(move || {
             let mut next_delay = initial_delay;
             loop {
                 let kind = match signal_rx.recv_timeout(next_delay) {
-                    Ok(()) => RefreshKind::Manual,
+                    Ok(kind) => kind,
                     Err(mpsc::RecvTimeoutError::Timeout) => RefreshKind::Auto,
                     Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 };
                 let result = match &source {
-                    RefreshSource::Archive(paths) => {
+                    RefreshSource::Archive { paths, held } => {
                         #[cfg(feature = "quota-sync")]
                         crate::quota_sync::auto_refresh(paths.as_ref());
-                        crate::archive::sync_and_load_with_stats(paths.as_ref())
-                            .map(|(ingested, stats)| (ingested, Some(stats)))
+                        let base = lock_held(held).clone();
+                        crate::archive::sync_and_load_since(paths.as_ref(), base)
+                            .map(|(update, stats)| (update, Some(stats)))
                     }
                     RefreshSource::RawIngest => {
-                        crate::ingest::load().map(|ingested| (ingested, None))
+                        crate::ingest::load().map(|ingested| (ingested.into(), None))
                     }
                 };
                 if result_tx.send(RefreshOutcome { kind, result }).is_err() {
@@ -1217,6 +1223,10 @@ impl Refresher {
             result_rx,
         }
     }
+}
+
+fn lock_held(held: &archive::HeldRows) -> MutexGuard<'_, Option<Arc<archive::ArchiveRows>>> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Memoized results of the pure aggregation queries, keyed by their full
@@ -1324,6 +1334,8 @@ pub struct App {
     last_coach_alert: Option<DateTime<Utc>>,
     // Holds the live archive only while the user is viewing sample data.
     live_source: Option<Ingested>,
+    /// The archive rows the live data mirrors. Changes only alongside it.
+    held_rows: archive::HeldRows,
     sample_forced: bool,
     data_generation: u64,
     query_cache: RefCell<QueryCache>,
@@ -1378,6 +1390,7 @@ impl Default for App {
             coach_alert: None,
             last_coach_alert: None,
             live_source: None,
+            held_rows: archive::HeldRows::default(),
             sample_forced: false,
             data_generation: 0,
             query_cache: RefCell::new(QueryCache::default()),
@@ -1406,6 +1419,10 @@ impl App {
         initial_refresh_delay: Duration,
         refresh_source: RefreshSource,
     ) -> Self {
+        let held_rows = match &refresh_source {
+            RefreshSource::Archive { held, .. } => held.clone(),
+            RefreshSource::RawIngest => archive::HeldRows::default(),
+        };
         let refresher = Some(Refresher::spawn(initial_refresh_delay, refresh_source));
         let export_dir = crate::reports::default_report_dir(&paths);
         Self {
@@ -1417,6 +1434,7 @@ impl App {
             paths,
             currency_table,
             refresher,
+            held_rows,
             ..Self::default()
         }
     }
@@ -1881,9 +1899,54 @@ impl App {
         let Some(refresher) = self.refresher.as_ref() else {
             return;
         };
-        if refresher.signal_tx.send(()).is_ok() {
+        if refresher.signal_tx.send(RefreshKind::Manual).is_ok() {
             self.set_status(copy().status.reloading.clone(), StatusTone::Busy);
         }
+    }
+
+    /// The live data, whether or not sample data is on screen.
+    fn live_data(&self) -> Option<&Ingested> {
+        match &self.source {
+            DataSource::Live(data) => Some(data),
+            DataSource::Sample => self.live_source.as_ref(),
+        }
+    }
+
+    /// Apply an archive update to the live data and keep `held_rows` in step.
+    /// Returns false, with the data unchanged, when the update no longer fits
+    /// and a full load is needed.
+    fn apply_update(&mut self, update: ArchiveUpdate) -> bool {
+        let mut live = match std::mem::replace(&mut self.source, DataSource::Sample) {
+            DataSource::Live(data) => Some(data),
+            DataSource::Sample => self.live_source.take(),
+        };
+        let applied = update.apply(&mut live, &mut lock_held(&self.held_rows));
+        match live {
+            Some(data) if self.sample_forced => self.live_source = Some(data),
+            Some(data) => self.source = DataSource::Live(data),
+            None => {}
+        }
+        applied
+    }
+
+    /// Forget the live data, so the next refresh loads everything.
+    fn drop_live_data(&mut self) {
+        self.source = DataSource::Sample;
+        self.live_source = None;
+        *lock_held(&self.held_rows) = None;
+    }
+
+    /// Another sync replaced the rows an update was read against. Ask again
+    /// rather than leave its rows out until the next timer.
+    fn rerun_refresh(&self, kind: RefreshKind) {
+        if let Some(refresher) = self.refresher.as_ref() {
+            let _ = refresher.signal_tx.send(kind);
+        }
+    }
+
+    fn sync_archive(&self) -> Result<ArchiveUpdate> {
+        let base = lock_held(&self.held_rows).clone();
+        archive::sync_and_load_since(&self.paths, base).map(|(update, _)| update)
     }
 
     pub fn take_background_alerts(&mut self) -> Vec<BackgroundUsageAlert> {
@@ -1945,17 +2008,19 @@ impl App {
 
         let manual = matches!(outcome.kind, RefreshKind::Manual);
         match outcome.result {
-            Ok((ingested, stats)) if !ingested.is_empty() => {
-                let n = ingested.calls.len();
-                self.update_coach_alert(outcome.kind, &ingested);
-                self.update_background_alerts(outcome.kind, &ingested);
-                self.bump_data_generation();
-                if self.sample_forced {
-                    self.live_source = Some(ingested);
-                } else {
-                    self.source = DataSource::Live(ingested);
-                    self.live_source = None;
+            Ok((update, stats)) if !update.is_empty() => {
+                let n = update.call_count();
+                let now = Utc::now();
+                let prior_signals = self.coach_signals_before(outcome.kind, now);
+                if !self.apply_update(update) {
+                    self.rerun_refresh(outcome.kind);
+                    return;
                 }
+                if let Some(prior) = prior_signals {
+                    self.update_coach_alert(&prior, now);
+                }
+                self.update_background_alerts(outcome.kind);
+                self.bump_data_generation();
                 let template = if manual {
                     &copy().status.reloaded_calls
                 } else {
@@ -2028,52 +2093,55 @@ impl App {
         self.coach_alert.take()
     }
 
-    fn update_coach_alert(&mut self, kind: RefreshKind, next: &Ingested) {
+    /// Coach signals already showing before a refresh is applied, or `None`
+    /// when this refresh cannot raise an alert.
+    fn coach_signals_before(
+        &self,
+        kind: RefreshKind,
+        now: DateTime<Utc>,
+    ) -> Option<Vec<&'static str>> {
         if !self.settings.desktop.coach_alerts || matches!(kind, RefreshKind::Manual) {
-            return;
+            return None;
         }
-        let now = Utc::now();
         if self
             .last_coach_alert
             .is_some_and(|t| now - t < chrono::Duration::hours(1))
         {
-            return;
+            return None;
         }
-        let prior = match &self.source {
-            DataSource::Live(data) => data,
-            DataSource::Sample => {
-                let Some(data) = self.live_source.as_ref() else {
-                    return;
-                };
-                data
-            }
-        };
-        // Evaluate both archives at the same instant. A signal ageing out of
-        // the denominator or a manual refresh alone cannot trigger a banner.
-        let assess = |data: &Ingested| {
+        self.live_data()?;
+        Some(self.coach_signals(now).iter().map(|s| s.id).collect())
+    }
+
+    fn coach_signals(&self, now: DateTime<Utc>) -> Vec<crate::coach::recent::Signal> {
+        self.live_data().map_or_else(Vec::new, |data| {
             crate::coach::recent::assess(
                 data.calls.iter(),
                 now,
                 &self.settings.coach_ignored_prompts,
             )
-        };
-        let current = assess(next);
-        if current.signals.is_empty() {
-            return;
-        }
-        let before = assess(prior);
-        if let Some(signal) = current
             .signals
+        })
+    }
+
+    /// Raise the first signal the refresh introduced. Both sides are evaluated
+    /// at the same instant, so a signal ageing out of the denominator or a
+    /// manual refresh alone cannot trigger a banner.
+    fn update_coach_alert(&mut self, prior: &[&'static str], now: DateTime<Utc>) {
+        if let Some(signal) = self
+            .coach_signals(now)
             .into_iter()
-            .find(|s| !before.signals.iter().any(|old| old.id == s.id))
+            .find(|s| !prior.contains(&s.id))
         {
             self.last_coach_alert = Some(now);
             self.coach_alert = Some(signal);
         }
     }
 
-    fn update_background_alerts(&mut self, kind: RefreshKind, ingested: &Ingested) {
-        let totals = UsageTotals::from_ingested(ingested);
+    fn update_background_alerts(&mut self, kind: RefreshKind) {
+        let Some(totals) = self.live_data().map(UsageTotals::from_ingested) else {
+            return;
+        };
         if matches!(kind, RefreshKind::Manual) || !self.settings.background_alerts.enabled {
             self.background_alert_baseline = Some(totals);
             return;
@@ -3288,6 +3356,7 @@ impl App {
         };
 
         let paths = self.paths.clone();
+        let base = lock_held(&self.held_rows).clone();
         let (result_tx, result_rx) = mpsc::channel::<SubscriptionSyncResult>();
         std::thread::spawn(move || {
             let result = match kind {
@@ -3305,7 +3374,7 @@ impl App {
                 }
             }
             .and_then(|snapshots| {
-                crate::archive::sync_and_load(&paths).map(|ingested| (snapshots, ingested))
+                archive::sync_and_load_since(&paths, base).map(|(update, _)| (snapshots, update))
             })
             .map_err(|e| e.to_string());
             let _ = result_tx.send(result);
@@ -3347,9 +3416,9 @@ impl App {
         }
 
         match result {
-            Ok((snapshots, ingested)) => {
-                let limits = ingested.limits.len();
-                self.apply_synced_archive(ingested);
+            Ok((snapshots, update)) => {
+                let limits = update.limit_count();
+                self.apply_synced_archive(update);
                 let template_str = match kind {
                     CookieModalKind::Claude => copy().status.claude_subscription_synced.clone(),
                     CookieModalKind::Codex => copy().status.codex_subscription_synced.clone(),
@@ -4171,10 +4240,10 @@ impl App {
             return;
         }
 
-        match crate::archive::sync_and_load(&self.paths) {
-            Ok(ingested) => {
-                let limits = ingested.limits.len();
-                self.apply_synced_archive(ingested);
+        match self.sync_archive() {
+            Ok(update) => {
+                let limits = update.limit_count();
+                self.apply_synced_archive(update);
                 self.set_status(
                     copy::template(
                         &copy().status.claude_limits_synced,
@@ -4196,12 +4265,11 @@ impl App {
     #[cfg(feature = "quota-sync")]
     pub fn sync_copilot_limits(&mut self) {
         match crate::tools::copilot::limits::refresh_sidecar(&self.paths.copilot_limits_file)
-            .and_then(|snapshots| {
-                crate::archive::sync_and_load(&self.paths).map(|ingested| (snapshots, ingested))
-            }) {
-            Ok((snapshots, ingested)) => {
-                let limits = ingested.limits.len();
-                self.apply_synced_archive(ingested);
+            .and_then(|snapshots| self.sync_archive().map(|update| (snapshots, update)))
+        {
+            Ok((snapshots, update)) => {
+                let limits = update.limit_count();
+                self.apply_synced_archive(update);
                 self.set_status(
                     copy::template(
                         &copy().status.copilot_limits_synced,
@@ -4259,12 +4327,11 @@ impl App {
             &self.paths.claude_subscription_limits_file,
             &session_key,
         )
-        .and_then(|snapshots| {
-            crate::archive::sync_and_load(&self.paths).map(|ingested| (snapshots, ingested))
-        }) {
-            Ok((snapshots, ingested)) => {
-                let limits = ingested.limits.len();
-                self.apply_synced_archive(ingested);
+        .and_then(|snapshots| self.sync_archive().map(|update| (snapshots, update)))
+        {
+            Ok((snapshots, update)) => {
+                let limits = update.limit_count();
+                self.apply_synced_archive(update);
                 self.set_status(
                     copy::template(
                         &copy().status.claude_subscription_synced,
@@ -4321,12 +4388,11 @@ impl App {
             &self.paths.codex_subscription_limits_file,
             &session_token,
         )
-        .and_then(|snapshots| {
-            crate::archive::sync_and_load(&self.paths).map(|ingested| (snapshots, ingested))
-        }) {
-            Ok((snapshots, ingested)) => {
-                let limits = ingested.limits.len();
-                self.apply_synced_archive(ingested);
+        .and_then(|snapshots| self.sync_archive().map(|update| (snapshots, update)))
+        {
+            Ok((snapshots, update)) => {
+                let limits = update.limit_count();
+                self.apply_synced_archive(update);
                 self.set_status(
                     copy::template(
                         &copy().status.codex_subscription_synced,
@@ -4389,10 +4455,10 @@ impl App {
 
     fn apply_clear_data_result(&mut self, result: ClearDataResult) {
         match result {
-            Ok((ingested, _stats)) => {
+            Ok((update, _stats)) => {
                 self.bump_data_generation();
-                let calls = ingested.calls.len();
-                let limits = ingested.limits.len();
+                let calls = update.call_count();
+                let limits = update.limit_count();
                 self.project_filter = ProjectFilter::All;
                 self.model_filter = ModelFilter::All;
                 self.session_view = None;
@@ -4405,18 +4471,17 @@ impl App {
                 self.last_coach_alert = None;
                 self.sample_forced = false;
 
-                if ingested.is_empty() {
-                    self.source = DataSource::Sample;
-                    self.live_source = None;
+                self.drop_live_data();
+                if update.is_empty() {
                     self.background_alert_baseline = None;
                     self.set_status(
                         copy().status.data_cleared_no_sessions_sample_data.clone(),
                         StatusTone::Warning,
                     );
                 } else {
-                    self.background_alert_baseline = Some(UsageTotals::from_ingested(&ingested));
-                    self.source = DataSource::Live(ingested);
-                    self.live_source = None;
+                    // A reset always reads the whole archive, so this fits.
+                    self.apply_update(update);
+                    self.background_alert_baseline = usage_baseline(&self.source);
                     self.set_status(
                         copy::template(
                             &copy().status.data_cleared_counts,
@@ -4428,7 +4493,10 @@ impl App {
 
                 self.refresher = Some(Refresher::spawn(
                     archive::SYNC_INTERVAL,
-                    RefreshSource::Archive(Box::new(self.paths.clone())),
+                    RefreshSource::Archive {
+                        paths: Box::new(self.paths.clone()),
+                        held: self.held_rows.clone(),
+                    },
                 ));
             }
             Err(e) => {
@@ -4438,27 +4506,27 @@ impl App {
                 );
                 self.refresher = Some(Refresher::spawn(
                     archive::SYNC_INTERVAL,
-                    RefreshSource::Archive(Box::new(self.paths.clone())),
+                    RefreshSource::Archive {
+                        paths: Box::new(self.paths.clone()),
+                        held: self.held_rows.clone(),
+                    },
                 ));
             }
         }
         self.refresh_session_view();
     }
 
-    fn apply_synced_archive(&mut self, ingested: Ingested) {
+    fn apply_synced_archive(&mut self, update: ArchiveUpdate) {
         self.bump_data_generation();
-        self.background_alert_baseline =
-            (!ingested.is_empty()).then(|| UsageTotals::from_ingested(&ingested));
-        if ingested.is_empty() {
+        if update.is_empty() {
+            self.background_alert_baseline = None;
             if !self.sample_forced {
-                self.source = DataSource::Sample;
-                self.live_source = None;
+                self.drop_live_data();
             }
-        } else if self.sample_forced {
-            self.live_source = Some(ingested);
+        } else if self.apply_update(update) {
+            self.background_alert_baseline = self.live_data().map(UsageTotals::from_ingested);
         } else {
-            self.source = DataSource::Live(ingested);
-            self.live_source = None;
+            self.rerun_refresh(RefreshKind::Auto);
         }
         self.refresh_session_view();
     }
@@ -4773,12 +4841,12 @@ mod tests {
     }
 
     fn set_completed_refresh(app: &mut App, kind: RefreshKind, ingested: Ingested) {
-        let (signal_tx, _signal_rx) = mpsc::channel::<()>();
+        let (signal_tx, _signal_rx) = mpsc::channel::<RefreshKind>();
         let (result_tx, result_rx) = mpsc::channel::<RefreshOutcome>();
         result_tx
             .send(RefreshOutcome {
                 kind,
-                result: Ok((ingested, None)),
+                result: Ok((ingested.into(), None)),
             })
             .unwrap();
         app.refresher = Some(Refresher {
@@ -4993,12 +5061,12 @@ mod tests {
     fn refresh_updates_cached_live_data_while_sample_is_forced() {
         let mut app = App::with_source(DataSource::Live(ingested_with_calls(1)), None);
         app.handle_key(shift_key(KeyCode::Char('D')));
-        let (signal_tx, _signal_rx) = mpsc::channel::<()>();
+        let (signal_tx, _signal_rx) = mpsc::channel::<RefreshKind>();
         let (result_tx, result_rx) = mpsc::channel::<RefreshOutcome>();
         result_tx
             .send(RefreshOutcome {
                 kind: RefreshKind::Manual,
-                result: Ok((ingested_with_calls(2), None)),
+                result: Ok((ingested_with_calls(2).into(), None)),
             })
             .unwrap();
         app.refresher = Some(Refresher {
@@ -5630,7 +5698,7 @@ mod tests {
         // and deterministic. We hand-build a Refresher whose result_rx is
         // already loaded.
         let mut app = App::default();
-        let (signal_tx, _signal_rx) = mpsc::channel::<()>();
+        let (signal_tx, _signal_rx) = mpsc::channel::<RefreshKind>();
         let (result_tx, result_rx) = mpsc::channel::<RefreshOutcome>();
         let ingested = crate::ingest::Ingested {
             calls: Vec::new(),
@@ -5639,7 +5707,7 @@ mod tests {
         result_tx
             .send(RefreshOutcome {
                 kind: RefreshKind::Manual,
-                result: Ok((ingested, None)),
+                result: Ok((ingested.into(), None)),
             })
             .unwrap();
         app.refresher = Some(Refresher {
@@ -5655,12 +5723,126 @@ mod tests {
         );
     }
 
+    /// An app showing `calls` archived calls, plus the archive behind it.
+    fn app_with_archive(name: &str, calls: usize) -> (App, archive::Archive) {
+        let paths = ConfigPaths::new(tempdir(name));
+        let mut archive = archive::Archive::open(&paths).unwrap();
+        archive
+            .insert_ingested(&ingested_with_calls(calls))
+            .unwrap();
+        let mut app = App {
+            paths,
+            ..App::default()
+        };
+        assert!(app.apply_update(archive.load_since(None).unwrap()));
+        (app, archive)
+    }
+
+    /// Queue updates as if the refresher had just produced them, and return
+    /// the end of the channel that sees what the app asks for next.
+    fn queue_updates(app: &mut App, updates: Vec<ArchiveUpdate>) -> Receiver<RefreshKind> {
+        let (signal_tx, signal_rx) = mpsc::channel::<RefreshKind>();
+        let (result_tx, result_rx) = mpsc::channel::<RefreshOutcome>();
+        for update in updates {
+            let outcome = RefreshOutcome {
+                kind: RefreshKind::Auto,
+                result: Ok((update, None)),
+            };
+            assert!(result_tx.send(outcome).is_ok());
+        }
+        app.refresher = Some(Refresher {
+            signal_tx,
+            result_rx,
+        });
+        std::mem::forget(result_tx);
+        signal_rx
+    }
+
+    fn live_calls(app: &App) -> usize {
+        app.live_data().map_or(0, |data| data.calls.len())
+    }
+
+    #[test]
+    fn refresh_applies_only_the_latest_change_to_live_and_hidden_data() {
+        let (mut app, mut archive) = app_with_archive("refresh-changes", 2);
+        let held = lock_held(&app.held_rows).clone();
+        archive.insert_ingested(&ingested_with_calls(3)).unwrap();
+        let first = archive.load_since(held.clone()).unwrap();
+        archive.insert_ingested(&ingested_with_calls(5)).unwrap();
+        let second = archive.load_since(held).unwrap();
+
+        let asked = queue_updates(&mut app, vec![first, second]);
+        app.poll_reload();
+        assert_eq!(live_calls(&app), 5);
+        assert!(asked.try_recv().is_err());
+
+        // Sample data stays on screen while the hidden live data moves on.
+        app.toggle_data_source();
+        archive.insert_ingested(&ingested_with_calls(6)).unwrap();
+        let held = lock_held(&app.held_rows).clone();
+        let third = archive.load_since(held).unwrap();
+        let _asked = queue_updates(&mut app, vec![third]);
+        app.poll_reload();
+        assert!(matches!(app.source, DataSource::Sample));
+        assert_eq!(live_calls(&app), 6);
+        app.toggle_data_source();
+        assert!(matches!(&app.source, DataSource::Live(data) if data.calls.len() == 6));
+    }
+
+    #[test]
+    fn a_refresh_overtaken_by_another_sync_is_asked_for_again() {
+        let (mut app, mut archive) = app_with_archive("refresh-overtaken", 2);
+        let held = lock_held(&app.held_rows).clone();
+        archive.insert_ingested(&ingested_with_calls(3)).unwrap();
+        let refresh = archive.load_since(held.clone()).unwrap();
+        let config_sync = archive.load_since(held).unwrap();
+        app.apply_synced_archive(config_sync);
+
+        let asked = queue_updates(&mut app, vec![refresh]);
+        app.poll_reload();
+        assert_eq!(live_calls(&app), 3);
+        assert!(matches!(asked.try_recv(), Ok(RefreshKind::Auto)));
+
+        // The repeat loads everything, so it always fits.
+        let held = lock_held(&app.held_rows).clone();
+        assert!(held.is_none());
+        let asked = queue_updates(&mut app, vec![archive.load_since(held).unwrap()]);
+        app.poll_reload();
+        assert_eq!(live_calls(&app), 3);
+        assert!(asked.try_recv().is_err());
+        assert!(lock_held(&app.held_rows).is_some());
+    }
+
+    #[test]
+    fn cleared_data_is_replaced_and_later_refreshes_still_fit() {
+        let (mut app, mut archive) = app_with_archive("refresh-cleared", 4);
+        archive.reset_database().unwrap();
+        archive.insert_ingested(&ingested_with_calls(2)).unwrap();
+        let update = archive.load_since(None).unwrap();
+        app.apply_clear_data_result(Ok((update, archive::SyncStats::default())));
+        assert_eq!(live_calls(&app), 2);
+
+        archive.insert_ingested(&ingested_with_calls(3)).unwrap();
+        let held = lock_held(&app.held_rows).clone();
+        assert!(held.is_some());
+        let asked = queue_updates(&mut app, vec![archive.load_since(held).unwrap()]);
+        app.poll_reload();
+        assert_eq!(live_calls(&app), 3);
+        assert!(asked.try_recv().is_err());
+
+        archive.reset_database().unwrap();
+        let empty = archive.load_since(None).unwrap();
+        app.apply_clear_data_result(Ok((empty, archive::SyncStats::default())));
+        assert!(app.live_data().is_none());
+        assert!(lock_held(&app.held_rows).is_none());
+    }
+
     #[test]
     fn poll_reload_keeps_only_the_latest_result() {
         // When several refreshes have completed between polls, only the last
         // one's status message and data should win.
         let mut app = App::default();
-        let (signal_tx, _signal_rx) = mpsc::channel::<()>();
+        let (signal_tx, _signal_rx) = mpsc::channel::<RefreshKind>();
         let (result_tx, result_rx) = mpsc::channel::<RefreshOutcome>();
         for _ in 0..3 {
             result_tx
@@ -5670,7 +5852,8 @@ mod tests {
                         crate::ingest::Ingested {
                             calls: Vec::new(),
                             limits: Vec::new(),
-                        },
+                        }
+                        .into(),
                         None,
                     )),
                 })
@@ -5717,20 +5900,22 @@ mod tests {
             call.timestamp_quality = crate::tools::TimestampQuality::Exact;
             call.is_canceled = true;
         }
-        app.source = DataSource::Live(ingested_with_calls(1));
-        app.update_coach_alert(RefreshKind::Auto, &data);
-        assert!(app.take_coach_alert().is_none());
+        let refresh = |app: &mut App, kind, prior: &crate::ingest::Ingested| {
+            app.source = DataSource::Live(prior.clone());
+            set_completed_refresh(app, kind, data.clone());
+            app.poll_reload();
+            app.take_coach_alert()
+        };
+        let quiet = ingested_with_calls(1);
+
+        assert!(refresh(&mut app, RefreshKind::Auto, &quiet).is_none());
         app.settings.desktop.coach_alerts = true;
-        app.update_coach_alert(RefreshKind::Manual, &data);
-        assert!(app.take_coach_alert().is_none());
-        app.update_coach_alert(RefreshKind::Auto, &data);
-        assert_eq!(app.take_coach_alert().unwrap().id, "high-cancellation");
-        app.update_coach_alert(RefreshKind::Auto, &data);
-        assert!(app.take_coach_alert().is_none());
+        assert!(refresh(&mut app, RefreshKind::Manual, &quiet).is_none());
+        let alert = refresh(&mut app, RefreshKind::Auto, &quiet).unwrap();
+        assert_eq!(alert.id, "high-cancellation");
+        assert!(refresh(&mut app, RefreshKind::Auto, &quiet).is_none());
         app.last_coach_alert = None;
-        app.source = DataSource::Live(data.clone());
-        app.update_coach_alert(RefreshKind::Auto, &data);
-        assert!(app.take_coach_alert().is_none());
+        assert!(refresh(&mut app, RefreshKind::Auto, &data).is_none());
     }
 
     #[test]

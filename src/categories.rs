@@ -179,7 +179,7 @@ pub fn classify(call: &ParsedCall) -> TaskCategory {
 
 impl<'a> Classifier<'a> {
     pub(crate) fn classify(&mut self, call: &'a ParsedCall) -> TaskCategory {
-        let prompt = call.user_message.as_str();
+        let prompt = &*call.user_message;
         if call.tools.is_empty() && call.bash_commands.is_empty() {
             return *self
                 .conversation
@@ -364,7 +364,7 @@ mod tests {
         ParsedCall {
             tools: tools.iter().map(|t| t.to_string()).collect(),
             bash_commands: bash.iter().map(|b| b.to_string()).collect(),
-            user_message: message.to_string(),
+            user_message: message.into(),
             ..ParsedCall::default()
         }
     }

@@ -496,7 +496,7 @@ pub fn parse_session(
                     bash_commands: mem::take(&mut pending_bash),
                     timestamp,
                     dedup_key,
-                    user_message: last_user_text.clone(),
+                    user_message: last_user_text.as_str().into(),
                     session_id: session_id.clone(),
                     project: project.clone(),
                     prompt_chars: last_user_chars,

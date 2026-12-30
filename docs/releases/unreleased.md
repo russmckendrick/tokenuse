@@ -8,7 +8,7 @@ No additions recorded yet.
 
 ## Changed
 
-No changes recorded yet.
+- Token Use needs less memory for long histories on desktop, in the terminal and in the MCP server. Background refreshes now load only new or changed calls instead of a second copy of your whole history, and they finish sooner. Your totals, sessions and reports stay the same.
 
 ## Fixed
 

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{borrow::Borrow, fmt, ops::Deref, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -199,6 +199,61 @@ impl AdapterParse {
     }
 }
 
+/// Text that repeats across many calls. One prompt covers every call in its
+/// turn, so an archive load keeps a single copy and each call points at it.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SharedText(Arc<str>);
+
+impl Default for SharedText {
+    fn default() -> Self {
+        Self::from("")
+    }
+}
+
+impl Deref for SharedText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Borrow<str> for SharedText {
+    fn borrow(&self) -> &str {
+        self
+    }
+}
+
+impl From<&str> for SharedText {
+    fn from(text: &str) -> Self {
+        Self(text.into())
+    }
+}
+
+impl From<String> for SharedText {
+    fn from(text: String) -> Self {
+        Self(text.into())
+    }
+}
+
+impl PartialEq<&str> for SharedText {
+    fn eq(&self, other: &&str) -> bool {
+        &**self == *other
+    }
+}
+
+impl fmt::Debug for SharedText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl fmt::Display for SharedText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&**self, f)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ParsedCall {
     pub tool: &'static str,
@@ -220,7 +275,7 @@ pub struct ParsedCall {
     pub timestamp: Option<DateTime<Utc>>,
     pub speed: Speed,
     pub dedup_key: String,
-    pub user_message: String,
+    pub user_message: SharedText,
     pub session_id: String,
     pub project: String,
     /// `false` also when the source has no cancellation signal; the coach's

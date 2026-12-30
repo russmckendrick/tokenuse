@@ -432,7 +432,7 @@ mod tests {
             cost_usd: 0.5,
             timestamp: Some(Utc.with_ymd_and_hms(2026, 7, 17, 12, 0, 0).unwrap()),
             dedup_key: key.into(),
-            user_message: crate::tools::jsonl::truncate_chars(user, 500),
+            user_message: crate::tools::jsonl::truncate_chars(user, 500).into(),
             session_id: session.into(),
             project: "/tmp/project-a".into(),
             transcript_user: Some(user.into()),

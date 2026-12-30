@@ -17,6 +17,7 @@ pub mod http;
 
 use std::fs;
 use std::io::{self, BufRead, Write};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use color_eyre::Result;
@@ -73,6 +74,7 @@ pub fn run(real_names: bool) -> Result<()> {
 struct CachedData {
     loaded_at: Instant,
     ingested: Ingested,
+    rows: Option<Arc<archive::ArchiveRows>>,
     formatter: CurrencyFormatter,
 }
 
@@ -230,8 +232,9 @@ impl McpServer {
                 CurrencyTable::embedded().expect("embedded currency rates must be valid JSON")
             });
             let formatter = currency_table.formatter(&config.currency);
-            let ingested = match archive::sync_and_load(&paths) {
-                Ok(ingested) => ingested,
+            let held = self.cache.as_ref().and_then(|cache| cache.rows.clone());
+            let update = match archive::sync_and_load_since(&paths, held) {
+                Ok((update, _)) => update,
                 Err(error) => {
                     // stderr is the MCP logging channel; stdout is protocol-only.
                     eprintln!(
@@ -241,12 +244,21 @@ impl McpServer {
                             &[("error", error.to_string())]
                         )
                     );
-                    ingest::load()?
+                    ingest::load()?.into()
                 }
             };
-            self.cache = Some(CachedData {
+            let (mut live, mut rows) = match self.cache.take() {
+                Some(cache) => (Some(cache.ingested), cache.rows),
+                None => (None, None),
+            };
+            // Only this method touches the cache, so the update always fits.
+            // If it ever did not, `apply` clears `rows` and the next refresh
+            // loads everything.
+            let _ = update.apply(&mut live, &mut rows);
+            self.cache = live.map(|ingested| CachedData {
                 loaded_at: Instant::now(),
                 ingested,
+                rows,
                 formatter,
             });
         }

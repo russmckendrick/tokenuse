@@ -21,7 +21,7 @@ pub mod types;
 
 pub use types::{
     AdapterParse, CodeBlock, InteractionMode, LimitCredits, LimitSnapshot, LimitWindow, ParsedCall,
-    SessionSource, SessionSourceKind, Speed, TimestampQuality, TokenQuality,
+    SessionSource, SessionSourceKind, SharedText, Speed, TimestampQuality, TokenQuality,
 };
 
 /// A candidate data location `tokenuse doctor` reports on. The label is a
