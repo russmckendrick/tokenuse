@@ -140,7 +140,8 @@ pub fn write_to_dir(
 
 fn filter_slug(period: Period, tool: Tool, project_filter: &ProjectFilter) -> String {
     let period = match period {
-        Period::Today => "24h",
+        Period::Today => "today",
+        Period::Last24Hours => "24h",
         Period::Week => "week",
         Period::ThirtyDays => "30d",
         Period::Month => "month",

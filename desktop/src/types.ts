@@ -1,4 +1,4 @@
-export type PeriodId = 'today' | 'week' | 'thirty-days' | 'month' | 'all-time';
+export type PeriodId = 'today' | 'last-24-hours' | 'week' | 'thirty-days' | 'month' | 'all-time';
 export type ToolId = 'all' | 'claude-code' | 'cursor' | 'codex' | 'copilot' | 'gemini' | 'muse-code';
 export type SortId = 'spend' | 'date' | 'tokens';
 export type GraphMetricId = 'calls' | 'spend' | 'tokens';
@@ -477,6 +477,8 @@ export type PlanValueMetric = {
 };
 
 export type LimitsData = {
+  /** A clock label for each hour of Today, shared by every section's series. */
+  hours: string[];
   sections: ToolLimitSection[];
 };
 

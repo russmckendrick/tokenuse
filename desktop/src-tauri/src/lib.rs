@@ -519,7 +519,7 @@ fn tray_icon() -> tauri::Result<tauri::image::Image<'static>> {
 fn menu_usage(snapshot: &snapshot::TraySnapshot) -> [String; 2] {
     let s = &snapshot.dashboard.summary;
     let c = snapshot.copy;
-    let mut period = c.tray.hours_24.clone();
+    let mut period = c.periods.today.clone();
     if snapshot.sample {
         period.push_str(&format!(" · {}", c.status.sample_data));
     }
@@ -708,7 +708,9 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{parse_report_format, parse_tool, report_format_id, tool_id};
+    use crate::ids::{
+        parse_period, parse_report_format, parse_tool, period_id, report_format_id, tool_id,
+    };
     use crate::snapshot::{snapshot, tray_snapshot};
     use tokenuse::{
         app::{Period, ProjectFilter, SortMode, Tool},
@@ -741,6 +743,15 @@ mod tests {
     }
 
     #[test]
+    fn period_helpers_roundtrip_every_period() {
+        for period in Period::ALL {
+            assert_eq!(parse_period(period_id(period)).unwrap(), period);
+        }
+        assert_eq!(period_id(Period::Today), "today");
+        assert_eq!(period_id(Period::Last24Hours), "last-24-hours");
+    }
+
+    #[test]
     fn tool_helpers_roundtrip_antigravity_and_muse_code() {
         assert!(matches!(parse_tool("gemini").unwrap(), Tool::Gemini));
         assert_eq!(tool_id(Tool::Gemini), "gemini");
@@ -768,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn tray_snapshot_uses_24h_defaults_without_changing_main_state() {
+    fn tray_snapshot_uses_today_without_changing_main_state() {
         let mut app = App::default();
         app.period = Period::AllTime;
         app.tool = Tool::ClaudeCode;
@@ -792,6 +803,7 @@ mod tests {
         let snapshot = tray_snapshot(&app);
 
         let lines = menu_usage(&snapshot);
+        assert!(lines[0].contains(&snapshot.copy.periods.today));
         assert!(lines[0].contains(expected.summary.cost));
         assert!(lines[0].contains(&snapshot.copy.status.sample_data));
         assert!(lines[1].contains(expected.summary.cache_hit));

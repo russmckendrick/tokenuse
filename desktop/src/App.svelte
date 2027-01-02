@@ -1103,6 +1103,7 @@
   // (DESIGN.md "Status bar"): filter-bound hints follow pageControls().
   const HINT_CONTROLS: Record<string, keyof PageControls> = {
     period_today: 'period',
+    period_last_24_hours: 'period',
     period_week: 'period',
     period_thirty_days: 'period',
     period_month: 'period',

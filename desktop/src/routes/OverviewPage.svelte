@@ -392,7 +392,7 @@
   .switch {
     position: absolute;
     top: 25px;
-    right: 408px;
+    right: 468px;
   }
   .switch button {
     padding: 4px 8px;
@@ -546,7 +546,7 @@
       gap: 6px;
     }
     .switch {
-      right: 379px;
+      right: 433px;
     }
     .rail {
       gap: 14px;

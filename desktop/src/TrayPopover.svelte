@@ -114,7 +114,7 @@
           {/each}
         </svg>
         <strong>{copy.brand.name}</strong>
-        <span>{d.rolling_hours}{data.sample ? ' · '+copy.status.sample_data : ''}</span>
+        <span>{copy.periods.today}{data.sample ? ' · '+copy.status.sample_data : ''}</span>
       </div>
       <button aria-label={copy.actions.refresh} title={copy.actions.refresh} disabled={busy} onclick={()=>load(true)}>
         <RefreshCw size={15} class={busy ? 'spin' : ''}/>

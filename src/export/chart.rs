@@ -359,6 +359,7 @@ where
 {
     let chips = [
         (Period::Today, Period::Today.label()),
+        (Period::Last24Hours, Period::Last24Hours.label()),
         (Period::Week, Period::Week.label()),
         (Period::ThirtyDays, Period::ThirtyDays.label()),
         (Period::Month, Period::Month.label()),

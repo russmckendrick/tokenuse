@@ -227,7 +227,7 @@ pub(super) fn pulse(
     let date = period.day_bounds(today).0.unwrap_or(today);
     // Include both partial edge hours of the rolling window, even across DST.
     let start = match period {
-        Period::Today => key(now - Duration::hours(24)),
+        Period::Last24Hours => key(now - Duration::hours(24)),
         Period::AllTime => first,
         _ => date
             .and_hms_opt(0, 0, 0)

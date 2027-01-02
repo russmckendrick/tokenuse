@@ -28,7 +28,10 @@ use crate::reports::{ReportFormat, ReportRequest, ReportScope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Period {
+    /// The local calendar day, from midnight until now.
     Today,
+    /// A rolling window that ends now and usually spans two calendar days.
+    Last24Hours,
     Week,
     ThirtyDays,
     Month,
@@ -38,8 +41,9 @@ pub enum Period {
 impl Period {
     const MONTH_DAILY_START_DAY: u32 = 15;
 
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Today,
+        Self::Last24Hours,
         Self::Week,
         Self::ThirtyDays,
         Self::Month,
@@ -50,6 +54,7 @@ impl Period {
         let copy = copy();
         match self {
             Self::Today => copy.periods.today.as_str(),
+            Self::Last24Hours => copy.periods.last_24_hours.as_str(),
             Self::Week => copy.periods.week.as_str(),
             Self::ThirtyDays => copy.periods.thirty_days.as_str(),
             Self::Month => copy.periods.month.as_str(),
@@ -59,7 +64,8 @@ impl Period {
 
     pub fn key(self) -> char {
         match self {
-            Self::Today => '1',
+            Self::Today => '0',
+            Self::Last24Hours => '1',
             Self::Week => '2',
             Self::ThirtyDays => '3',
             Self::Month => '4',
@@ -68,17 +74,18 @@ impl Period {
     }
 
     pub fn uses_hourly_activity_timeline(self, now: DateTime<Local>) -> bool {
-        matches!(self, Self::Today | Self::Week)
+        matches!(self, Self::Today | Self::Last24Hours | Self::Week)
             || (self == Self::Month && now.day() < Self::MONTH_DAILY_START_DAY)
     }
 
     /// Day-granularity bounds of the period, inclusive; a `None` start means
     /// unbounded (All Time). Mirrors the call-level `in_period` filter, so
-    /// `Today` spans yesterday and today (its rolling 24-hour window always
+    /// `Last24Hours` spans yesterday and today (its rolling window always
     /// touches the previous calendar day).
     pub fn day_bounds(self, today: NaiveDate) -> (Option<NaiveDate>, NaiveDate) {
         let start = match self {
-            Self::Today => Some(today - chrono::Duration::days(1)),
+            Self::Today => Some(today),
+            Self::Last24Hours => Some(today - chrono::Duration::days(1)),
             Self::Week => Some(today - chrono::Duration::days(6)),
             Self::ThirtyDays => Some(today - chrono::Duration::days(29)),
             Self::Month => Some(today.with_day(1).unwrap_or(today)),
@@ -1338,6 +1345,8 @@ pub struct App {
     held_rows: archive::HeldRows,
     sample_forced: bool,
     data_generation: u64,
+    /// The local date the cached queries were built on.
+    data_date: NaiveDate,
     query_cache: RefCell<QueryCache>,
     pub status: Option<AppStatus>,
     should_quit: bool,
@@ -1393,6 +1402,7 @@ impl Default for App {
             held_rows: archive::HeldRows::default(),
             sample_forced: false,
             data_generation: 0,
+            data_date: Local::now().date_naive(),
             query_cache: RefCell::new(QueryCache::default()),
             status: None,
             should_quit: false,
@@ -1462,6 +1472,15 @@ impl App {
     /// pricing or currency-table refreshes, clear-data rebuilds.
     fn bump_data_generation(&mut self) {
         self.data_generation = self.data_generation.wrapping_add(1);
+    }
+
+    /// Every period but All Time is anchored to the local date. Without new
+    /// usage the cache would otherwise show yesterday as Today after midnight.
+    fn expire_previous_day(&mut self, today: NaiveDate) {
+        if self.data_date != today {
+            self.data_date = today;
+            self.bump_data_generation();
+        }
     }
 
     pub fn dashboard_for(
@@ -1983,6 +2002,7 @@ impl App {
     pub fn poll_reload(&mut self) {
         self.poll_clear_data();
         self.poll_subscription_sync();
+        self.expire_previous_day(Local::now().date_naive());
 
         let Some(refresher) = self.refresher.as_ref() else {
             return;
@@ -2806,6 +2826,7 @@ impl App {
             keymap::ACTION_NEXT_TAB => self.set_page(self.page.next_tab()),
             keymap::ACTION_PREV_TAB => self.set_page(self.page.prev_tab()),
             keymap::ACTION_PERIOD_TODAY => self.period = Period::Today,
+            keymap::ACTION_PERIOD_LAST_24_HOURS => self.period = Period::Last24Hours,
             keymap::ACTION_PERIOD_WEEK => self.period = Period::Week,
             keymap::ACTION_PERIOD_THIRTY_DAYS => self.period = Period::ThirtyDays,
             keymap::ACTION_PERIOD_MONTH => self.period = Period::Month,
@@ -4678,9 +4699,10 @@ mod tests {
         let today = chrono::NaiveDate::from_ymd_opt(2026, 6, 12).unwrap();
         let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
 
-        // Today's rolling 24h window touches yesterday at day granularity.
+        assert_eq!(Period::Today.day_bounds(today), (Some(today), today));
+        // The rolling 24h window touches yesterday at day granularity.
         assert_eq!(
-            Period::Today.day_bounds(today),
+            Period::Last24Hours.day_bounds(today),
             (Some(day(2026, 6, 11)), today)
         );
         assert_eq!(
@@ -4737,11 +4759,24 @@ mod tests {
     }
 
     #[test]
+    fn a_new_local_day_invalidates_cached_queries_once() {
+        let mut app = App::default();
+        let today = app.data_date;
+        app.expire_previous_day(today);
+        assert_eq!(app.data_generation(), 0);
+        let tomorrow = today.succ_opt().unwrap();
+        app.expire_previous_day(tomorrow);
+        app.expire_previous_day(tomorrow);
+        assert_eq!(app.data_generation(), 1);
+    }
+
+    #[test]
     fn query_cache_drops_entries_when_generation_moves() {
         let mut cache = QueryCache::default();
         cache.usage.insert(
             (Tool::All, SortMode::Spend, "USD".into()),
             LimitsData {
+                hours: Vec::new(),
                 sections: Vec::new(),
             },
         );
@@ -5000,7 +5035,17 @@ mod tests {
     }
 
     #[test]
-    fn set_page_usage_selects_rolling_24_hour_period() {
+    fn number_keys_separate_today_from_the_rolling_24_hours() {
+        let mut app = App::default();
+        for (code, period) in ('0'..='5').zip(Period::ALL) {
+            assert_eq!(period.key(), code);
+            app.handle_key(key(KeyCode::Char(code)));
+            assert_eq!(app.period, period);
+        }
+    }
+
+    #[test]
+    fn set_page_usage_selects_today() {
         let mut app = App::default();
 
         app.set_period(Period::Month);

@@ -28,7 +28,7 @@
 
 - Use `DESIGN.md` and the existing Projects, Models, Sessions, Tools and Transcript search screens as references. Reuse `IndexHeader`, `FocusTrend` or `IndexTrend`, `MiniTrend` and `WindowedList` where they fit. Keep the heading, scope and column labels visible as long lists scroll. Preserve filters and position when returning from detail.
 - Check light and dark themes at compact and wide widths. Use `desktop/src/styles/tokens.css` and `desktop/src/charts/colors.ts` for colours. Check pointer and keyboard selection, empty results, sparse activity and sample data. Run `node --test tests/*.mjs` from `desktop/` for the frontend data helpers.
-- Compute totals and charts from the complete filtered data. Tools uses a rolling 24 hours. Only live hourly token counts can be summed. Transcript search uses the local archive across all periods, including in sample mode. Keep browsing metadata-only and fetch highlighted snippets only for explicit queries. Use synthetic text in tests and screenshots.
+- Compute totals and charts from the complete filtered data. Tools, Quick view, the terminal Usage page and both `status` outputs always use Today, from local midnight. Only live hourly token counts can be summed. Transcript search uses the local archive across all periods, including in sample mode. Keep browsing metadata-only and fetch highlighted snippets only for explicit queries. Use synthetic text in tests and screenshots.
 - For desktop changes, keep `src/copy/copy.json`, `src/copy/mod.rs`, Tauri command registrations and TypeScript types in sync with the surfaces that use them.
 
 ## Documentation

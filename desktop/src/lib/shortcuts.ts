@@ -7,7 +7,8 @@ import type { PeriodId } from '../types';
  */
 
 export const PERIOD_KEYS: Record<string, PeriodId> = {
-  '1': 'today',
+  '0': 'today',
+  '1': 'last-24-hours',
   '2': 'week',
   '3': 'thirty-days',
   '4': 'month',

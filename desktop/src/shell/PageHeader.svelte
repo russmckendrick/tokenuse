@@ -6,6 +6,16 @@
   export let copy: CopyDeck;
   export let overview: boolean;
   export let routeKey: string;
+  // Keys into copy.desktop. The full period names are too long for this row.
+  const SHORT_LABELS: Record<PeriodId, string> = {
+    today: 'today',
+    'last-24-hours': 'hours24',
+    week: 'week',
+    'thirty-days': 'days30',
+    month: 'month',
+    'all-time': 'all_time'
+  };
+
   let expanded = false;
   let root: HTMLElement;
   $: if (routeKey) expanded = false;
@@ -45,7 +55,7 @@
               aria-pressed={snapshot.period === period.value} title={period.label}
               onclick={() => setPeriod(period.value)}
             >
-              {period.value === 'thirty-days' ? d.days30 : period.value === 'all-time' ? d.all_time : d[period.value]}
+              {d[SHORT_LABELS[period.value]]}
             </button>
           {/each}
         </div>
@@ -140,6 +150,7 @@
     flex: none;
   }
   .page-actions {
+    position: relative;
     margin: 0;
     flex: none;
   }
@@ -163,8 +174,8 @@
   }
   .filter-controls {
     position: absolute;
-    top: calc(100% - 8px);
-    left: 310px;
+    top: calc(100% + 6px);
+    left: 0;
     background: var(--color-neutral);
     border: 1px solid var(--color-border);
     z-index: 2;
@@ -175,7 +186,7 @@
     min-width: 260px;
   }
   .overview .filter-controls {
-    right: 24px;
+    right: 0;
     left: auto;
   }
   .filter-field {

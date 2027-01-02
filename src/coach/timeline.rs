@@ -311,6 +311,7 @@ mod tests {
         assert_eq!(grid_window_days(Period::AllTime), GRID_MAX_DAYS);
         for period in [
             Period::Today,
+            Period::Last24Hours,
             Period::Week,
             Period::ThirtyDays,
             Period::Month,

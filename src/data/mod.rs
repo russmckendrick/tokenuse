@@ -46,6 +46,8 @@ pub struct DashboardData {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LimitsData {
+    /// A clock label for each hour of Today, shared by every section's series.
+    pub hours: Vec<&'static str>,
     pub sections: Vec<ToolLimitSection>,
 }
 
@@ -90,11 +92,12 @@ pub struct LimitMetric {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecentUsageMetric {
-    /// Normalized activity for compact terminal charts.
-    pub buckets: [u64; 24],
+    /// Normalized activity for compact terminal charts, one value for each
+    /// hour since local midnight.
+    pub buckets: Vec<u64>,
     /// The sample fixture only carries normalized values.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hourly_tokens: Option<[u64; 24]>,
+    pub hourly_tokens: Option<Vec<u64>>,
     pub calls: u64,
     pub tokens: &'static str,
     pub cost: &'static str,
@@ -994,7 +997,7 @@ fn sample_catalog(models: &[WireModelMetric]) -> Vec<ModelCatalogEntry> {
 fn sample_catalog_for(period: Period) -> &'static [ModelCatalogEntry] {
     let samples = sample_data();
     match period {
-        Period::Today => &samples.catalog_today,
+        Period::Today | Period::Last24Hours => &samples.catalog_today,
         Period::Week => &samples.catalog_week,
         Period::ThirtyDays => &samples.catalog_thirty_days,
         Period::Month => &samples.catalog_month,
@@ -1292,6 +1295,8 @@ impl From<WireDashboardData> for DashboardData {
 impl From<WireLimitsData> for LimitsData {
     fn from(wire: WireLimitsData) -> Self {
         Self {
+            // The fixture describes a complete day.
+            hours: (0..24).map(|hour| leak(format!("{hour:02}:00"))).collect(),
             sections: wire.sections.into_iter().map(Into::into).collect(),
         }
     }
@@ -1347,7 +1352,7 @@ impl From<WireLimitMetric> for LimitMetric {
 impl From<WireRecentUsageMetric> for RecentUsageMetric {
     fn from(wire: WireRecentUsageMetric) -> Self {
         Self {
-            buckets: wire.buckets,
+            buckets: wire.buckets.to_vec(),
             hourly_tokens: None,
             calls: wire.calls,
             tokens: leak(wire.tokens),
@@ -1665,7 +1670,7 @@ pub fn dashboard_data(
 ) -> DashboardData {
     let samples = sample_data();
     let mut data = match period {
-        Period::Today => samples.today.clone(),
+        Period::Today | Period::Last24Hours => samples.today.clone(),
         Period::Week => samples.week.clone(),
         Period::ThirtyDays => samples.thirty_days.clone(),
         Period::Month => samples.month.clone(),
@@ -2913,7 +2918,7 @@ fn sample_output_trend(period: Period) -> Vec<CountMetric> {
     let end_day = NaiveDate::from_ymd_opt(2026, 6, 12).expect("valid sample output day");
 
     let raw: Vec<(String, u64)> = match period {
-        Period::Today => {
+        Period::Today | Period::Last24Hours => {
             let end = end_day
                 .and_hms_opt(23, 30, 0)
                 .expect("valid sample half-hour");
@@ -3211,7 +3216,7 @@ mod tests {
     fn sample_today_dates_are_relative_to_current_day() {
         let currency = CurrencyFormatter::usd();
         let data = dashboard_data(
-            Period::Today,
+            Period::Last24Hours,
             Tool::All,
             &ProjectFilter::All,
             &ModelFilter::All,

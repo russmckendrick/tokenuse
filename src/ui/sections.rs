@@ -573,7 +573,7 @@ pub(super) fn render_limits(frame: &mut Frame<'_>, area: Rect, root: Rect, app: 
 
     Paragraph::new(Line::from(Span::styled(
         template(
-            &copy().filters.sorted_by_24h,
+            &copy().filters.sorted_by_today,
             &[("sort", app.sort.label().to_lowercase())],
         ),
         theme::muted(),
@@ -2198,6 +2198,7 @@ fn footer_line(hints: &[CopyKeyHint], app: &App) -> Line<'static> {
 fn footer_period_action(action: &str) -> Option<Period> {
     match action {
         keymap::ACTION_PERIOD_TODAY => Some(Period::Today),
+        keymap::ACTION_PERIOD_LAST_24_HOURS => Some(Period::Last24Hours),
         keymap::ACTION_PERIOD_WEEK => Some(Period::Week),
         keymap::ACTION_PERIOD_THIRTY_DAYS => Some(Period::ThirtyDays),
         keymap::ACTION_PERIOD_MONTH => Some(Period::Month),

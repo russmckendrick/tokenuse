@@ -31,11 +31,7 @@
   const { rows, calls, hourly, tokens } = $derived(toolIndex(snapshot.usage.sections, search));
   const leader = $derived(rows[0]);
   const plans = $derived(rows.filter((row) => row.plan_value || row.limits.some((l) => !l.stale)));
-  const labels = $derived(
-    Array.from({ length: 24 }, (_, i) =>
-      i === 23 ? d.latest_hour : d.hours_ago.replace('{start}', String(23 - i)).replace('{end}', String(24 - i))
-    )
-  );
+  const labels = $derived(snapshot.usage.hours);
   const peak = (values: number[]) => values.indexOf(Math.max(...values));
   const selected = $derived(preview ?? (pinned ? labels.indexOf(pinned) : peak(hourly)));
   const toolId = (name: string) =>
@@ -52,7 +48,7 @@
   }
   function inspect(e: PointerEvent) {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    preview = bucketAt((e.clientX - rect.left) / rect.width, 24);
+    preview = bucketAt((e.clientX - rect.left) / rect.width, labels.length);
   }
   function restore(node: HTMLDivElement) {
     node.scrollTop = history.top;
@@ -75,10 +71,10 @@
       <FocusTrend values={hourly} {labels} {copy} format={count} total={compact.format(tokens)} label={copy.metrics.tokens}
         series={rows.map(r=>({label:r.tool,history:r.usage.hourly_tokens??[],ink:toolColor(toolId(r.tool)??'')}))}
         bind:pinned bind:preview tickWidth={98}>
-        <span class="context">{d.rolling_hours} · <b class="mono">{count(calls)}</b> {calls===1?d.single_call:copy.metrics.calls}</span>
+        <span class="context">{copy.periods.today} · <b class="mono">{count(calls)}</b> {calls===1?d.single_call:copy.metrics.calls}</span>
       </FocusTrend>
     {:else}
-      <p><Clock3 size={16}/>{d.rolling_hours} · <b class="mono">{count(calls)}</b> {calls===1?d.single_call:copy.metrics.calls}</p>
+      <p><Clock3 size={16}/>{copy.periods.today} · <b class="mono">{count(calls)}</b> {calls===1?d.single_call:copy.metrics.calls}</p>
     {/if}
     <div class="row labels">
       <span>{copy.filters.tool}</span>
@@ -108,7 +104,7 @@
             <span class="spark" role="presentation" onpointermove={inspect} onpointercancel={()=>preview=null} onpointerleave={()=>preview=null}>
               <span class="mini">
                 <MiniTrend values={series}/>
-                <i style:left={(index+.5)/24*100+'%'}></i>
+                <i style:left={(index+.5)/series.length*100+'%'}></i>
               </span>
               <small>{labels[index]} <b class="mono">{count(series[index])}{usage.hourly_tokens?'':'%'}</b>{usage.hourly_tokens?'':' '+d.of_peak}</small>
             </span>

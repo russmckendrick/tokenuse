@@ -19,6 +19,7 @@ pub(crate) fn status_tone_id(tone: StatusTone) -> &'static str {
 pub(crate) fn parse_period(value: &str) -> CommandResult<Period> {
     match value {
         "today" => Ok(Period::Today),
+        "last-24-hours" => Ok(Period::Last24Hours),
         "week" => Ok(Period::Week),
         "thirty-days" => Ok(Period::ThirtyDays),
         "month" => Ok(Period::Month),
@@ -30,6 +31,7 @@ pub(crate) fn parse_period(value: &str) -> CommandResult<Period> {
 pub(crate) fn period_id(period: Period) -> &'static str {
     match period {
         Period::Today => "today",
+        Period::Last24Hours => "last-24-hours",
         Period::Week => "week",
         Period::ThirtyDays => "thirty-days",
         Period::Month => "month",

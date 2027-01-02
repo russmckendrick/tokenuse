@@ -379,11 +379,13 @@ pub struct CoachRuleCopy {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PeriodCopy {
     pub today: String,
+    pub last_24_hours: String,
     pub week: String,
     pub thirty_days: String,
     pub month: String,
     pub all_time: String,
     pub today_short: String,
+    pub last_24_hours_short: String,
     pub week_short: String,
     pub thirty_days_short: String,
     pub month_short: String,
@@ -444,7 +446,7 @@ pub struct FilterCopy {
     pub sort: String,
     pub period: String,
     pub all: String,
-    pub sorted_by_24h: String,
+    pub sorted_by_today: String,
     pub filter: String,
     pub filter_help: String,
 }
@@ -887,6 +889,7 @@ pub struct DesktopCopy {
     pub quick: String,
     pub filters: String,
     pub today: String,
+    pub hours24: String,
     pub week: String,
     pub month: String,
     pub estimated: String,
@@ -1054,8 +1057,6 @@ pub struct DesktopCopy {
     pub no_matches: String,
     pub inspect_project: String,
     pub activity_history: String,
-    pub hours_ago: String,
-    pub latest_hour: String,
     pub heat_scale: String,
     pub spend_trend: String,
     pub project_guide: String,
@@ -1110,7 +1111,6 @@ pub struct DesktopCopy {
     pub filter_models: String,
     pub filter_sessions: String,
     pub filter_tools: String,
-    pub rolling_hours: String,
     pub hourly_tokens: String,
     pub hourly_activity: String,
     pub idle_tool: String,
@@ -1184,7 +1184,6 @@ pub struct UpdateCopy {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct TrayCopy {
     pub summary_aria: String,
-    pub hours_24: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

@@ -96,7 +96,7 @@
   <QueryStatus {copy} error={loadError} retry={()=>attempt++}/>
 {:else}
   {@const dated=index.buckets.length>0}
-  <section class="models" class:dated>
+  <section class="models" class:dated style:--periods={periods.length}>
     <IndexHeader title={copy.nav.models} length={matches.length} placeholder={d.filter_models} bind:query={search}/>
     {#if matches.length}
       {#if dated}
@@ -232,7 +232,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--spark,) repeat(5, minmax(88px, 10.6%)) 7.6% 15px;
+    grid-template-columns: minmax(0, 1fr) var(--spark,) repeat(var(--periods), minmax(80px, 9%)) 7.6% 15px;
     align-items: center;
     width: 100%;
     padding: 0 6px 0 10px;

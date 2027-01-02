@@ -1875,7 +1875,8 @@ fn in_report_period(ts: Option<DateTime<Utc>>, period: Period, now: DateTime<Loc
     let today = now.date_naive();
     let date = local.date_naive();
     match period {
-        Period::Today => local >= now - Duration::hours(24) && local <= now,
+        Period::Today => date == today && local <= now,
+        Period::Last24Hours => local >= now - Duration::hours(24) && local <= now,
         Period::Week => date >= today - Duration::days(6),
         Period::ThirtyDays => date >= today - Duration::days(29),
         Period::Month => date.year() == today.year() && date.month() == today.month(),
@@ -2672,7 +2673,7 @@ mod tests {
         last.timestamp = Some(now.to_utc());
         let rows = pulse(
             &[&first, &last],
-            Period::Today,
+            Period::Last24Hours,
             now,
             &CurrencyFormatter::usd(),
         );

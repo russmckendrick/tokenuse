@@ -347,6 +347,27 @@ mod tests {
     }
 
     #[test]
+    fn footer_hints_fit_the_minimum_terminal_width() {
+        for name in [
+            "dashboard",
+            "coach",
+            "usage",
+            "session",
+            "scrollback",
+            "config",
+        ] {
+            let hints: Vec<_> = copy()
+                .footer(name)
+                .iter()
+                .map(|hint| format!("{} {}", hint.keys, hint.label))
+                .collect();
+            // The 120-column minimum, less the panel's two border columns.
+            let width = hints.join("    ").chars().count();
+            assert!(width <= 118, "{name} footer needs {width} columns");
+        }
+    }
+
+    #[test]
     fn dashboard_render_smoke_test() {
         let backend = TestBackend::new(170, 80);
         let mut terminal = Terminal::new(backend).expect("create terminal");
@@ -756,7 +777,7 @@ mod tests {
         assert!(rendered.contains("5h"));
         assert!(rendered.contains("weekly"));
         assert!(rendered.contains("% left"));
-        assert!(rendered.contains("24h"));
+        assert!(!rendered.contains("24h Pulse"));
         assert!(rendered.contains(&copy.usage.model));
         assert!(rendered.contains(&copy.tools.claude_code));
         assert!(rendered.contains(&copy.tools.cursor));
@@ -766,7 +787,7 @@ mod tests {
         assert!(rendered.contains(&copy.usage.pulse));
         assert!(rendered.contains(&copy.metrics.tokens));
         assert!(rendered.contains(&crate::copy::template(
-            &copy.filters.sorted_by_24h,
+            &copy.filters.sorted_by_today,
             &[("sort", app.sort.label().to_lowercase())],
         )));
         assert!(rendered.contains("c config"));
