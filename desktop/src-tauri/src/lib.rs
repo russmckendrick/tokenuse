@@ -58,10 +58,40 @@ pub(crate) fn hide_tray_popover_window<R: Runtime>(app_handle: &AppHandle<R>) ->
     Ok(())
 }
 
+/// Hiding the Dock icon finishes asynchronously and can deactivate the app
+/// after its window has taken focus. macOS doesn't report completion, so check
+/// for half a second and take focus back if it was lost.
+#[cfg(target_os = "macos")]
+fn keep_focus_after_hiding_dock_icon<R: Runtime>(app_handle: AppHandle<R>) {
+    std::thread::spawn(move || {
+        for _ in 0..5 {
+            std::thread::sleep(Duration::from_millis(100));
+            let main = app_handle.clone();
+            let _ = app_handle.run_on_main_thread(move || {
+                if let Some(window) = main.get_webview_window(MAIN_WINDOW_LABEL) {
+                    if !window.is_focused().unwrap_or(true) {
+                        let _ = window.set_focus();
+                    }
+                }
+            });
+        }
+    });
+}
+
 fn handle_run_event<R: Runtime>(app_handle: &AppHandle<R>, event: RunEvent) {
     #[cfg(target_os = "macos")]
     if matches!(event, RunEvent::Reopen { .. }) {
+        // Launch Services turns a running app back into a foreground app when
+        // Spotlight, `open` or a launcher such as Stream Deck opens it again.
+        // That restores a hidden Dock icon, so hide it before showing the window.
+        let dock_hidden = app_handle.state::<SharedState>().dock_hidden();
+        if dock_hidden {
+            let _ = app_handle.set_dock_visibility(false);
+        }
         restore_main_window(app_handle);
+        if dock_hidden {
+            keep_focus_after_hiding_dock_icon(app_handle.clone());
+        }
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -449,12 +479,19 @@ pub(crate) fn apply_dock_or_taskbar_icon<R: Runtime>(
 ) -> CommandResult<()> {
     #[cfg(target_os = "macos")]
     {
+        let focused = app_handle
+            .get_webview_window(MAIN_WINDOW_LABEL)
+            .is_some_and(|window| window.is_focused().unwrap_or(false));
         app_handle.set_dock_visibility(visible).map_err(|e| {
             CommandError::Tokenuse(copy::template(
                 &copy::copy().status.dock_visibility_failed,
                 &[("error", e.to_string())],
             ))
         })?;
+        app_handle.state::<SharedState>().set_dock_hidden(!visible);
+        if focused && !visible {
+            keep_focus_after_hiding_dock_icon(app_handle.clone());
+        }
     }
 
     #[cfg(not(target_os = "macos"))]

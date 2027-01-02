@@ -12,7 +12,7 @@ No changes recorded yet.
 
 ## Fixed
 
-No fixes recorded yet.
+- On macOS, a hidden Dock icon no longer comes back and stays when Stream Deck, Spotlight or Finder opens Token Use while it is already running.
 
 ## Removed
 

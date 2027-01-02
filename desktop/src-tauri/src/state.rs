@@ -17,6 +17,10 @@ pub(crate) struct DesktopState {
     // possible, even before the archive is available or while a query runs.
     pub(crate) app: OnceLock<Result<Mutex<App>, String>>,
     quitting: AtomicBool,
+    // The saved Dock preference, readable on the UI thread without waiting
+    // for the app lock.
+    #[cfg(target_os = "macos")]
+    dock_hidden: AtomicBool,
 }
 
 impl DesktopState {
@@ -31,6 +35,16 @@ impl DesktopState {
 
     pub(crate) fn quitting(&self) -> bool {
         self.quitting.load(Ordering::Relaxed)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_dock_hidden(&self, hidden: bool) {
+        self.dock_hidden.store(hidden, Ordering::Relaxed);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn dock_hidden(&self) -> bool {
+        self.dock_hidden.load(Ordering::Relaxed)
     }
 }
 
