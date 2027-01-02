@@ -15,7 +15,8 @@ Changes that should be included in the next release go here. Keep this file curr
 
 - On macOS, a hidden Dock icon no longer comes back and stays when Stream Deck, Spotlight or Finder opens Token Use while it is already running.
 - Periods now move on at local midnight even when no new usage has arrived. An app left open overnight could keep showing the previous day’s window until the next recorded call.
+- `zbus` is updated to 5.19.3 to clear [RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752). On Linux, a deadlock could stop a D-Bus service from answering calls.
 
 ## Removed
 
-No removals recorded yet.
+- The frontend audit no longer ignores the `deepmerge` advisory. `@sveltejs/vite-plugin-svelte` 7.4.0 dropped that dependency, which was only used at build time.
