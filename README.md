@@ -45,12 +45,12 @@ The simulator holds token counts constant and uses local prices for each call da
 
 ## Terminal shortcuts
 
-Use `1`–`5` to change the period, `t` to cycle tools and `p` or `m` to narrow the view to a project or model. Press `r` to sync, `Shift-D` to switch between live and sample data, and `?` for the full key reference.
+Use `0`–`5` to change the period, `t` to cycle tools and `p` or `m` to narrow the view to a project or model. Press `r` to sync, `Shift-D` to switch between live and sample data, and `?` for the full key reference.
 
 | Key | Action |
 | --- | --- |
 | `o` / `d` | Overview or Deep Dive |
-| `u` / `k` | Rolling 24-hour usage and rate limits or the Coach report |
+| `u` / `k` | Today's usage and rate limits or the Coach report |
 | `/` / `s` | Search transcripts or pick a session |
 | `e` | Export HTML, PDF, SVG, PNG, JSON, Excel, CSV or a social banner |
 | `c` | Configure currency, plan prices, downloads and limits |
@@ -59,7 +59,7 @@ Use `1`–`5` to change the period, `t` to cycle tools and `p` or `m` to narrow 
 ## Command line
 
 ```bash
-tokenuse status            # one line with 24-hour and month totals (--json)
+tokenuse status            # one line with today's and this month's totals (--json)
 tokenuse overview          # copy-pasteable summary of this month (--json)
 tokenuse doctor            # diagnose per-tool data discovery and parsing (--json)
 tokenuse report            # guided report generator, same formats as `e` in the TUI

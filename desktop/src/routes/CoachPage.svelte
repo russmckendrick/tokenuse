@@ -289,8 +289,10 @@
     return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long' });
   }
 
+  $: halfHourly = snapshot.period === 'today' || snapshot.period === 'last-24-hours';
+
   function outputTickLabel(name: string): string {
-    if (snapshot.period === 'today') return name.slice(11);
+    if (halfHourly) return name.slice(11);
     if (snapshot.period === 'week') return `${name.slice(5, 10)} ${name.slice(11, 13)}h`;
     if (snapshot.period === 'all-time') return name;
     return name.slice(5);
@@ -320,7 +322,7 @@
       : '0%';
   $: outputDays = coach?.output.by_day ?? [];
   $: outputTrendHeading =
-    snapshot.period === 'today'
+    halfHourly
       ? coachCopy.output.by_half_hour
       : snapshot.period === 'week'
         ? coachCopy.output.by_hour
@@ -328,7 +330,7 @@
           ? coachCopy.output.by_month
           : coachCopy.output.by_day;
   $: outputTrendHint =
-    snapshot.period === 'today'
+    halfHourly
       ? coachCopy.output.half_hour_hint
       : snapshot.period === 'week'
         ? coachCopy.output.hourly_hint
@@ -336,7 +338,7 @@
           ? coachCopy.output.monthly_hint
           : coachCopy.output.daily_hint;
   $: outputBarsLabel =
-    snapshot.period === 'today'
+    halfHourly
       ? coachCopy.output.half_hour_output
       : snapshot.period === 'week'
         ? coachCopy.output.hourly_output
@@ -344,7 +346,7 @@
           ? coachCopy.output.monthly_output
           : coachCopy.output.daily_output;
   $: outputAverageLabel =
-    snapshot.period === 'today'
+    halfHourly
       ? coachCopy.output.half_hour_average
       : snapshot.period === 'week'
         ? coachCopy.output.hourly_average

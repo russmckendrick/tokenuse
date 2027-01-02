@@ -82,7 +82,7 @@
     </section>
 
     {#if section}
-      <UsageConsole {section} tone={usageTone(section.tool, 0)} copy={snapshot.copy} />
+      <UsageConsole {section} hours={toolPage.usage.hours} tone={usageTone(section.tool, 0)} copy={snapshot.copy} />
     {/if}
 
     <DetailBreakdown page="tool" scope={toolPageKey} dashboard={toolPage.dashboard} copy={snapshot.copy}

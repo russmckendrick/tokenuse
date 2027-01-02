@@ -76,11 +76,18 @@ pub fn output_stats(ctx: &CoachContext) -> OutputStats {
 }
 
 /// Build the Output chart at a resolution suited to the selected period.
-/// The 24-hour view uses 30-minute buckets, the seven-day view uses hourly
+/// Today and 24 Hours use 30-minute buckets, the seven-day view uses hourly
 /// buckets, and longer views retain the existing daily aggregation.
 pub fn trend_rows(stats: &OutputStats, period: Period, now: DateTime<Local>) -> Vec<(String, u64)> {
     match period {
         Period::Today => bucketed_rows(
+            &stats.timestamped,
+            crate::graph::flow::day_start(now.date_naive(), now),
+            floor_to_interval(now, 30),
+            now,
+            30,
+        ),
+        Period::Last24Hours => bucketed_rows(
             &stats.timestamped,
             floor_to_interval(now - Duration::hours(24), 30),
             floor_to_interval(now, 30),
@@ -263,7 +270,13 @@ mod tests {
             uncovered_tools: Vec::new(),
         };
 
-        let half_hours = trend_rows(&stats, Period::Today, now);
+        let today = trend_rows(&stats, Period::Today, now);
+        assert_eq!(today.len(), 25);
+        assert_eq!(today[0].0, "2026-07-16 00:00");
+        assert_eq!(today[24], ("2026-07-16 12:00".into(), 30));
+        assert_eq!(today.iter().map(|(_, loc)| loc).sum::<u64>(), 50);
+
+        let half_hours = trend_rows(&stats, Period::Last24Hours, now);
         assert_eq!(half_hours.len(), 49);
         assert_eq!(half_hours.iter().map(|row| row.1).sum::<u64>(), 50);
         assert_eq!(

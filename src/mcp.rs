@@ -613,6 +613,29 @@ mod tests {
     }
 
     #[test]
+    fn status_counts_today_from_local_midnight() {
+        let now = chrono::Local::now();
+        let midnight = crate::graph::flow::day_start(now.date_naive(), now);
+        let call = |time: chrono::DateTime<chrono::Local>, cost_usd| crate::tools::ParsedCall {
+            tool: "codex",
+            timestamp: Some(time.with_timezone(&chrono::Utc)),
+            cost_usd,
+            ..Default::default()
+        };
+        let ingested = Ingested {
+            // The first is inside the rolling 24 hours for almost all of the day.
+            calls: vec![
+                call(midnight - chrono::Duration::seconds(1), 4.0),
+                call(midnight, 1.0),
+            ],
+            limits: Vec::new(),
+        };
+        let status = status_payload(&ingested, &CurrencyFormatter::usd());
+        assert_eq!(status["today"]["calls"], 1);
+        assert_eq!(status["today"]["cost_usd"], 1.0);
+    }
+
+    #[test]
     fn initialize_negotiates_known_protocol_version() {
         let response = server()
             .handle_line(

@@ -66,7 +66,7 @@ const tool = (name, calls, model) => ({
   usage: { calls, hourly_tokens: [calls * 4, ...Array(22).fill(0), calls] }
 });
 const tools = [tool('A', 1, 'First'), tool('B', 5, 'Second'), tool('C', 0, 'Idle')];
-test('Tools totals cover all 24 hours and respond to name and model filters', () => {
+test('Tools totals cover every elapsed hour and respond to name and model filters', () => {
   const view = toolIndex(tools, '');
   assert.deepEqual(
     view.rows.map((s) => s.tool),
@@ -79,6 +79,9 @@ test('Tools totals cover all 24 hours and respond to name and model filters', ()
   assert.equal(toolIndex(tools, ' SeCoNd ').tokens, 25);
   assert.equal(toolIndex(tools, 'B').calls, 5);
   assert.equal(toolIndex(tools, 'none').rows.length, 0);
+  // Just after midnight Today has a single hour.
+  const early = tools.map((t) => ({ ...t, usage: { calls: t.usage.calls, hourly_tokens: [t.usage.calls] } }));
+  assert.deepEqual(toolIndex(early, '').hourly, [6]);
 });
 test('sample percentages never get added as tokens', () => {
   const sample = toolIndex(

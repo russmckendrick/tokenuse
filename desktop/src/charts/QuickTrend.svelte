@@ -73,7 +73,7 @@
     </div>
     <div class="axis mono">
       {#each ticks(hours.length,width,68) as i}
-        <span style:left={x(i)+'%'}>{hours[i].label}</span>
+        <span style:left={`clamp(16px, ${x(i)}%, 100% - 16px)`}>{hours[i].label}</span>
       {/each}
     </div>
   {:else}
@@ -93,7 +93,5 @@
   .plot i { position:absolute; z-index:1; left:var(--x); transform:translate(-50%,-50%); border:2px solid var(--hot); background:var(--color-surface); width:10px; height:10px; border-radius:50%; box-shadow:0 0 0 5px color-mix(in srgb,var(--hot) 22%,transparent) }
   .axis { height:16px; position:relative; color:var(--color-muted); font-size:10px }
   .axis span { position:absolute; transform:translateX(-50%); white-space:nowrap }
-  .axis span:first-child { left:0 !important; transform:none }
-  .axis span:last-child { left:auto !important; right:0; transform:none }
   p { color:var(--color-muted); font-size:12px }
 </style>

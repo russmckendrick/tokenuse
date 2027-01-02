@@ -6,11 +6,13 @@
   import type { CopyDeck, ToolLimitSection } from '../types';
   let {
     usage,
+    hours,
     tone,
     ariaLabel,
     copy
   }: {
     usage: ToolLimitSection['usage'];
+    hours: string[];
     tone: string;
     ariaLabel: string;
     copy: CopyDeck;
@@ -38,20 +40,14 @@
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     hover = bucketAt((e.clientX - rect.left) / rect.width, buckets.length);
   }
-  function label(i: number) {
-    const ago = buckets.length - 1 - i;
-    return ago === 0
-      ? copy.desktop.latest_hour
-      : copy.desktop.hours_ago.replace('{start}', String(ago)).replace('{end}', String(ago + 1));
-  }
 </script>
 
 <span class="cadence" style:--accent={accent} role="img"
-  aria-label={ariaLabel+(max?' · '+label(index)+' · '+reading+' '+unit:'')}>
+  aria-label={ariaLabel+(max?' · '+hours[index]+' · '+reading+' '+unit:'')}>
   <span class="readout">
-    <span>{copy.tray.hours_24}</span>
+    <span>{copy.periods.today}</span>
     {#if max}
-      <span>{label(index)} <b class="mono">{reading}</b> {unit}</span>
+      <span>{hours[index]} <b class="mono">{reading}</b> {unit}</span>
     {/if}
   </span>
   {#if max}

@@ -7,6 +7,7 @@
   import UsageActivityChart from './UsageActivityChart.svelte';
 
   export let section: ToolLimitSection;
+  export let hours: string[];
   export let tone = 'cyan';
   export let copy: CopyDeck;
 
@@ -39,7 +40,7 @@
   <div class="usage-console" use:staggeredReveal={{ selector: '.console-pulse, .console-stats div, .console-row', y: 3, stagger: 0.012 }}>
     <div class="console-head">
       <div class="console-pulse">
-        <UsageActivityChart {copy} usage={section.usage} {tone} ariaLabel={`${section.tool} ${copy.tray.hours_24} ${copy.timeline.pulse}`} />
+        <UsageActivityChart {copy} {hours} usage={section.usage} {tone} ariaLabel={`${section.tool} ${copy.periods.today} ${copy.timeline.pulse}`} />
       </div>
 
       <div class="console-stats">

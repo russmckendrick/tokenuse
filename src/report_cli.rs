@@ -132,7 +132,17 @@ fn prompt_period<R: BufRead, W: Write>(input: &mut R, output: &mut W) -> Result<
         .iter()
         .map(|period| period.label().to_string())
         .collect();
-    let selected = prompt_numbered(input, output, &copy().report_cli.select_period, &labels, 1)?;
+    let default = periods
+        .iter()
+        .position(|period| *period == Period::Week)
+        .unwrap_or_default();
+    let selected = prompt_numbered(
+        input,
+        output,
+        &copy().report_cli.select_period,
+        &labels,
+        default,
+    )?;
     Ok(periods[selected])
 }
 
@@ -455,6 +465,22 @@ mod tests {
         assert_eq!(parse_yes_no("Y", false), Some(true));
         assert_eq!(parse_yes_no("no", true), Some(false));
         assert_eq!(parse_yes_no("maybe", true), None);
+    }
+
+    #[test]
+    fn period_prompt_defaults_to_the_week_and_offers_every_period() {
+        let answer = |typed: &str| {
+            let mut output = Vec::new();
+            let period = prompt_period(&mut typed.as_bytes(), &mut output).unwrap();
+            (period, String::from_utf8(output).unwrap())
+        };
+
+        let (period, shown) = answer("\n");
+        assert_eq!(period, Period::Week);
+        for period in Period::ALL {
+            assert!(shown.contains(period.label()), "{} missing", period.label());
+        }
+        assert_eq!(answer("1\n").0, Period::Today);
     }
 
     #[test]

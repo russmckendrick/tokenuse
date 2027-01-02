@@ -456,12 +456,14 @@
     }
   },
   "periods": {
-    "today": "24 Hours",
+    "today": "Today",
+    "last_24_hours": "24 Hours",
     "week": "7 Days",
     "thirty_days": "30 Days",
     "month": "This Month",
     "all_time": "All Time",
-    "today_short": "24h",
+    "today_short": "today",
+    "last_24_hours_short": "24h",
     "week_short": "week",
     "thirty_days_short": "30 days",
     "month_short": "month",
@@ -514,7 +516,7 @@
     "sort": "Sort",
     "period": "Period",
     "all": "All",
-    "sorted_by_24h": "Sorted by 24h {sort}",
+    "sorted_by_today": "Sorted by today’s {sort}",
     "filter": "Filter",
     "filter_help": "type to search · Backspace to delete · Ctrl-U clear"
   },
@@ -605,8 +607,8 @@
     "no_activity": "No activity in this view"
   },
   "usage": {
-    "console_title": "{tool} Console · 24h + models",
-    "pulse": "24h Pulse",
+    "console_title": "{tool} Console · today + models",
+    "pulse": "Day Pulse",
     "models": "Models",
     "seen": "Seen",
     "limit": "Limit",
@@ -918,7 +920,7 @@
     "test_hint": "Uses example data. Your alert settings and cooldowns stay the same.",
     "quick_open": "Open Token Use",
     "quick_tools": "Tool activity",
-    "quick_idle": "No calls in the last 24 hours.",
+    "quick_idle": "No calls today.",
     "quick_hour": "{time} · {calls} calls · {cost}",
     "quick_hour_one": "{time} · 1 call · {cost}",
     "usage_hint": "Notify me when spend, tokens or calls reach any of these thresholds.",
@@ -958,7 +960,8 @@
     "shortcuts": "Shortcuts",
     "quick": "Quick view",
     "filters": "Filters",
-    "today": "24h",
+    "today": "Today",
+    "hours24": "24h",
     "week": "7d",
     "month": "Month",
     "estimated": "Estimated spend",
@@ -1126,8 +1129,6 @@
     "no_matches": "No matching results",
     "inspect_project": "Open project",
     "activity_history": "Trends",
-    "hours_ago": "{start}–{end}h ago",
-    "latest_hour": "Last hour",
     "heat_scale": "Cell scale",
     "spend_trend": "Spend trend",
     "project_guide": "Each trend uses the same dates and scales to that project’s peak spend. Percentages show the share of spend across matching projects.",
@@ -1182,10 +1183,9 @@
     "filter_models": "Filter models and providers",
     "filter_sessions": "Filter sessions",
     "filter_tools": "Filter tools or top models",
-    "rolling_hours": "Last 24 hours",
     "hourly_tokens": "Hourly tokens",
     "hourly_activity": "Hourly activity",
-    "idle_tool": "No calls in the last 24 hours",
+    "idle_tool": "No calls today",
     "search_archive": "Search prompts and replies",
     "archive_projects": "All projects",
     "archive_entries": "Indexed entries",
@@ -1251,8 +1251,7 @@
     "failed": "Update failed · {error}"
   },
   "tray": {
-    "summary_aria": "24 hour summary",
-    "hours_24": "24 Hours"
+    "summary_aria": "Today’s summary"
   },
   "empty": {
     "terminal_too_small": "Terminal too small",
@@ -1485,7 +1484,7 @@
     "mcp_http_listening": "MCP HTTP server listening on {endpoint}"
   },
   "overview": {
-    "status_line": "24h {today_cost} ({today_calls} calls, {today_sessions} sessions) | month {month_cost} ({month_calls} calls, {month_sessions} sessions)",
+    "status_line": "today {today_cost} ({today_calls} calls, {today_sessions} sessions) | month {month_cost} ({month_calls} calls, {month_sessions} sessions)",
     "totals_heading": "Totals",
     "by_tool_heading": "By Tool"
   },
@@ -1589,7 +1588,8 @@
       "period_all_time": "all time",
       "period_month": "this month",
       "period_thirty_days": "30 days",
-      "period_today": "24h",
+      "period_last_24_hours": "24h",
+      "period_today": "today",
       "period_week": "7 days",
       "prev_tab": "previous tab",
       "query_backspace": "delete last char",
@@ -1625,9 +1625,14 @@
         "title": "Period",
         "items": [
           {
+            "keys": "0",
+            "label": "today",
+            "action": "period_today"
+          },
+          {
             "keys": "1",
             "label": "24h",
-            "action": "period_today"
+            "action": "period_last_24_hours"
           },
           {
             "keys": "2",
@@ -1865,18 +1870,23 @@
           "action": "next_tab"
         },
         {
-          "keys": "1",
-          "label": "24h",
+          "keys": "0",
+          "label": "today",
           "action": "period_today"
         },
         {
+          "keys": "1",
+          "label": "24h",
+          "action": "period_last_24_hours"
+        },
+        {
           "keys": "2",
-          "label": "week",
+          "label": "7d",
           "action": "period_week"
         },
         {
           "keys": "3",
-          "label": "30 days",
+          "label": "30d",
           "action": "period_thirty_days"
         },
         {
@@ -1944,18 +1954,23 @@
           "action": "next_tab"
         },
         {
-          "keys": "1",
-          "label": "24h",
+          "keys": "0",
+          "label": "today",
           "action": "period_today"
         },
         {
+          "keys": "1",
+          "label": "24h",
+          "action": "period_last_24_hours"
+        },
+        {
           "keys": "2",
-          "label": "week",
+          "label": "7d",
           "action": "period_week"
         },
         {
           "keys": "3",
-          "label": "30 days",
+          "label": "30d",
           "action": "period_thirty_days"
         },
         {
@@ -1981,7 +1996,7 @@
       ],
       "desktop": [
         {
-          "keys": "1-5",
+          "keys": "0-5",
           "label": "period",
           "action": "period_today"
         },

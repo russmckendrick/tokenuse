@@ -11,7 +11,7 @@ use crate::{
     },
     tools::ParsedCall,
 };
-use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate};
+use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate, TimeZone};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -119,10 +119,25 @@ pub struct Row {
     pub simulated: Option<f64>,
 }
 
+/// The first instant of a local date. Midnight is skipped where a clock change
+/// starts the day, so fall forward to the first hour that exists.
+pub(crate) fn day_start(date: NaiveDate, now: DateTime<Local>) -> DateTime<Local> {
+    (0..24)
+        .filter_map(|hour| date.and_hms_opt(hour, 0, 0))
+        .find_map(|time| Local.from_local_datetime(&time).earliest())
+        .unwrap_or(now)
+}
+
 pub(crate) fn buckets(period: Period, now: DateTime<Local>, calls: &[&ParsedCall]) -> Vec<String> {
     let today = now.date_naive();
     let days = match period {
         Period::Today => {
+            let start = day_start(today, now);
+            return (0..=(now - start).num_hours())
+                .map(|i| (start + Duration::hours(i)).format("%H:%M").to_string())
+                .collect();
+        }
+        Period::Last24Hours => {
             return (1..=24)
                 .rev()
                 .map(|i| (now - Duration::hours(i)).format("%H:%M").to_string())
@@ -158,8 +173,12 @@ pub(crate) fn bucket(
     count: usize,
 ) -> Option<usize> {
     let back = match period {
-        // Labels denote interval starts. The newest interval also includes now.
         Period::Today => {
+            let hour = (local - day_start(now.date_naive(), now)).num_hours();
+            return usize::try_from(hour).ok().filter(|i| *i < count);
+        }
+        // Labels denote interval starts. The newest interval also includes now.
+        Period::Last24Hours => {
             return usize::try_from((local - (now - Duration::hours(24))).num_hours())
                 .ok()
                 .map(|i| i.min(23))
@@ -296,27 +315,36 @@ pub(crate) fn day_replay<'a>(
 }
 
 /// Both Overview and What changed? use equal numbers of local calendar
-/// dates. Only the rolling 24-hour view measures elapsed time across DST.
+/// dates. Today and the rolling 24-hour view measure elapsed time across DST.
 struct ComparisonWindow {
     previous: String,
     current: String,
-    first_date: chrono::NaiveDate,
-    rolling_start: Option<DateTime<Local>>,
+    first_date: NaiveDate,
+    elapsed: Option<(DateTime<Local>, DateTime<Local>)>,
 }
 
 impl ComparisonWindow {
     fn new(period: Period, now: DateTime<Local>) -> Option<Self> {
+        let elapsed = |start: DateTime<Local>, end: DateTime<Local>, middle: DateTime<Local>| {
+            let label = |t: DateTime<Local>| t.format("%m-%d %H:%M").to_string();
+            Some(Self {
+                previous: format!("{} – {}", label(start), label(end)),
+                current: format!("{} – {}", label(middle), label(now)),
+                first_date: start.date_naive(),
+                elapsed: Some((start, end)),
+            })
+        };
         let days = match period {
+            // A partial day against all of yesterday always looks like a fall.
+            // Compare the same stretch of yesterday instead.
             Period::Today => {
-                let start = now - Duration::hours(48);
+                let middle = day_start(now.date_naive(), now);
+                let start = day_start(now.date_naive() - Duration::days(1), now);
+                return elapsed(start, (start + (now - middle)).min(middle), middle);
+            }
+            Period::Last24Hours => {
                 let middle = now - Duration::hours(24);
-                let label = |t: DateTime<Local>| t.format("%m-%d %H:%M").to_string();
-                return Some(Self {
-                    previous: format!("{} – {}", label(start), label(middle)),
-                    current: format!("{} – {}", label(middle), label(now)),
-                    first_date: start.date_naive(),
-                    rolling_start: Some(start),
-                });
+                return elapsed(now - Duration::hours(48), middle, middle);
             }
             Period::Week => 7,
             Period::ThirtyDays => 30,
@@ -330,7 +358,7 @@ impl ComparisonWindow {
             previous: format!("{first} – {}", middle - Duration::days(1)),
             current: format!("{middle} – {today}"),
             first_date: first,
-            rolling_start: None,
+            elapsed: None,
         })
     }
 
@@ -338,9 +366,9 @@ impl ComparisonWindow {
         call.timestamp.is_some_and(|ts| {
             let local = ts.with_timezone(&Local);
             local <= now
-                && self.rolling_start.map_or_else(
+                && self.elapsed.map_or_else(
                     || local.date_naive() >= self.first_date,
-                    |start| local >= start,
+                    |(start, end)| local >= start && local <= end,
                 )
         })
     }
@@ -747,7 +775,7 @@ mod tests {
         });
         let result = aggregate(
             &calls,
-            Period::Today,
+            Period::Last24Hours,
             Tool::All,
             &ProjectFilter::All,
             &CurrencyFormatter::usd(),
@@ -761,6 +789,55 @@ mod tests {
             .map(|r| (r.group.bucket, r.totals.calls))
             .collect();
         assert_eq!(buckets, [(Some(0), 1), (Some(22), 1), (Some(23), 2)]);
+    }
+
+    #[test]
+    fn today_compares_with_the_same_stretch_of_yesterday() {
+        let at = |day, hour, minute| {
+            Local
+                .with_ymd_and_hms(2026, 12, day, hour, minute, 0)
+                .single()
+                .unwrap()
+        };
+        let now = at(11, 9, 30);
+        let calls = [
+            at(11, 0, 0),
+            at(11, 9, 15),
+            at(10, 0, 0),
+            at(10, 9, 30),
+            // Later yesterday and the day before belong to neither window.
+            at(10, 9, 31),
+            at(10, 23, 59),
+            at(9, 23, 59),
+        ]
+        .map(|time| ParsedCall {
+            tool: "codex",
+            timestamp: Some(time.to_utc()),
+            ..Default::default()
+        });
+        let run = |now| {
+            aggregate(
+                &calls,
+                Period::Today,
+                Tool::All,
+                &ProjectFilter::All,
+                &CurrencyFormatter::usd(),
+                now,
+            )
+        };
+        let result = run(now);
+        assert_eq!(result.buckets.len(), 10);
+        assert_eq!(result.buckets[0], "00:00");
+        assert_eq!(result.buckets[9], "09:00");
+        assert_eq!(result.previous.calls, 2);
+        let slots: Vec<_> = result.rows.iter().map(|r| r.group.bucket).collect();
+        assert_eq!(slots, [Some(0), Some(9)]);
+        // The first minutes of a day still have one bucket to draw.
+        assert_eq!(run(at(11, 0, 0)).buckets, ["00:00"]);
+
+        let window = ComparisonWindow::new(Period::Today, now).unwrap();
+        assert_eq!(window.previous, "12-10 00:00 – 12-10 09:30");
+        assert_eq!(window.current, "12-11 00:00 – 12-11 09:30");
     }
 
     #[test]
@@ -853,6 +930,7 @@ mod tests {
         ];
         for period in [
             Period::Today,
+            Period::Last24Hours,
             Period::Week,
             Period::ThirtyDays,
             Period::Month,
@@ -887,7 +965,7 @@ mod tests {
                 count(1),
                 overview.rows.iter().map(|r| r.totals.calls).sum::<u64>()
             );
-            if period == Period::Today {
+            if period == Period::Last24Hours {
                 assert_eq!((count(0), count(1)), (2, 2));
             }
             assert!(result.rows.iter().all(|r| r.group.ids.len() == 3));

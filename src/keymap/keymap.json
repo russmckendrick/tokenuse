@@ -31,6 +31,9 @@
       "id": "period_today"
     },
     {
+      "id": "period_last_24_hours"
+    },
+    {
       "id": "period_week"
     },
     {
@@ -187,9 +190,16 @@
     {
       "context": "dashboard",
       "keys": [
-        "1"
+        "0"
       ],
       "action": "period_today"
+    },
+    {
+      "context": "dashboard",
+      "keys": [
+        "1"
+      ],
+      "action": "period_last_24_hours"
     },
     {
       "context": "dashboard",
@@ -349,9 +359,16 @@
     {
       "context": "coach_page",
       "keys": [
-        "1"
+        "0"
       ],
       "action": "period_today"
+    },
+    {
+      "context": "coach_page",
+      "keys": [
+        "1"
+      ],
+      "action": "period_last_24_hours"
     },
     {
       "context": "coach_page",
@@ -597,9 +614,16 @@
     {
       "context": "usage_page",
       "keys": [
-        "1"
+        "0"
       ],
       "action": "period_today"
+    },
+    {
+      "context": "usage_page",
+      "keys": [
+        "1"
+      ],
+      "action": "period_last_24_hours"
     },
     {
       "context": "usage_page",

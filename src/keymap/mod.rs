@@ -35,6 +35,7 @@ pub const ACTION_CONFIRM: &str = "confirm";
 pub const ACTION_NEXT_TAB: &str = "next_tab";
 pub const ACTION_PREV_TAB: &str = "prev_tab";
 pub const ACTION_PERIOD_TODAY: &str = "period_today";
+pub const ACTION_PERIOD_LAST_24_HOURS: &str = "period_last_24_hours";
 pub const ACTION_PERIOD_WEEK: &str = "period_week";
 pub const ACTION_PERIOD_THIRTY_DAYS: &str = "period_thirty_days";
 pub const ACTION_PERIOD_MONTH: &str = "period_month";
@@ -83,6 +84,7 @@ const SUPPORTED_ACTIONS: &[&str] = &[
     ACTION_NEXT_TAB,
     ACTION_PREV_TAB,
     ACTION_PERIOD_TODAY,
+    ACTION_PERIOD_LAST_24_HOURS,
     ACTION_PERIOD_WEEK,
     ACTION_PERIOD_THIRTY_DAYS,
     ACTION_PERIOD_MONTH,

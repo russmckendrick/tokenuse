@@ -134,7 +134,7 @@
         {#if view===0}
           <ActivityPulse series={data} {copy} controls={modeSwitch} title={p.activity_trend}/>
         {:else if view===1}
-          <StackedBars rows={data.daily_by_tool} {copy} ariaLabel={snapshot.period==='today'?d.hourly_by_tool:d.daily_by_tool}/>
+          <StackedBars rows={data.daily_by_tool} {copy} ariaLabel={['today','last-24-hours'].includes(snapshot.period)?d.hourly_by_tool:d.daily_by_tool}/>
         {:else}
           <Heatmap matrix={data.hour_day} {copy}/>
         {/if}

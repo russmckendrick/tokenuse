@@ -753,7 +753,8 @@ pub(crate) fn in_period(call: &ParsedCall, period: Period, now: DateTime<Local>)
     let date = local.date_naive();
 
     match period {
-        Period::Today => local >= now - Duration::hours(24) && local <= now,
+        Period::Today => date == today && local <= now,
+        Period::Last24Hours => local >= now - Duration::hours(24) && local <= now,
         Period::Week => date >= today - Duration::days(6),
         Period::ThirtyDays => date >= today - Duration::days(29),
         Period::Month => date.year() == today.year() && date.month() == today.month(),
@@ -823,7 +824,12 @@ fn build_limits_data(
         limits_by_tool.entry(tool).or_default().push(row);
     }
 
+    let now = now.with_timezone(&Local);
     LimitsData {
+        hours: crate::graph::flow::buckets(Period::Today, now, &[])
+            .into_iter()
+            .map(leak)
+            .collect(),
         sections: build_tool_limit_sections(
             calls,
             limits_by_tool,
@@ -831,6 +837,7 @@ fn build_limits_data(
             currency,
             plan_prices,
             &detected_plans,
+            now,
         ),
     }
 }
@@ -990,12 +997,13 @@ fn build_tool_limit_sections(
     currency: &CurrencyFormatter,
     plan_prices: &BTreeMap<String, f64>,
     detected_plans: &HashMap<&'static str, String>,
+    now: DateTime<Local>,
 ) -> Vec<ToolLimitSection> {
     #[derive(Default)]
     struct Acc {
         has_history: bool,
-        buckets: [u64; 24],
-        hourly_tokens: [u64; 24],
+        hourly_activity: Vec<u64>,
+        hourly_tokens: Vec<u64>,
         calls: u64,
         tokens: u64,
         cost: f64,
@@ -1004,14 +1012,22 @@ fn build_tool_limit_sections(
         models: HashMap<String, ModelAcc>,
     }
 
-    let now = Local::now();
+    let day_start = crate::graph::flow::day_start(now.date_naive(), now);
+    let hours = now.signed_duration_since(day_start).num_hours().max(0) as usize + 1;
     let mut by_tool: HashMap<&str, Acc> = LIMIT_SECTION_TOOLS
         .iter()
-        .map(|(id, _)| (*id, Acc::default()))
+        .map(|(id, _)| {
+            let acc = Acc {
+                hourly_activity: vec![0; hours],
+                hourly_tokens: vec![0; hours],
+                ..Acc::default()
+            };
+            (*id, acc)
+        })
         .collect();
 
     // Calendar-month API-equivalent spend per tool for the plan-value line;
-    // the 24-hour accumulator below is too narrow for a monthly comparison.
+    // the accumulator below only covers Today.
     let mut month_costs: HashMap<&str, f64> = HashMap::new();
     for call in calls {
         if in_period(call, Period::Month, now) {
@@ -1023,24 +1039,20 @@ fn build_tool_limit_sections(
         let Some(acc) = by_tool.get_mut(call.tool) else {
             continue;
         };
-        // Sidebar availability is independent of the rolling chart window.
+        // Sidebar availability is independent of the chart's day.
         acc.has_history = true;
+        if !in_period(call, Period::Today, now) {
+            continue;
+        }
         let Some(ts) = call.timestamp else {
             continue;
         };
         let local = ts.with_timezone(&Local);
-        if local > now {
-            continue;
-        }
-        let elapsed_hours = now.signed_duration_since(local).num_hours();
-        if !(0..24).contains(&elapsed_hours) {
-            continue;
-        }
 
         let tokens = activity_tokens(call);
-        let bucket = 23usize.saturating_sub(elapsed_hours as usize);
+        let bucket = local.signed_duration_since(day_start).num_hours().max(0) as usize;
         // The terminal sparkline also marks calls without token counts.
-        acc.buckets[bucket] = acc.buckets[bucket].saturating_add(tokens.max(1));
+        acc.hourly_activity[bucket] = acc.hourly_activity[bucket].saturating_add(tokens.max(1));
         acc.hourly_tokens[bucket] = acc.hourly_tokens[bucket].saturating_add(tokens);
         acc.calls += 1;
         acc.tokens = acc.tokens.saturating_add(tokens);
@@ -1087,7 +1099,7 @@ fn build_tool_limit_sections(
             has_data: acc.has_history || limits_by_tool.contains_key(id),
             limits: limits_by_tool.remove(id).unwrap_or_default(),
             usage: RecentUsageMetric {
-                buckets: scale_buckets(acc.buckets),
+                buckets: scale_buckets(acc.hourly_activity),
                 hourly_tokens: Some(acc.hourly_tokens),
                 calls: acc.calls,
                 tokens: leak(format_compact(acc.tokens)),
@@ -1167,21 +1179,24 @@ fn activity_tokens(call: &ParsedCall) -> u64 {
         .saturating_add(call.cache_read_input_tokens)
 }
 
-fn scale_buckets<const N: usize>(buckets: [u64; N]) -> [u64; N] {
+fn scale_buckets(buckets: Vec<u64>) -> Vec<u64> {
     let max = buckets.iter().copied().max().unwrap_or(0);
     if max == 0 {
         return buckets;
     }
 
-    buckets.map(|value| {
-        if value == 0 {
-            0
-        } else {
-            ((value as f64 / max as f64) * 100.0)
-                .round()
-                .clamp(1.0, 100.0) as u64
-        }
-    })
+    buckets
+        .into_iter()
+        .map(|value| {
+            if value == 0 {
+                0
+            } else {
+                ((value as f64 / max as f64) * 100.0)
+                    .round()
+                    .clamp(1.0, 100.0) as u64
+            }
+        })
+        .collect()
 }
 
 fn format_last_seen(last_seen: Option<DateTime<Local>>, now: DateTime<Local>) -> String {
@@ -1669,10 +1684,16 @@ fn aggregate_activity_timeline(
         return (Vec::new(), Vec::new());
     }
     let hours = match period {
-        Period::Today => aggregate_hourly_timeline(calls, 24, true, now, currency),
+        Period::Today => {
+            let hours = hours_since_day_start(now.date_naive(), now);
+            aggregate_hourly_timeline(calls, hours, true, now, currency)
+        }
+        Period::Last24Hours => aggregate_hourly_timeline(calls, 24, true, now, currency),
         Period::Week => aggregate_hourly_timeline(calls, 24 * 7, false, now, currency),
         Period::Month if period.uses_hourly_activity_timeline(now) => {
-            aggregate_hourly_timeline(calls, month_to_date_hours(now), false, now, currency)
+            let first = period.day_bounds(now.date_naive()).0;
+            let hours = hours_since_day_start(first.unwrap_or(now.date_naive()), now);
+            aggregate_hourly_timeline(calls, hours, false, now, currency)
         }
         Period::ThirtyDays | Period::Month | Period::AllTime => {
             return aggregate_daily_timeline(calls, period, now, currency);
@@ -1681,20 +1702,11 @@ fn aggregate_activity_timeline(
     (hours, Vec::new())
 }
 
-fn month_to_date_hours(now: DateTime<Local>) -> i64 {
-    let now_hour = now.timestamp() / 3600;
-    let Some(month_start) = Local
-        .with_ymd_and_hms(now.year(), now.month(), 1, 0, 0, 0)
-        .single()
-    else {
-        return (now.day0() as i64)
-            .saturating_mul(24)
-            .saturating_add(now.hour() as i64)
-            .saturating_add(1)
-            .max(1);
-    };
-    let start_hour = month_start.timestamp() / 3600;
-    now_hour.saturating_sub(start_hour).saturating_add(1).max(1)
+/// Hourly buckets from the start of a local date through the current hour,
+/// counting elapsed hours so a clock change adds or drops one.
+fn hours_since_day_start(date: NaiveDate, now: DateTime<Local>) -> i64 {
+    let start = crate::graph::flow::day_start(date, now);
+    (now.timestamp() / 3600 - start.timestamp() / 3600 + 1).max(1)
 }
 
 fn aggregate_hourly_timeline(
@@ -2560,7 +2572,7 @@ fn build_analytics(
     period: Period,
     now: DateTime<Local>,
 ) -> AnalyticsData {
-    let hourly = period == Period::Today;
+    let hourly = matches!(period, Period::Today | Period::Last24Hours);
     #[derive(Default)]
     struct DayAcc {
         total: f64,
@@ -2573,8 +2585,8 @@ fn build_analytics(
         calls: u64,
     }
 
-    // The 24 Hours period is a rolling window, so daily buckets collapse
-    // into one or two misleading bars; it stacks by local hour instead,
+    // Today and 24 Hours fit inside one or two calendar days, so daily buckets
+    // collapse into misleading bars. Both stack by local hour instead,
     // matching the Activity Trend's granularity. Keys are hours since the
     // epoch day zero so the rolling window stays chronological across the
     // midnight boundary.
@@ -3095,7 +3107,7 @@ mod tests {
             limits: Vec::new(),
         };
 
-        let totals = ingested.period_totals(Period::Today);
+        let totals = ingested.period_totals(Period::Last24Hours);
         assert_eq!(totals.calls, 2, "old call is outside the rolling window");
         assert!((totals.cost_usd - 2.0).abs() < 1e-9);
         assert_eq!(totals.sessions, 2, "sessions are tool-qualified");
@@ -3104,7 +3116,7 @@ mod tests {
         assert_eq!(totals.cache_read_tokens, 1000);
         assert_eq!(totals.cache_write_tokens, 20);
 
-        let by_tool = ingested.tool_totals(Period::Today);
+        let by_tool = ingested.tool_totals(Period::Last24Hours);
         assert_eq!(by_tool.len(), 2);
         assert_eq!(by_tool[0].0, "Claude", "sorted by cost descending");
         assert!((by_tool[0].1.cost_usd - 1.5).abs() < 1e-9);
@@ -3237,7 +3249,7 @@ mod tests {
     }
 
     #[test]
-    fn period_today_filters_correctly() {
+    fn rolling_24_hours_filters_correctly() {
         use chrono::TimeZone;
         let now = Local.with_ymd_and_hms(2026, 4, 29, 12, 0, 0).unwrap();
         let now_utc = now.with_timezone(&chrono::Utc);
@@ -3257,11 +3269,56 @@ mod tests {
             timestamp: Some(now_utc + Duration::minutes(1)),
             ..mk_call("claude-code", "2026-04-29T12:01:00Z", 1.0)
         };
-        assert!(in_period(&same_day, Period::Today, now));
-        assert!(in_period(&previous_day_within_24h, Period::Today, now));
-        assert!(!in_period(&previous_day_outside_24h, Period::Today, now));
-        assert!(!in_period(&future, Period::Today, now));
+        assert!(in_period(&same_day, Period::Last24Hours, now));
+        assert!(in_period(
+            &previous_day_within_24h,
+            Period::Last24Hours,
+            now
+        ));
+        assert!(!in_period(
+            &previous_day_outside_24h,
+            Period::Last24Hours,
+            now
+        ));
+        assert!(!in_period(&future, Period::Last24Hours, now));
         assert!(in_period(&previous_day_outside_24h, Period::Week, now));
+    }
+
+    #[test]
+    fn today_starts_at_local_midnight_and_plots_only_elapsed_hours() {
+        let now = Local.with_ymd_and_hms(2026, 4, 29, 9, 40, 0).unwrap();
+        let at = |day, hour, minute| {
+            let time = Local
+                .with_ymd_and_hms(2026, 4, day, hour, minute, 0)
+                .unwrap();
+            mk_timed_call("codex", "one", time, 2.0)
+        };
+        let midnight = at(29, 0, 0);
+        let latest = at(29, 9, 5);
+        // Inside the rolling 24 hours, outside the calendar day.
+        let yesterday = at(28, 23, 59);
+        let future = at(29, 9, 41);
+        assert!(in_period(&midnight, Period::Today, now));
+        assert!(in_period(&latest, Period::Today, now));
+        assert!(!in_period(&yesterday, Period::Today, now));
+        assert!(in_period(&yesterday, Period::Last24Hours, now));
+        assert!(!in_period(&future, Period::Today, now));
+        assert!(!in_period(&ParsedCall::default(), Period::Today, now));
+
+        let usd = CurrencyFormatter::usd();
+        let calls = [&midnight, &latest];
+        let (hours, weeks) = aggregate_activity_timeline(&calls, Period::Today, now, &usd);
+        assert!(weeks.is_empty());
+        assert_eq!(hours.len(), 10);
+        assert_eq!((hours[0].label, hours[0].calls), ("00h", 1));
+        assert_eq!((hours[9].label, hours[9].calls), ("09h", 1));
+        assert!(hours[1..9].iter().all(|hour| hour.calls == 0));
+
+        let stacks = build_analytics(&calls, &usd, Period::Today, now).daily_by_tool;
+        assert_eq!(
+            stacks.iter().map(|s| s.day).collect::<Vec<_>>(),
+            ["00h", "09h"]
+        );
     }
 
     #[test]
@@ -3295,7 +3352,7 @@ mod tests {
         };
 
         let hourly = ingested.analytics(
-            Period::Today,
+            Period::Last24Hours,
             Tool::All,
             &ProjectFilter::All,
             &CurrencyFormatter::usd(),
@@ -3771,7 +3828,7 @@ mod tests {
     }
 
     #[test]
-    fn usage_sections_show_last_24_hours_for_all_tools_sorted_by_usage() {
+    fn usage_sections_show_today_for_all_tools_sorted_by_usage() {
         let ingested = Ingested {
             calls: vec![
                 mk_recent_call("codex", 1.0, 100),
@@ -3811,18 +3868,70 @@ mod tests {
         assert!(data
             .sections
             .iter()
-            .all(|section| section.usage.buckets[23] == 100));
+            .all(|section| section.usage.buckets.last() == Some(&100)));
         let claude = data
             .sections
             .iter()
             .find(|section| section.tool == "Claude Code")
             .unwrap();
         assert_eq!(claude.usage.tokens, "200");
-        assert_eq!(claude.usage.hourly_tokens.unwrap()[23], 200);
+        let hourly = claude.usage.hourly_tokens.as_ref().unwrap();
+        assert_eq!(hourly.last(), Some(&200));
+        assert_eq!(hourly.len(), data.hours.len());
         assert_eq!(claude.usage.cost, "$2.00");
         assert_eq!(claude.models[0].name, "Test Model");
         assert_eq!(claude.models[0].canonical_id, "test-model");
         assert_eq!(claude.models[0].calls, 1);
+    }
+
+    #[test]
+    fn usage_sections_start_at_local_midnight_with_one_bucket_per_elapsed_hour() {
+        let at = |day, hour, minute| {
+            Local
+                .with_ymd_and_hms(2026, 4, day, hour, minute, 0)
+                .unwrap()
+        };
+        let call = |time, cost| ParsedCall {
+            input_tokens: 100,
+            ..mk_timed_call("codex", "one", time, cost)
+        };
+        let ingested = Ingested {
+            calls: vec![
+                // Inside the rolling 24 hours, outside the calendar day.
+                call(at(28, 23, 59), 8.0),
+                call(at(29, 0, 0), 1.0),
+                call(at(29, 9, 5), 2.0),
+                call(at(29, 9, 30), 2.0),
+                call(at(29, 9, 41), 16.0),
+            ],
+            limits: Vec::new(),
+        };
+        let section_at = |now: DateTime<Local>| {
+            let data = ingested.limits_at(
+                Tool::All,
+                SortMode::Spend,
+                &CurrencyFormatter::usd(),
+                &BTreeMap::new(),
+                now.with_timezone(&Utc),
+            );
+            let section = data.sections[0].clone();
+            assert_eq!(section.tool, "Codex");
+            (data.hours, section)
+        };
+
+        let (hours, section) = section_at(at(29, 9, 40));
+        assert_eq!(hours.len(), 10);
+        assert_eq!((hours[0], hours[9]), ("00:00", "09:00"));
+        let hourly = section.usage.hourly_tokens.unwrap();
+        assert_eq!(hourly, [100, 0, 0, 0, 0, 0, 0, 0, 0, 200]);
+        assert_eq!(section.usage.buckets, [50, 0, 0, 0, 0, 0, 0, 0, 0, 100]);
+        assert_eq!((section.usage.calls, section.usage.cost), (3, "$5.00"));
+
+        // The first hour of the day holds one bucket, not yesterday's tail.
+        let (hours, section) = section_at(at(29, 0, 20));
+        assert_eq!(hours, ["00:00"]);
+        assert_eq!(section.usage.hourly_tokens.unwrap(), [100]);
+        assert_eq!(section.usage.calls, 1);
     }
 
     #[test]
@@ -3980,7 +4089,7 @@ mod tests {
         };
 
         let today = ingested.dashboard(
-            Period::Today,
+            Period::Last24Hours,
             Tool::All,
             &ProjectFilter::All,
             &ModelFilter::All,
@@ -4039,7 +4148,7 @@ mod tests {
 
         assert_eq!(
             data.activity_timeline.len(),
-            month_to_date_hours(now) as usize
+            hours_since_day_start(now.date_naive().with_day(1).unwrap(), now) as usize
         );
         assert_eq!(data.activity_timeline.first().unwrap().label, "05-01 00h");
         assert_eq!(data.activity_timeline.last().unwrap().label, "05-02 15h");
@@ -4690,7 +4799,7 @@ mod tests {
         assert_eq!(row.activity[0], 1);
         assert_eq!(row.activity[23], 1);
         assert_eq!(row.activity.iter().sum::<u64>(), 2);
-        let today = index(Period::Today, Tool::Codex);
+        let today = index(Period::Last24Hours, Tool::Codex);
         assert_eq!(today.rows.len(), 1);
         assert_eq!(today.rows[0].history.len(), 24);
         assert_eq!(today.rows[0].session.calls, 2);
